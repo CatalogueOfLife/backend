@@ -99,6 +99,21 @@ public class DatasetResource extends AbstractGlobalResource<Dataset> {
     return dao.search(req, !full, userkey(user), page);
   }
 
+  /**
+   * Type ahead for datasets: a numeric query matches the dataset key first, then the exact alias, an alias prefix,
+   * a title prefix, alias or title containing the query and finally every word as a prefix in the full text.
+   * Articles rank lower unless their key or alias was given exactly.
+   * All filters of the regular search apply on top, sorting parameters are ignored.
+   */
+  @GET
+  @Path("suggest")
+  public List<DatasetSimple> suggest(@QueryParam("q") String q,
+                                     @QueryParam("limit") @DefaultValue("20") int limit,
+                                     @BeanParam DatasetSearchRequest req,
+                                     @Auth Optional<User> user) {
+    return dao.suggest(q, req, userkey(user), limit);
+  }
+
   @GET
   @Path("keys")
   public List<Integer> listAllKeys(@BeanParam DatasetSearchRequest req) {

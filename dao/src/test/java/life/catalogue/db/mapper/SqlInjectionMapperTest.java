@@ -8,6 +8,7 @@ import life.catalogue.api.search.DecisionSearchRequest;
 import life.catalogue.api.search.EstimateSearchRequest;
 import life.catalogue.api.search.SectorSearchRequest;
 import life.catalogue.api.search.VernacularSearchRequest;
+import life.catalogue.dao.DatasetDao;
 
 import org.gbif.dwc.terms.DwcTerm;
 import org.gbif.dwc.terms.TermFactory;
@@ -61,6 +62,10 @@ public class SqlInjectionMapperTest extends MapperTestBase<DatasetMapper> {
   @Test
   public void datasetSuggest() {
     assertTrue(mapper().suggest(HOSTILE, null, true, 10).isEmpty());
+    var req = new DatasetSearchRequest();
+    assertTrue(mapper().suggestByQuery(req, HOSTILE, null, DatasetDao.prefixQuery(HOSTILE), null, 10).isEmpty());
+    // the prefix query is built from letters and digits only, but must be bound all the same
+    assertTrue(mapper().suggestByQuery(req, HOSTILE, null, "x:* & Grtz5:*", null, 10).isEmpty());
   }
 
   @Test

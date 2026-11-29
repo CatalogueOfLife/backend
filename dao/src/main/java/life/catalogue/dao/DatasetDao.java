@@ -30,6 +30,7 @@ import java.lang.reflect.InvocationTargetException;
 import java.net.URI;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collection;
 import java.util.List;
 import java.util.Set;
@@ -401,6 +402,52 @@ public class DatasetDao extends DataEntityDao<Integer, Dataset, DatasetMapper> {
       List<Dataset> result = simple ? dm.searchSimple(req, userKey, page) : dm.search(req, userKey, page);
       return new ResultPage<>(page, result, () -> dm.count(req, userKey));
     }
+  }
+
+  public static final int SUGGEST_MAX_LIMIT = 100;
+
+  /**
+   * Type ahead over all datasets the user may see: a numeric query matches the dataset key first, then alias matches
+   * come before title matches and full text prefix matches, and articles rank lower.
+   * @param req optional filters to apply on top, its own q is ignored and cleared
+   * @param userKey optional user key so that private datasets for that user will be included in the results.
+   *                Use -42 for admins and other roles that should always see all private datasets
+   * @param limit maximum number of datasets to return, between 1 and {@link #SUGGEST_MAX_LIMIT}
+   */
+  public List<DatasetSimple> suggest(String q, @Nullable DatasetSearchRequest req, @Nullable Integer userKey, int limit) {
+    if (StringUtils.isBlank(q)) {
+      return List.of();
+    }
+    q = q.trim();
+    if (req == null) {
+      req = new DatasetSearchRequest();
+    }
+    req.setQ(null);
+    Integer key = null;
+    try {
+      key = Integer.parseInt(q);
+    } catch (NumberFormatException e) {
+      // not a key
+    }
+    limit = Math.clamp(limit, 1, SUGGEST_MAX_LIMIT);
+    try (SqlSession session = factory.openSession()) {
+      return session.getMapper(DatasetMapper.class).suggestByQuery(req, q, key, prefixQuery(q), userKey, limit);
+    }
+  }
+
+  /**
+   * Builds a postgres tsquery that requires every word of the query as a prefix, e.g. {@code world:* & flo:*}.
+   * Only letters and digits are kept, so the result never carries tsquery syntax of its own.
+   * @return the tsquery or null if the query has no letters or digits
+   */
+  @VisibleForTesting
+  public static @Nullable String prefixQuery(@Nullable String q) {
+    if (q == null) return null;
+    String tsq = Arrays.stream(q.split("[^\\p{L}\\p{N}]+"))
+      .filter(t -> !t.isEmpty())
+      .map(t -> t + ":*")
+      .collect(Collectors.joining(" & "));
+    return tsq.isEmpty() ? null : tsq;
   }
 
   public List<StringCount> suggestPublishers(String q, int limit, @Nullable Integer userKey) {

@@ -329,7 +329,9 @@
         <bind name="sortBy" value="req.sortBy.name()"/>
         <choose>
           <when test="sortBy == 'RELEVANCE'">
-            ts_rank_cd('{0.001, 0.01, 0.1, 1.0}'::float4[], d.doc, plainto_tsquery('dataset', f_unaccent(#{req.q}))) DESC, size DESC, created DESC
+            <!-- articles are 95% of all datasets and would flood the top otherwise -->
+            ts_rank_cd('{0.001, 0.01, 0.1, 1.0}'::float4[], d.doc, plainto_tsquery('dataset', f_unaccent(#{req.q})))
+              * CASE WHEN d.type = 'ARTICLE'::DATASETTYPE THEN 0.2 ELSE 1 END DESC, size DESC, created DESC
           </when>
           <when test="sortBy == 'SIZE' || sortBy == 'CREATED' || sortBy == 'MODIFIED' || sortBy == 'IMPORTED' || sortBy == 'ISSUED'">
             ${req.sortBy.name().toLowerCase()}
@@ -396,6 +398,41 @@
         AND (f_unaccent(alias) ILIKE f_unaccent('%' || #{q} || '%') OR f_unaccent(title) ILIKE f_unaccent('%' || #{q} || '%'))
       </if>
     ORDER BY <if test="q != null">(f_unaccent(alias) ILIKE f_unaccent('%' || #{q} || '%')) DESC,</if> alias NULLS LAST, title
+    LIMIT #{limit}
+  </select>
+
+  <!--
+    Type ahead over all datasets the user may see. Every match falls into the first tier it reaches:
+    0 the dataset key, 1 the exact alias, 2 an alias prefix, 3 a title prefix, 4 alias or title containing the query,
+    5 all words as prefixes anywhere in the full text document.
+    Articles drop two tiers unless the key or alias was typed exactly.
+    The WHERE clause repeats the tiers as plain predicates so the trigram and doc indexes can serve them.
+  -->
+  <select id="suggestByQuery" resultMap="datasetSimpleResultMap">
+    SELECT <include refid="SELECT_SIMPLE"/>
+    FROM <include refid="FROM"/> <include refid="FROM_PROJ"/>
+    CROSS JOIN LATERAL (SELECT CASE
+      <if test="key != null">WHEN d.key = #{key} THEN 0</if>
+      WHEN lower(f_unaccent(d.alias)) = lower(f_unaccent(#{q})) THEN 1
+      WHEN f_unaccent(d.alias) ILIKE f_unaccent(#{q}) || '%' THEN 2
+      WHEN f_unaccent(d.title) ILIKE f_unaccent(#{q}) || '%' THEN 3
+      WHEN f_unaccent(d.alias) ILIKE '%' || f_unaccent(#{q}) || '%' OR f_unaccent(d.title) ILIKE '%' || f_unaccent(#{q}) || '%' THEN 4
+      ELSE 5
+    END AS tier) t
+    WHERE <include refid="SEARCH_WHERE"/>
+      AND (
+      <if test="key != null">d.key = #{key} OR</if>
+        f_unaccent(d.alias) ILIKE '%' || f_unaccent(#{q}) || '%'
+        OR f_unaccent(d.title) ILIKE '%' || f_unaccent(#{q}) || '%'
+      <if test="prefixQuery != null">
+        OR d.doc @@ to_tsquery('dataset', f_unaccent(#{prefixQuery}))
+      </if>
+      )
+    ORDER BY t.tier + CASE WHEN d.type = 'ARTICLE'::DATASETTYPE AND t.tier >= 2 THEN 2 ELSE 0 END,
+      <if test="prefixQuery != null">
+        ts_rank_cd('{0.001, 0.01, 0.1, 1.0}'::float4[], d.doc, to_tsquery('dataset', f_unaccent(#{prefixQuery}))) DESC,
+      </if>
+      <include refid="size"/> DESC NULLS LAST, d.created DESC, d.key
     LIMIT #{limit}
   </select>
 

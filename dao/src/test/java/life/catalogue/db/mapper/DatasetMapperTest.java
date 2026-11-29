@@ -7,6 +7,7 @@ import life.catalogue.api.search.DatasetSearchRequest;
 import life.catalogue.api.vocab.*;
 import life.catalogue.coldp.ColdpTerm;
 import life.catalogue.common.date.FuzzyDate;
+import life.catalogue.dao.DatasetDao;
 import life.catalogue.db.type2.StringCount;
 
 import org.gbif.nameparser.api.NomCode;
@@ -1321,6 +1322,96 @@ public class DatasetMapperTest extends CRUDEntityTestBase<Integer, Dataset, Data
     mapper().updateTaxonomicGroupScope(d2, Set.of(TaxGroup.Plants, TaxGroup.Gymnosperms));
     mapper().updateTaxonomicGroupScope(d3, Set.of(TaxGroup.Viruses));
     assertEquals(2, mapper().searchSimple(query, null, new Page()).size());
+  }
+
+  private int createSuggestDataset(String alias, String title, DatasetType type, boolean privat) {
+    Dataset d = TestEntityGenerator.newDataset(title);
+    d.setAlias(alias);
+    d.setType(type);
+    d.setPrivat(privat);
+    d.setOrigin(DatasetOrigin.EXTERNAL);
+    mapper().create(TestEntityGenerator.setUserDate(d));
+    return d.getKey();
+  }
+
+  private List<Integer> suggest(String q, DatasetSearchRequest req, Integer userKey) {
+    Integer key = null;
+    try {
+      key = Integer.parseInt(q);
+    } catch (NumberFormatException e) {
+      // not a key
+    }
+    return mapper().suggestByQuery(req == null ? new DatasetSearchRequest() : req, q, key, DatasetDao.prefixQuery(q), userKey, 25)
+      .stream().map(DatasetSimple::getKey).toList();
+  }
+
+  private List<Integer> suggest(String q) {
+    return suggest(q, null, null);
+  }
+
+  @Test
+  public void suggestByQuery() throws Exception {
+    // Datasets.COL: Catalogue of Life, alias COL, comes from data.sql
+    final int beetles = createSuggestDataset("Smith2020", "Catalogue of beetles from Peru", DatasetType.ARTICLE, false);
+    final int liu = createSuggestDataset("Liu2014", "A new long-legged bird", DatasetType.ARTICLE, false);
+    final int worms = createSuggestDataset("WoRMS", "Index of marine worms", DatasetType.TAXONOMIC, false);
+    final int worton = createSuggestDataset("Worton2019", "Worms of the deep sea", DatasetType.ARTICLE, false);
+    final int floraPeru = createSuggestDataset("Kim2021", "Flora of Peru", DatasetType.ARTICLE, false);
+    final int wfo = createSuggestDataset("WFO", "World Flora Online", DatasetType.TAXONOMIC, false);
+    final int secret = createSuggestDataset("Secretum", "Private worms", DatasetType.TAXONOMIC, true);
+    commit();
+
+    // a key comes first, an article included
+    assertEquals(liu, (int) suggest(String.valueOf(liu)).get(0));
+    assertEquals(Datasets.COL, (int) suggest(String.valueOf(Datasets.COL)).get(0));
+
+    // the exact alias first, an article included
+    assertEquals(Datasets.COL, (int) suggest("col").get(0));
+    assertEquals(liu, (int) suggest("Liu2014").get(0));
+
+    // a title prefix of a checklist before the same of an article
+    assertEquals(List.of(Datasets.COL, beetles), suggest("Catalogue of"));
+
+    // alias prefix, then title prefix, then an article's alias prefix, then contained in a title
+    // the private dataset stays hidden
+    assertEquals(List.of(worms, wfo, worton), suggest("wor"));
+    var asAdmin = suggest("wor", null, DatasetMapper.MAGIC_ADMIN_USER_KEY);
+    assertEquals(List.of(worms, wfo), asAdmin.subList(0, 2));
+    assertEquals(Set.of(worton, secret), Set.copyOf(asAdmin.subList(2, 4)));
+
+    // a checklist containing the query before an article starting with it
+    assertEquals(List.of(wfo, floraPeru), suggest("flora"));
+
+    // words in any order and as prefixes, matched by the full text only
+    assertEquals(List.of(worms), suggest("marine ind"));
+    assertEquals(List.of(worms), suggest("Worms, marine"));
+
+    // filters apply
+    DatasetSearchRequest req = new DatasetSearchRequest();
+    req.setType(List.of(DatasetType.ARTICLE));
+    assertEquals(List.of(worton), suggest("wor", req, null));
+
+    assertTrue(suggest("qwertzuiop").isEmpty());
+    assertTrue(suggest("--").isEmpty());
+  }
+
+  /**
+   * Articles are the vast majority of datasets and rank lower than other datasets matching equally well.
+   */
+  @Test
+  public void searchRelevanceArticles() throws Exception {
+    final int checklist = createSuggestDataset("BoP", "Butterflies of Patagonia", DatasetType.TAXONOMIC, false);
+    final int article = createSuggestDataset("Doe2020", "Butterflies of Patagonia", DatasetType.ARTICLE, false);
+    // the article matches slightly better as its description repeats the words
+    var d = mapper().get(article);
+    d.setDescription("New records of butterflies from Patagonia");
+    mapper().update(TestEntityGenerator.setUserDate(d));
+    commit();
+
+    var req = DatasetSearchRequest.byQuery("butterflies patagonia");
+    req.setSortBy(DatasetSearchRequest.SortBy.RELEVANCE);
+    var keys = mapper().search(req, null, new Page()).stream().map(Dataset::getKey).toList();
+    assertEquals(List.of(checklist, article), keys);
   }
 
   private int createSearchableDataset(String title, String author, String organisation, String description) {

@@ -202,6 +202,23 @@ public interface DatasetMapper extends CRUD<Integer, Dataset>, GlobalPageable<Da
   );
 
   /**
+   * Type ahead over all datasets the user may see, ranking the dataset key, then alias matches, then title matches
+   * and finally full text prefix matches. Articles rank lower unless their key or alias was given exactly.
+   * @param req filters to apply on top, its q and sortBy are ignored and must be null
+   * @param q the query text, required
+   * @param key the dataset key given as the query, if it was numeric
+   * @param prefixQuery a tsquery with every query word as a prefix, see DatasetDao.prefixQuery, null to skip full text
+   * @param userKey optional user key so that private datasets for that user are included. Use -42 for admins.
+   */
+  List<DatasetSimple> suggestByQuery(@Param("req") DatasetSearchRequest req,
+                                     @Param("q") String q,
+                                     @Nullable @Param("key") Integer key,
+                                     @Nullable @Param("prefixQuery") String prefixQuery,
+                                     @Nullable @Param("userKey") Integer userKey,
+                                     @Param("limit") int limit
+  );
+
+  /**
    * Suggests existing publisher names of datasets, matched case- and accent-insensitively as a substring.
    * Returns each distinct publisher name with the count of datasets visible to the given user.
    * @param userKey optional user key so that private datasets for that user are included. Use -42 for admins.

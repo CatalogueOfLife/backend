@@ -77,6 +77,17 @@ public class DatasetDaoTest extends DaoTestBase {
   }
 
   @Test
+  public void prefixQuery() {
+    assertNull(DatasetDao.prefixQuery(null));
+    assertNull(DatasetDao.prefixQuery(""));
+    assertNull(DatasetDao.prefixQuery(" -- !& ' :* "));
+    assertEquals("world:* & flo:*", DatasetDao.prefixQuery("world flo"));
+    assertEquals("COL26:* & 10:* & XR:*", DatasetDao.prefixQuery("COL26.10 XR"));
+    assertEquals("x:* & y:* & z:*", DatasetDao.prefixQuery("x:*&!y | 'z'"));
+    assertEquals("México:* & 2011:*", DatasetDao.prefixQuery("  México, (2011)"));
+  }
+
+  @Test
   public void doiDupeOverload() throws Exception {
     DOI doi = DOI.col("10.15468/dl.v0i1f3");
     Dataset d1 = DatasetMapperTest.create();
