@@ -49,6 +49,16 @@ Registering answers 503 unless `gbif.installationKey`, `gbif.username`/`gbif.pas
 configured. The `enabled` flag of the status reports exactly that, and the ChecklistBank UI offers no registration
 while it is false.
 
+Whether ChecklistBank registered a dataset in GBIF is public:
+- **On the dataset:** `GET /dataset/{key}` and the dataset search results carry `gbifRegistered`, the time it was
+  registered, or nothing if ChecklistBank did not register it. Datasets synced from GBIF have a `gbifKey`, but no
+  `gbifRegistered`.
+- **In the search:** `GET /dataset?gbifRegistered=true` lists the datasets ChecklistBank registered in GBIF, and `false`
+  lists all the others.
+
+The time comes from the `gbif_registration` record, so it is gone once the dataset is deregistered, and the time of a
+new registration is shown after that.
+
 ## What GBIF gets
 
 - **The dataset:** a GBIF checklist published by the chosen organisation and hosted by ChecklistBank's GBIF installation,

@@ -92,6 +92,12 @@ public class DatasetSearchRequest {
   private Boolean hasGbifKey;
 
   /**
+   * Filters datasets that ChecklistBank registered in GBIF, or that it did not.
+   */
+  @QueryParam("gbifRegistered")
+  private Boolean gbifRegistered;
+
+  /**
    * Filters datasets by their gbif dataset UUID.
    */
   @QueryParam("gbifKey")
@@ -278,6 +284,14 @@ public class DatasetSearchRequest {
 
   public void setHasGbifKey(Boolean hasGbifKey) {
     this.hasGbifKey = hasGbifKey;
+  }
+
+  public Boolean getGbifRegistered() {
+    return gbifRegistered;
+  }
+
+  public void setGbifRegistered(Boolean gbifRegistered) {
+    this.gbifRegistered = gbifRegistered;
   }
 
   public UUID getGbifKey() {
@@ -482,6 +496,7 @@ public class DatasetSearchRequest {
       contributesTo != null ||
       hasSourceDataset != null ||
       hasGbifKey != null ||
+      gbifRegistered != null ||
       gbifKey != null ||
       gbifPublisherKey != null ||
       (gbifPublisherKeyExclusion != null && !gbifPublisherKeyExclusion.isEmpty()) ||
@@ -528,6 +543,7 @@ public class DatasetSearchRequest {
       Objects.equals(contributesTo, that.contributesTo) &&
       Objects.equals(hasSourceDataset, that.hasSourceDataset) &&
       Objects.equals(hasGbifKey, that.hasGbifKey) &&
+      Objects.equals(gbifRegistered, that.gbifRegistered) &&
       Objects.equals(gbifKey, that.gbifKey) &&
       Objects.equals(gbifPublisherKey, that.gbifPublisherKey) &&
       Objects.equals(gbifPublisherKeyExclusion, that.gbifPublisherKeyExclusion) &&
@@ -555,6 +571,6 @@ public class DatasetSearchRequest {
 
   @Override
   public int hashCode() {
-    return Objects.hash(q, alias, code, codeIsNull, privat, inclDeleted, releasedFrom, contributesTo, hasSourceDataset, hasGbifKey, gbifKey, gbifPublisherKey, gbifPublisherKeyExclusion, publisher, withoutSectorInProject, lastImportState, editor, reviewer, origin, type, license, group, rowType, modified, modifiedBefore, modifiedBy, created, createdBefore, createdBy, issued, issuedBefore, minSize, sortBy, reverse);
+    return Objects.hash(q, alias, code, codeIsNull, privat, inclDeleted, releasedFrom, contributesTo, hasSourceDataset, hasGbifKey, gbifRegistered, gbifKey, gbifPublisherKey, gbifPublisherKeyExclusion, publisher, withoutSectorInProject, lastImportState, editor, reviewer, origin, type, license, group, rowType, modified, modifiedBefore, modifiedBy, created, createdBefore, createdBy, issued, issuedBefore, minSize, sortBy, reverse);
   }
 }

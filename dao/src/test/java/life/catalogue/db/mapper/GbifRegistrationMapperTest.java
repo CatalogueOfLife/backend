@@ -1,6 +1,9 @@
 package life.catalogue.db.mapper;
 
+import life.catalogue.api.model.Dataset;
 import life.catalogue.api.model.GbifRegistration;
+import life.catalogue.api.model.Page;
+import life.catalogue.api.search.DatasetSearchRequest;
 import life.catalogue.api.vocab.Users;
 
 import java.util.List;
@@ -65,5 +68,42 @@ public class GbifRegistrationMapperTest extends MapperTestBase<GbifRegistrationM
     d = dm.get(appleKey);
     assertNull(d.getGbifKey());
     assertNull(d.getGbifPublisherKey());
+  }
+
+  /**
+   * A dataset ChecklistBank registered in GBIF reads with its registration date, and the search filters on it.
+   */
+  @Test
+  public void gbifRegistered() throws Exception {
+    var dm = mapper(DatasetMapper.class);
+    var req = new DatasetSearchRequest();
+    req.setGbifRegistered(true);
+    assertNull(dm.get(appleKey).getGbifRegistered());
+    assertTrue(dm.searchKeys(req, DatasetMapper.MAGIC_ADMIN_USER_KEY).isEmpty());
+
+    mapper().create(new GbifRegistration(appleKey, UUID.randomUUID(), Users.TESTER));
+    commit();
+    var created = mapper().get(appleKey).getCreated();
+    assertNotNull(created);
+
+    assertEquals(created, dm.get(appleKey).getGbifRegistered());
+    assertEquals(List.of(appleKey), dm.searchKeys(req, DatasetMapper.MAGIC_ADMIN_USER_KEY));
+    assertEquals(1, dm.count(req, DatasetMapper.MAGIC_ADMIN_USER_KEY));
+    assertEquals(List.of(created), dm.search(req, DatasetMapper.MAGIC_ADMIN_USER_KEY, new Page()).stream()
+      .map(Dataset::getGbifRegistered).toList());
+    assertEquals(List.of(created), dm.searchSimple(req, DatasetMapper.MAGIC_ADMIN_USER_KEY, new Page()).stream()
+      .map(Dataset::getGbifRegistered).toList());
+
+    req.setGbifRegistered(false);
+    var unregistered = dm.searchKeys(req, DatasetMapper.MAGIC_ADMIN_USER_KEY);
+    assertFalse(unregistered.isEmpty());
+    assertFalse(unregistered.contains(appleKey));
+    for (var d : dm.search(req, DatasetMapper.MAGIC_ADMIN_USER_KEY, new Page(0, 1000))) {
+      assertNull(d.getGbifRegistered());
+    }
+
+    mapper().delete(appleKey);
+    commit();
+    assertNull(dm.get(appleKey).getGbifRegistered());
   }
 }

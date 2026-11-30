@@ -11,6 +11,7 @@
     d.taxonomic_group_scope,
     d.last_import_attempt,
     jli.status AS last_import_state,
+    <include refid="gbifRegistered"/> AS gbif_registered,
     <include refid="size"/> AS size
   </sql>
 
@@ -37,6 +38,7 @@
     d.private,
     di.finished AS imported,
     jli.status AS last_import_state,
+    <include refid="gbifRegistered"/> AS gbif_registered,
     <include refid="size"/> AS size
   </sql>
 
@@ -56,6 +58,9 @@
     d.gbif_key,
     d.gbif_publisher_key
   </sql>
+
+  <!-- a subquery, not a join: gbif_registration shares created, created_by and gbif_key with dataset -->
+  <sql id="gbifRegistered">(SELECT gr.created FROM gbif_registration gr WHERE gr.dataset_key=d.key)</sql>
 
   <sql id="size">coalesce(uc.counter, (coalesce(di.taxon_count,0) + coalesce(di.synonym_count,0) + coalesce(di.bare_name_count,0)))</sql>
 
@@ -183,6 +188,9 @@
         <if test="!req.hasGbifKey">
           IS NULL
         </if>
+      </if>
+      <if test="req.gbifRegistered != null">
+        AND <if test="!req.gbifRegistered">NOT</if> EXISTS (SELECT 1 FROM gbif_registration gr WHERE gr.dataset_key=d.key)
       </if>
       <if test="req.gbifKey != null">
         AND d.gbif_key=#{req.gbifKey}

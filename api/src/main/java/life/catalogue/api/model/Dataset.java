@@ -63,6 +63,7 @@ public class Dataset extends DataEntity<Integer> {
         "lastImportState",
         "gbifKey",
         "gbifPublisherKey",
+        "gbifRegistered",
         "size",
         "license", // required
         "containerKey",
@@ -139,6 +140,9 @@ public class Dataset extends DataEntity<Integer> {
   private LocalDateTime deleted;
   private UUID gbifKey;
   private UUID gbifPublisherKey;
+  // when ChecklistBank registered the dataset in GBIF, null if it did not, see docs/GBIF-REGISTRATION.md
+  @JsonProperty(access = JsonProperty.Access.READ_ONLY)
+  private LocalDateTime gbifRegistered;
   @JsonProperty(access = JsonProperty.Access.READ_ONLY)
   private Integer size;
 
@@ -216,6 +220,7 @@ public class Dataset extends DataEntity<Integer> {
     this.deleted = other.deleted;
     this.gbifKey = other.gbifKey;
     this.gbifPublisherKey = other.gbifPublisherKey;
+    this.gbifRegistered = other.gbifRegistered;
     this.size = other.size;
     this.notes = other.notes;
     this.doi = other.doi;
@@ -666,6 +671,18 @@ public class Dataset extends DataEntity<Integer> {
     this.gbifPublisherKey = gbifPublisherKey;
   }
 
+  /**
+   * @return when ChecklistBank registered the dataset in the GBIF registry, publishing it in GBIF on behalf of a GBIF
+   *   organisation, or null if it did not. A dataset synced from GBIF, or registered in GBIF elsewhere, has none.
+   */
+  public LocalDateTime getGbifRegistered() {
+    return gbifRegistered;
+  }
+
+  public void setGbifRegistered(LocalDateTime gbifRegistered) {
+    this.gbifRegistered = gbifRegistered;
+  }
+
   public Integer getSize() {
     return size;
   }
@@ -960,6 +977,7 @@ public class Dataset extends DataEntity<Integer> {
            && Objects.equals(deleted, dataset.deleted)
            && Objects.equals(gbifKey, dataset.gbifKey)
            && Objects.equals(gbifPublisherKey, dataset.gbifPublisherKey)
+           && Objects.equals(gbifRegistered, dataset.gbifRegistered)
            && Objects.equals(size, dataset.size)
            && Objects.equals(notes, dataset.notes)
            && Objects.equals(doi, dataset.doi)
@@ -1002,7 +1020,7 @@ public class Dataset extends DataEntity<Integer> {
   public int hashCode() {
     return Objects.hash(super.hashCode(), key, sourceKey, privat, type, origin,
       attempt, lastImportAttempt, lastImportState, imported, deleted,
-      gbifKey, gbifPublisherKey, size, notes,
+      gbifKey, gbifPublisherKey, gbifRegistered, size, notes,
       doi, versionDoi, identifier, title, alias, description, issued, version, issn, contact, creator, editor, publisher, contributor, keyword,
       containerKey, containerTitle, containerCreator, containerVersion, containerPublisher, containerIssued,
       geographicScope, taxonomicScope, taxonomicGroupScope, temporalScope, confidence, completeness, license, url, feedbackUrl, logo,
