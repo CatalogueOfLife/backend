@@ -243,6 +243,8 @@ public class HomotypicConsolidator {
       int newBasedOnRelations = 0;
       LOG.info("Detect homotypic relations within {}", tax);
       final Map<String, List<LinneanNameUsage>> epithets = Maps.newHashMap();
+      // infraspecific autonyms, consolidated with the homotypic group of their species once all groups are done
+      final List<LinneanNameUsage> autonyms = new ArrayList<>();
       final Set<String> ignore = basionymExclusions.get(tax.getName());
       // key all names by their normalised, terminal epithet
       NameUsageMapper num = session.getMapper(NameUsageMapper.class);
@@ -250,10 +252,16 @@ public class HomotypicConsolidator {
       traversal.setSynonyms(true);
       PgUtils.consume(() -> num.processTreeLinneanUsage(traversal, false, false), nu -> {
         final String epithet = SciNameNormalizer.normalizeEpithet(nu.getTerminalEpithet());
-        if (nu.getType() == NameType.OTHER || nu.getType() == NameType.IDENTIFIER || nu.getRank().isSupraspecific() || nu.isAutonym() || epithet == null || epithet.isEmpty()) {
-          // ignore supraspecific names, autonyms, unparsed OTUs and identifiers (e.g. BOLD BINs are NameType.IDENTIFIER in
+        if (nu.getType() == NameType.OTHER || nu.getType() == NameType.IDENTIFIER || nu.getRank().isSupraspecific() || epithet == null || epithet.isEmpty()) {
+          // ignore supraspecific names, unparsed OTUs and identifiers (e.g. BOLD BINs are NameType.IDENTIFIER in
           // name-parser v5, OTU merged into OTHER in v4) and anything else without a usable terminal epithet.
           // The grouping below is keyed by the terminal epithet, so an empty key would otherwise crash EpithetIndex.
+        } else if (nu.isAutonym()) {
+          // autonyms carry no authorship of their own and stay out of the basionym grouping.
+          // They share the type of their species though, see consolidateAutonyms
+          if (nu.getRank().isInfraspecific() && nu.getGenus() != null) {
+            autonyms.add(nu);
+          }
         } else if (ignore != null && ignore.contains(nu.getTerminalEpithet())) {
           LOG.info("Ignore epithet {} in {} because of configs", nu.getTerminalEpithet(), tax);
         } else {
@@ -267,19 +275,27 @@ public class HomotypicConsolidator {
       session.commit();
       LOG.debug("{} distinct epithets found in {}", epithets.size(), tax);
 
-      // keep identity map of all usages
+      // keep identity map of all usages, autonyms included as they move along with their species
       usages = new HashMap<>();
       for (var lnus : epithets.values()) {
         for (var lnu : lnus) {
           usages.put(lnu.getId(), lnu);
         }
       }
+      for (var lnu : autonyms) {
+        usages.put(lnu.getId(), lnu);
+      }
 
       detectOrthVars(epithets);
 
+      // the groups with their most trusted usage, kept for the autonyms
+      final List<ResolvedGroup> resolved = new ArrayList<>();
       // now compare authorships for each epithet group
       for (var epithetGroup : epithets.entrySet()) {
         var groups = basSorter.groupBasionyms(tax.getCode(), epithetGroup.getKey(), epithetGroup.getValue(), a -> a, this::linked, evidence);
+        if (!autonyms.isEmpty()) {
+          trackGenera(epithetGroup.getKey(), groups);
+        }
         // go through groups and persistent basionym relations where needed
         for (var group : groups) {
           // we only need to work on groups with at least 2 names
@@ -294,6 +310,9 @@ public class HomotypicConsolidator {
                 }
               }
               continue;
+            }
+            if (!autonyms.isEmpty()) {
+              resolved.add(new ResolvedGroup(epithetGroup.getKey(), group, primary));
             }
             NameRelationMapper nrm = session.getMapper(NameRelationMapper.class);
             // create relations for basionym & variations + recombinations
@@ -347,14 +366,118 @@ public class HomotypicConsolidator {
             consolidate(group, primary);
           } else {
             LOG.debug("Skip single name group {}", group);
+            if (!autonyms.isEmpty() && !group.isEmpty()) {
+              resolved.add(new ResolvedGroup(epithetGroup.getKey(), group, group.getAll().get(0)));
+            }
           }
         }
         session.commit();
       }
 
+      // autonyms last: consolidating the species above moves the autonyms of new synonyms to their accepted species
+      final int autonymSynonyms = consolidateAutonyms(resolved, autonyms);
+      generaByEpithet.clear();
+
       session.commit();
-      LOG.info("Discovered {} new basionym, {} homotypic, {} based on and {} spelling relations. Created {} basionym placeholders and converted {} taxa into synonyms in {}",
-        newBasionymRelations, newHomotypicRelations, newBasedOnRelations, newSpellingRelations, newBasionyms, synCounter, tax);
+      LOG.info("Discovered {} new basionym, {} homotypic, {} based on and {} spelling relations. Created {} basionym placeholders and converted {} taxa into synonyms in {}, {} of them autonyms",
+        newBasionymRelations, newHomotypicRelations, newBasedOnRelations, newSpellingRelations, newBasionyms, synCounter, tax, autonymSynonyms);
+    }
+
+    /**
+     * A homotypic group with the usage of it that was trusted most.
+     * @param epithet the normalised terminal epithet the group was built for
+     */
+    private record ResolvedGroup(String epithet, HomotypicGroup<LinneanNameUsage> group, LinneanNameUsage primary) {}
+
+    // normalised epithet -> genus -> number of homotypic groups of that epithet with a species in that genus
+    private final Map<String, CountMap<String>> generaByEpithet = new HashMap<>();
+
+    private void trackGenera(String epithet, Collection<HomotypicGroup<LinneanNameUsage>> groups) {
+      var counts = generaByEpithet.computeIfAbsent(epithet, k -> new CountMap<>());
+      for (var group : groups) {
+        for (String genus : speciesGenera(group)) {
+          counts.inc(genus);
+        }
+      }
+    }
+
+    /**
+     * @return the genera of all species of the group
+     */
+    private static Set<String> speciesGenera(HomotypicGroup<LinneanNameUsage> group) {
+      return group.getAll().stream()
+        .filter(u -> u.getRank() == Rank.SPECIES && u.getGenus() != null)
+        .map(LinneanNameUsage::getGenus)
+        .collect(Collectors.toSet());
+    }
+
+    /**
+     * An autonym shares the type of its species, so two autonyms of one rank are homotypic whenever their species are,
+     * the same species epithet in different genera above all: Lamiastrum galeobdolon subsp. galeobdolon and Lamium galeobdolon
+     * subsp. galeobdolon. The grouping cannot see that from the autonyms, they have no authorship, but it has grouped their species.
+     * <p>
+     * A merge or the consolidation of species above attaches the accepted autonym of a species to the accepted name the species
+     * became a synonym of, next to that name's own autonym (data#1895). For every resolved group whose accepted name is an
+     * accepted species, which must belong to the group itself, the accepted autonyms placed under it that belong to a species
+     * of the group are converted into synonyms of the autonym of the accepted species with the same rank.
+     * Nothing happens if that autonym does not exist, or if the genus of an autonym has species in several groups of the epithet
+     * and it is unclear which species it belongs to.
+     * Priorities play no role, the autonym of the accepted species is the right one whatever source it came from.
+     *
+     * @return number of autonyms converted into synonyms
+     */
+    private int consolidateAutonyms(List<ResolvedGroup> resolved, List<LinneanNameUsage> autonyms) {
+      if (resolved.isEmpty() || autonyms.isEmpty()) {
+        return 0;
+      }
+      // the accepted autonyms by their current parent
+      Map<String, List<LinneanNameUsage>> byParent = new HashMap<>();
+      for (var a : autonyms) {
+        if (a.getStatus().isTaxon()) {
+          byParent.computeIfAbsent(a.getParentId(), k -> new ArrayList<>()).add(a);
+        }
+      }
+      int counter = 0;
+      for (var rg : resolved) {
+        final var primary = rg.primary();
+        final var accId = primary.getStatus().isSynonym() ? primary.getParentId() : primary.getId();
+        var children = byParent.get(accId);
+        if (children == null || children.size() < 2) continue;
+        // the accepted name must be part of the group, or the group says nothing about its type
+        final var acc = CollectionUtils.first(rg.group().getAll(), u -> u.getId().equals(accId));
+        if (acc == null || acc.getStatus() != TaxonomicStatus.ACCEPTED || acc.getRank() != Rank.SPECIES || acc.getGenus() == null) continue;
+
+        final Set<String> genera = speciesGenera(rg.group());
+        final var genusCounts = generaByEpithet.get(rg.epithet());
+        for (var rank : children.stream().map(LinneanNameUsage::getRank).collect(Collectors.toSet())) {
+          var sameRank = children.stream()
+            .filter(a -> a.getRank() == rank && a.getStatus().isTaxon())
+            .toList();
+          var targets = sameRank.stream()
+            .filter(a -> acc.getGenus().equals(a.getGenus()) && Objects.equals(acc.getSpecificEpithet(), a.getSpecificEpithet()))
+            .toList();
+          if (targets.size() != 1) continue;
+          final var target = targets.get(0);
+          for (var a : sameRank) {
+            if (a == target) continue;
+            // the autonym of a species of this group: the same epithet in a genus of the group, and of no other group
+            if (!rg.epithet().equals(SciNameNormalizer.normalizeEpithet(a.getSpecificEpithet()))
+                || !genera.contains(a.getGenus())
+                || genusCounts == null || genusCounts.getOrDefault(a.getGenus(), 0) != 1) {
+              LOG.debug("Keep autonym {} next to {}, its species is not known to be homotypic", a.getLabel(), target.getLabel());
+              continue;
+            }
+            LOG.info("Convert autonym {} into a synonym of the homotypic autonym {}", a.getLabel(), target.getLabel());
+            convertToSynonym(a, target, Issue.HOMOTYPIC_CONSOLIDATION, session);
+            if (a.getStatus().isSynonym()) {
+              counter++;
+              deleteIfDuplicate(a, target, session.getMapper(NameUsageMapper.class));
+            }
+          }
+        }
+        session.commit();
+      }
+      return counter;
     }
 
     /**
@@ -756,16 +879,7 @@ public class HomotypicConsolidator {
             final int prio = priorityFunc.applyAsInt(u);
             if (prio > primaryPrio) {
               convertToSynonym(u, primaryAcc, Issue.HOMOTYPIC_CONSOLIDATION, session);
-              // delete synonym with identical name? We have moved all children and changed the usage to a synonym, so there are no related records any longer
-              if (u.getLabel().equalsIgnoreCase(primaryAcc.getLabel())) {
-                delete(u, session);
-              } else {
-                // does the accepted already have the exact same synonym?
-                var syns = num.listSimpleSynonyms(dsid.id(primaryAcc.getId()));
-                if (syns.stream().anyMatch(s -> !u.getId().equals(s.getId()) && u.getLabel().equalsIgnoreCase(s.getLabel()))) {
-                  delete(u, session);
-                }
-              }
+              deleteIfDuplicate(u, primaryAcc, num);
             } else if (prio == primaryPrio) {
               LOG.debug("Same priority, keep usage: {}", u);
             } else {
@@ -775,6 +889,22 @@ public class HomotypicConsolidator {
           }
         }
         session.commit();
+      }
+    }
+
+    /**
+     * Deletes a usage that was just turned into a synonym of the given accepted usage if it duplicates the accepted name
+     * or another synonym of it. Its children were moved already, so no related records are left.
+     */
+    private void deleteIfDuplicate(LinneanNameUsage u, LinneanNameUsage accepted, NameUsageMapper num) {
+      if (u.getLabel().equalsIgnoreCase(accepted.getLabel())) {
+        delete(u, session);
+      } else {
+        // does the accepted already have the exact same synonym?
+        var syns = num.listSimpleSynonyms(dsid.id(accepted.getId()));
+        if (syns.stream().anyMatch(s -> !u.getId().equals(s.getId()) && u.getLabel().equalsIgnoreCase(s.getLabel()))) {
+          delete(u, session);
+        }
       }
     }
 

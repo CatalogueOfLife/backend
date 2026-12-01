@@ -1,0 +1,44 @@
+Lamiaceae [family] {CODE=botanical}
+  Lamium L. [genus] {PRIO=1}
+    Lamium galeobdolon (L.) L. [species] {PRIO=1}
+      =Galeopsis galeobdolon L. [species] {PRIO=1}
+      =Lamiastrum galeobdolon (L.) Ehrend. & Polatschek [species] {PRIO=1}
+      Lamium galeobdolon subsp. galeobdolon [subspecies] {PRIO=1}
+      Lamium galeobdolon subsp. montanum (Pers.) Hayek [subspecies] {PRIO=1}
+      Lamiastrum galeobdolon subsp. galeobdolon [subspecies] {PRIO=2}
+      Lamiastrum galeobdolon var. montanum [variety] {PRIO=2}
+    Lamium amplexicaule L. [species] {PRIO=1}
+      Lamium amplexicaule subsp. amplexicaule [subspecies] {PRIO=1}
+  Galeobdolon Adans. [genus] {PRIO=2}
+    Galeobdolon amplexicaule (L.) Moench [species] {PRIO=2}
+      Galeobdolon amplexicaule subsp. amplexicaule [subspecies] {PRIO=2}
+Orchidaceae [family] {CODE=botanical}
+  Ophrys L. [genus] {PRIO=1}
+    Ophrys fusca Link [species] {PRIO=1}
+      =Ophrys eleonorae Devillers-Tersch. & Devillers [species] {PRIO=1}
+      Ophrys fusca subsp. fusca [subspecies] {PRIO=1}
+      Ophrys eleonorae subsp. eleonorae [subspecies] {PRIO=2}
+    Ophrys apifera Huds. [species] {PRIO=1}
+      =Arachnites apifera (Huds.) Hoffm. [species] {PRIO=1}
+      Arachnites apifera subsp. apifera [subspecies] {PRIO=2}
+  Anacamptis Rich. [genus] {PRIO=1}
+    Anacamptis laxiflora (Lam.) R.M.Bateman, Pridgeon & M.W.Chase [species] {PRIO=1}
+      =Orchis laxiflora Lam. [species] {PRIO=1}
+      =Serapias laxiflora Chaix [species] {PRIO=1}
+      Anacamptis laxiflora subsp. laxiflora [subspecies] {PRIO=1}
+      Serapias laxiflora subsp. laxiflora [subspecies] {PRIO=2}
+  Platanthera Rich. [genus] {PRIO=1}
+    Platanthera bifolia (L.) Rich. [species] {PRIO=1}
+      =Orchis bifolia L. [species] {PRIO=1}
+      =Habenaria bifolia (L.) R.Br. [species] {PRIO=1}
+      Platanthera bifolia subsp. bifolia [subspecies] {PRIO=1}
+      Habenaria bifolia subsp. bifolia [subspecies] {PRIO=2}
+  Habenaria Willd. [genus] {PRIO=1}
+    Habenaria bifolia Sw. [species] {PRIO=1}
+Estrildidae [family] {CODE=zoological}
+  Neochmia Gray, 1849 [genus] {PRIO=1}
+    Neochmia ruficauda (Gould, 1837) [species] {PRIO=1}
+      =Emblema ruficauda Gould, 1837 [species] {PRIO=1}
+      Neochmia ruficauda ruficauda (Gould, 1837) [subspecies] {PRIO=1}
+      Neochmia ruficauda clarescens (Hartert, 1899) [subspecies] {PRIO=1}
+      Emblema ruficauda ruficauda Gould, 1837 [subspecies] {PRIO=3}
