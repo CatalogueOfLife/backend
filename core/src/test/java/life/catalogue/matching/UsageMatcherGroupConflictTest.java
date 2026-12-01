@@ -24,12 +24,15 @@ import static org.mockito.Mockito.when;
 
 /**
  * A query classified in another taxonomic group than a candidate, e.g. plankton filed under Animalia.
- * Merges and the STRICT mode keep the group veto, only an equal authorship of a bi- or trinomial overrules it.
+ * Merges and the STRICT mode keep the group veto, only an equal authorship overrules it: for a bi- or trinomial between
+ * any groups, for a uninomial between overlapping groups only, like the protist genera ZooBank lists under Animalia.
  * The RELAXED mode treats such a conflict as a preference. See https://github.com/CatalogueOfLife/backend/issues/1650
+ * and https://github.com/CatalogueOfLife/data/issues/1909
  */
 public class UsageMatcherGroupConflictTest {
   static final Map<String, Integer> NIDX = Map.of(
-    "Tripos", 10, "Tripos furca", 11, "Bracon hebetor", 20, "Duplex simplex", 30, "Capillaria", 40, "Gryllus campestris", 50
+    "Tripos", 10, "Tripos furca", 11, "Bracon hebetor", 20, "Duplex simplex", 30, "Capillaria", 40, "Gryllus campestris", 50,
+    "Lophophaena", 60, "Amphiplecta", 61, "Sethoconus", 62
   );
   UsageMatcher matcher;
 
@@ -51,6 +54,13 @@ public class UsageMatcherGroupConflictTest {
     add(store, "dsp", "Duplex simplex", Rank.SPECIES, "mio", "Jones, 1950");
     // a misplaced duplicate of the cricket, written like the query
     add(store, "gcx", "Gryllus campestris", Rank.SPECIES, "mio", "Linnaeus 1758");
+    // radiolarians, named under the zoological code
+    add(store, "rad", "Radiozoa", Rank.PHYLUM, "ch", null);
+    add(store, "lop", "Lophophaena", Rank.GENUS, "rad", "Ehrenberg, 1847");
+    add(store, "amp", "Amphiplecta", Rank.GENUS, "rad", "Haeckel, 1881");
+    add(store, "set", "Sethoconus", Rank.GENUS, "rad", "Haeckel, 1887");
+    // a duplicate of a radiolarian genus already in place under the animals
+    add(store, "setx", "Sethoconus", Rank.GENUS, "an", "Haeckel, 1887");
 
     add(store, "fu", "Fungi", Rank.KINGDOM, null, null);
     add(store, "asc", "Ascomycota", Rank.PHYLUM, "fu", null);
@@ -114,11 +124,31 @@ public class UsageMatcherGroupConflictTest {
     // an equal authorship overrules the group of a bi- or trinomial, also when written differently
     assertMatch("trf", match(mode, "Tripos furca", "(Ehrenberg) F.Gómez, 2013", kingdom("Animalia")));
     assertMatch("trf", match(mode, "Tripos furca", "(Ehrenb.) F.Gómez, 2013", kingdom("Animalia")));
-    // but not of a uninomial
-    assertFalse(match(mode, "Tripos", "Bory de Saint-Vincent, 1823", kingdom("Animalia")).isMatch());
+    // and of a uninomial of an overlapping group, see https://github.com/CatalogueOfLife/data/issues/1909
+    assertMatch("tri", match(mode, "Tripos", "Bory de Saint-Vincent, 1823", kingdom("Animalia")));
     // and never a different authorship
     assertFalse(match(mode, "Bracon hebetor", "L.", kingdom("Plantae")).isMatch());
     equalAuthorshipOnlyRescues(mode);
+    uninomials(mode);
+  }
+
+  /**
+   * ZooBank lists genera without any classification, so merged under Animalia their only group is the animals.
+   * An equal authorship rescues the protist genus of the project, years a few apart included.
+   */
+  void uninomials(MatchingMode mode) {
+    assertMatch("lop", match(mode, "Lophophaena", "Ehrenberg, 1847", kingdom("Animalia")));
+    assertMatch("amp", match(mode, "Amphiplecta", "Haeckel, 1882", kingdom("Animalia")));
+    // overlapping groups include their subgroups: a protist a source placed under its insect host
+    assertMatch("lop", match(mode, "Lophophaena", "Ehrenberg, 1847", kingdom("Animalia"), new SimpleNameCached(null, "Insecta", Rank.CLASS)));
+    // a different author, years far apart or no authorship keep the veto
+    assertFalse(match(mode, "Amphiplecta", "Smith, 1881", kingdom("Animalia")).isMatch());
+    assertFalse(match(mode, "Amphiplecta", "Haeckel, 1900", kingdom("Animalia")).isMatch());
+    assertFalse(match(mode, "Lophophaena", null, kingdom("Animalia")).isMatch());
+    // a candidate of a compatible group wins over the rescue
+    assertMatch("setx", match(mode, "Sethoconus", "Haeckel, 1887", kingdom("Animalia")));
+    // animals and fungi do not overlap, so genera of the same name and author stay homonyms
+    assertFalse(match(mode, "Capillaria", "Pers.", kingdom("Animalia"), new SimpleNameCached(null, "Nematoda", Rank.PHYLUM)).isMatch());
   }
 
   /**

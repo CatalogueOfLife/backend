@@ -1270,8 +1270,12 @@ public class UsageMatcher implements AutoCloseable {
    * across groups, the wasp Agathis montana Shestakov and the plant Agathis montana de Laub., have different authors.
    * So it is no conflict, but only a rescue for when no candidate of a compatible group is left - a misplaced duplicate
    * must never win over the usage in place. That generalises https://github.com/CatalogueOfLife/backend/issues/1430
-   * and applies to merges too. Relaxed groups only ever soften a conflict, see
-   * {@link #match(SimpleNameClassified, MatchingMode, boolean)}.
+   * and applies to merges too.
+   * A uninomial with an equal authorship is rescued the same way, but only between groups that overlap, see
+   * {@link TaxGroup#overlaps}: the genera ZooBank lists without any classification, merged under Animalia, are the
+   * radiolarians, foraminifers and ciliates the project has in the protists, while a plant and an animal genus of the same
+   * name are homonyms whatever their authorship. See https://github.com/CatalogueOfLife/data/issues/1909
+   * Relaxed groups only ever soften a conflict, see {@link #match(SimpleNameClassified, MatchingMode, boolean)}.
    */
   private GroupFit groupFit(TaxGroup group, SimpleNameClassified<SimpleNameCached> nu, SimpleNameClassified<SimpleNameCached> candidate,
                             boolean relaxedGroups) {
@@ -1283,7 +1287,7 @@ public class UsageMatcher implements AutoCloseable {
       return GroupFit.COMPATIBLE;
     }
     final boolean multinomial = isBiOrTrinomial(nu, candidate);
-    if (multinomial && equalAuthorship(candidate, nu)) {
+    if ((multinomial || group.overlaps(candidateGroup)) && equalAuthorship(candidate, nu)) {
       return GroupFit.SOFT;
     }
     if (relaxedGroups && !differentAuthorship(candidate, nu) && ((multinomial && isTopLevel(group)) || group.overlaps(candidateGroup))) {
