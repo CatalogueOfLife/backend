@@ -60,7 +60,28 @@ it. It applies to merges and to read-only matching alike.
 
 ## Not done
 
-- ZooBank genera without any authorship remain duplicates.
+- ZooBank genera without any authorship remain duplicates. Rescuing a missing authorship ("not DIFFERENT") was
+  explored on 317037 and declined for now. That release has 2,714 genus names in two overlapping groups:
+
+  | | equal authorship | different | missing on one side |
+  |---|---|---|---|
+  | one genus unplaced, directly under a kingdom | 2,205 | 92 | 134 |
+  | both genera placed in a family | 6 | 221 | 56 |
+
+  - **Placed genera:** these are real homonyms, such as the rotifer *Brachionus* Pallas, *Himantopus* and *Mitra*
+    against ciliate genera of the same name. Relaxing would join them.
+  - **Unplaced genera:** these are nearly all duplicates, but relaxing would add only the 134 genera and about 78
+    species, most of them authored ZooBank species against unauthored base protist species.
+  - **Risk among the unplaced:** in a sample of the 92 pairs with differing authorship, about a third were real
+    homonyms. Nearly all of those were a zoological protist against a botanical alga: *Uronema*, *Urospora*,
+    *Diplosphaera*, *Coronosphaera*. Fungi~Plants has the same problem (*Laestadia*, *Helicia*).
+
+  If it is ever needed, the narrow form would rescue a missing authorship only when all of these hold:
+  - the query's group is top level, known only from the sector target;
+  - both names have the same code;
+  - the groups are Animals~Protists only;
+  - the authorship is never DIFFERENT;
+  - the candidate stays SOFT.
 - The code filter can still remove every candidate when several of another code exist. With the duplicates gone, this
   should rarely matter.
 - The ids the duplicates had in earlier releases (Q6D99, VMHGN, …) disappear. `ArchiveRedirectJob` can redirect them:
