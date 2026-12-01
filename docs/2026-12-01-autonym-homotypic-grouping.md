@@ -1,8 +1,7 @@
 # Autonyms in the homotypic grouping
 
 Date: 2026-12-01
-Status: on master since 2026-12-01, not deployed. `HomotypicConsolidatorAutonymIT` has not been run yet, its expected
-tree was written by hand.
+Status: on master since 2026-12-01, not deployed. `HomotypicConsolidatorAutonymIT` and the other consolidator ITs pass.
 
 Issue: [data#1895](https://github.com/CatalogueOfLife/data/issues/1895)
 
@@ -38,6 +37,10 @@ with a primary usage, single name groups included:
   `HOMOTYPIC_CONSOLIDATION`. It is deleted if the target already has a synonym of that label.
 
 Priorities play no part: the autonym of the accepted species is right whichever source it came from.
+
+The expected tree of the existing `HomotypicConsolidatorIT` changed in two places, both autonyms of a species the
+consolidation turned into a synonym: *Nervus venustus venustus* is now a synonym of *Acanthocyclops venustus venustus*, and
+*Itea mengii mengii* Zaddach, 1844 one of *Haplophthalmus mengii mengii*. Both used to stay accepted next to them.
 
 ## Size
 
