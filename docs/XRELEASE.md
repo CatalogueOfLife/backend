@@ -217,6 +217,8 @@ Detects and fixes four categories of structural problems:
   own ids are stable already and are therefore skipped, on top of being held out of the pool by
   `removeIdsFromDataset`. Usages without a names index match cannot be given a stable ID and keep their id in the
   release; they are listed in `temporary.tsv` in the release report directory and logged as a warning.
+  With `stableNameIds`, every name then takes the id of one of its usages, preferring the id it already carries, so
+  the names copied from the base release keep the name ids the base release gave them.
 - **`updateMetadata()`** — updates release description with source counts using Freemarker templates
 
 ### 3. `copyData()` — Final Copy with ID Mapping

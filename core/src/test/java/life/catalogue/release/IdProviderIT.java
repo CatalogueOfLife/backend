@@ -1,6 +1,7 @@
 package life.catalogue.release;
 
 import life.catalogue.TestConfigs;
+import life.catalogue.api.TestEntityGenerator;
 import life.catalogue.api.model.DSID;
 import life.catalogue.api.vocab.DatasetOrigin;
 import life.catalogue.api.vocab.area.Gazetteer;
@@ -13,6 +14,7 @@ import life.catalogue.junit.SqlSessionFactoryRule;
 import life.catalogue.junit.TestDataRule;
 
 import org.gbif.nameparser.api.NameType;
+import org.gbif.nameparser.api.Rank;
 
 import java.io.IOException;
 import java.util.HashMap;
@@ -21,6 +23,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicInteger;
+
+import javax.annotation.Nullable;
 
 import org.apache.ibatis.session.SqlSession;
 import org.junit.After;
@@ -197,6 +201,75 @@ public class IdProviderIT {
     provider.mapAllIds();
     try (SqlSession session = SqlSessionFactoryRule.getSqlSessionFactory().openSession(true)) {
       assertEquals(0, session.getMapper(IdMapMapper.class).countName(projectKey));
+    }
+  }
+
+  /**
+   * An extended release maps temporary usage ids only, so the usages it copied from its base release keep their stable
+   * ids and have no id mapping. A name has to keep the id it already carries from one of those usages - the name id
+   * of the base release - instead of taking the id just issued to one of its merged usages.
+   */
+  @Test
+  public void mapNameIdsKeepsStableIds() throws Exception {
+    var prCfg = new ProjectReleaseConfig();
+    prCfg.stableNameIds = true;
+    init(TestConfigs.releaseConfig(), prCfg);
+
+    // a base release name with the id of its kept synonym, and a merged accepted usage that got a new stable id
+    insertName("B2");
+    insertUsage("B2", "B2", null);
+    insertUsage("tmp1", "B2", null);
+    // a merged name with a kept accepted usage and a merged synonym that got a new stable id
+    insertName("nm2");
+    insertUsage("F7", "nm2", null);
+    insertUsage("tmp2", "nm2", "F7");
+    // a name whose own id is also the id of its unmapped, temporary usage
+    insertName("x1");
+    insertUsage("x1", "x1", null);
+    insertUsage("tmp3", "x1", "x1");
+    // the same with an OTU code, a stable id that is not LATIN29
+    insertName("x2");
+    insertUsage("x2", "x2", null);
+    insertUsage("tmp4", "x2", "x2");
+
+    try (SqlSession session = SqlSessionFactoryRule.getSqlSessionFactory().openSession(true)) {
+      IdMapMapper idm = session.getMapper(IdMapMapper.class);
+      idm.mapUsage(projectKey, "tmp1", "C3");
+      idm.mapUsage(projectKey, "tmp2", "G8");
+      idm.mapUsage(projectKey, "tmp3", "H9");
+      idm.mapUsage(projectKey, "tmp4", "BOLD.AAA3374");
+
+      idm.mapNamesFromUsages(projectKey, null);
+
+      assertEquals("B2", idm.getName(projectKey, "B2")); // the id it already has
+      assertEquals("F7", idm.getName(projectKey, "nm2")); // a kept stable id is as stable as a new one, accepted first
+      assertEquals("H9", idm.getName(projectKey, "x1")); // a stable id beats the name's own temporary one
+      assertEquals("BOLD.AAA3374", idm.getName(projectKey, "x2")); // every mapped id is stable
+    }
+  }
+
+  private void insertName(String id) {
+    try (SqlSession session = SqlSessionFactoryRule.getSqlSessionFactory().openSession(true)) {
+      var n = TestEntityGenerator.newMinimalName(projectKey, id, "Abies alba", Rank.SPECIES);
+      session.getMapper(NameMapper.class).create(n);
+    }
+  }
+
+  /**
+   * @param acceptedId null for an accepted usage, otherwise the id of the accepted usage of a synonym
+   */
+  private void insertUsage(String id, String nameId, @Nullable String acceptedId) {
+    try (SqlSession session = SqlSessionFactoryRule.getSqlSessionFactory().openSession(true)) {
+      var n = session.getMapper(NameMapper.class).get(DSID.of(projectKey, nameId));
+      if (acceptedId == null) {
+        var t = TestEntityGenerator.newMinimalTaxon(projectKey, id, null, Rank.SPECIES, "Abies alba");
+        t.setName(n);
+        session.getMapper(TaxonMapper.class).create(t);
+      } else {
+        var s = TestEntityGenerator.newSynonym(n, acceptedId);
+        s.setId(id);
+        session.getMapper(SynonymMapper.class).create(s);
+      }
     }
   }
 

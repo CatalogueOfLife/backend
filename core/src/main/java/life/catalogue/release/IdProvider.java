@@ -757,7 +757,8 @@ public class IdProvider {
 
   /**
    * Gives every name the stable id of one of its own usages, so a name is as stable as the usages that carry it and
-   * an exported NameID means the same thing from one release to the next. See IdMapMapper#mapNamesFromUsages.
+   * an exported NameID means the same thing from one release to the next. A name keeps an id it already has from one
+   * of its usages, so an extended release keeps the name ids of its base release. See IdMapMapper#mapNamesFromUsages.
    *
    * Nothing is matched a second time here - names have no identity of their own in this scheme, which is the point:
    * it cannot drift away from the usage ids and it costs one statement.

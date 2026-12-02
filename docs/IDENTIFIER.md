@@ -254,8 +254,18 @@ usage, `nameID` pointing at the name it uses. A name record can also be given a 
 identifier of one of its own usages, so that for the great majority of names the name and its usage share
 one.
 
-> This is a per project setting, off by default and off for COL, so the `nameID` column of COL exports is
-> not stable across releases. Treat it as a within-release link only.
+A name used by several usages takes the identifier of one of them, in this order of preference:
+
+1. a usage with a stable identifier
+2. the usage whose identifier the name already carries, so an extended release keeps the name identifiers
+   of its base release
+3. the usage whose identifier was the name's identifier in the previous release
+4. an accepted usage before a synonym
+5. the oldest identifier
+
+> This is a per project setting, `stableNameIds` in the release and extended release configuration, off by
+> default. Where it is off, the `nameID` column is not stable across releases: treat it as a within-release
+> link only.
 
 ## Further reading
 

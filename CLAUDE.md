@@ -428,7 +428,9 @@ See [`docs/2026-11-09-superseded-id-redirects.md`](docs/2026-11-09-superseded-id
 `XIdProvider` mints nothing but temp ids during the merge; the one `mapTempIds()` pass at the end of `XRelease`
 assigns the stable ones, so the whole canonical group competes at once instead of usage by usage in sector order.
 `name` records take the stable id of one of their own usages (`idmap_name_<key>`), off by default behind
-`ProjectReleaseConfig.stableNameIds`. [`docs/IDENTIFIER.md`](docs/IDENTIFIER.md) explains the rules for data
+`ProjectReleaseConfig.stableNameIds`. A name prefers the id it already carries, so an XR keeps the name ids its base
+release gave. An XR maps only temporary usage ids, so a usage without a mapping still counts as stable when its own id
+passes `isStableId`. [`docs/IDENTIFIER.md`](docs/IDENTIFIER.md) explains the rules for data
 users; [`docs/2026-09-15-stable-id-evidence-model.md`](docs/2026-09-15-stable-id-evidence-model.md) is the design
 record.
 

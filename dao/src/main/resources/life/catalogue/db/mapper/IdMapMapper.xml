@@ -22,11 +22,17 @@
          name, and DISTINCT ON does that in one statement.
 
          The order of preference:
-          1. the usage whose id was this name's id in the previous release, which is what keeps a name id from moving
+          1. a usage with a stable id over one that keeps a temporary one. Every mapped id is stable, an OTU code
+             (IdProvider.otuId) as well as a LATIN29 one. An extended release maps temporary usage ids only though, so
+             the usages it copied from its base release keep their stable id without a mapping: an unmapped id counts
+             as stable if it is one by IdProvider.isStableId, i.e. IdConverter.LATIN29 with at most 7 characters.
+          2. the usage whose id already is the name's id, which keeps the name id of the base release in an extended
+             release. After 1, so that the project id of an unmapped usage that happens to equal its name's id never
+             beats a stable one.
+          3. the usage whose id was this name's id in the previous release, which is what keeps a name id from moving
              when its accepted usage is sunk into synonymy
-          2. a usage that actually got a stable id over one that kept a temporary one
-          3. an accepted usage over a synonym
-          4. the lowest id. length() first because LATIN29 is unpadded base 29, so plain text order is not numeric
+          4. an accepted usage over a synonym
+          5. the lowest id. length() first because LATIN29 is unpadded base 29, so plain text order is not numeric
              order ("32" sorts before "Z") and the lowest id has to be the oldest one.
 
          idmap_name.id2 is UNIQUE and holds: distinct names never share a usage, so they never pick the same id. -->
@@ -36,10 +42,11 @@
       LEFT JOIN idmap_name_usage_${datasetKey} mu ON mu.id = u.id
     WHERE u.dataset_key = #{datasetKey}
     ORDER BY u.name_id,
+      (mu.id2 IS NOT NULL OR u.id ~ '^[23456789BCDFGHJKLMNPQRSTVWXYZ]{1,7}$') DESC,
+      coalesce(mu.id2, u.id) = u.name_id DESC,
       <if test="prevReleaseKey != null">
       EXISTS (SELECT true FROM name pn WHERE pn.dataset_key = #{prevReleaseKey} AND pn.id = coalesce(mu.id2, u.id)) DESC,
       </if>
-      (mu.id2 IS NOT NULL) DESC,
       is_synonym(u.status),
       length(coalesce(mu.id2, u.id)), coalesce(mu.id2, u.id)
   </insert>

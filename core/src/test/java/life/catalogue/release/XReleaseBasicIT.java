@@ -7,6 +7,7 @@ import life.catalogue.api.model.Page;
 import life.catalogue.api.model.Sector;
 import life.catalogue.api.vocab.*;
 import life.catalogue.assembly.SectorSyncIT;
+import life.catalogue.assembly.TreeMergeHandler;
 import life.catalogue.assembly.SyncFactoryRule;
 import life.catalogue.concurrent.DatasetLock;
 import life.catalogue.concurrent.EmailNotificationTemplateTest;
@@ -39,6 +40,7 @@ import java.io.InputStream;
 import java.net.URI;
 import java.nio.file.Files;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
@@ -55,6 +57,7 @@ import jakarta.validation.Validation;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNotEquals;
 import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 import static org.mockito.Mockito.mock;
@@ -126,6 +129,7 @@ public class XReleaseBasicIT {
     cfg.metadata.alias = "COL{date,yy}";
     cfg.metadata.description = "The XR addresses {mergeSources} gaps of the base release.";
     cfg.metadata.confidence=5;
+    cfg.stableNameIds = true;
     xrel.setPrCfg(cfg);
     xrel.run();
     assertEquals(xrel.getFailedSyncs()+" failed syncs",0, xrel.getFailedSyncs());
@@ -175,6 +179,26 @@ public class XReleaseBasicIT {
       assertEquals("COL26", d.getAlias());
       assertEquals("The XR addresses 3 gaps of the base release.", d.getDescription());
       assertEquals((Integer)5, d.getConfidence());
+
+      // every name takes the id of one of its own usages, so no merged name keeps its temporary merge id
+      var mergeSectors = session.getMapper(SectorMapper.class).listByDataset(xrel.newDatasetKey, null, Sector.Mode.MERGE).stream()
+        .map(Sector::getId)
+        .collect(Collectors.toSet());
+      Map<String, Set<String>> usageIdsByName = new HashMap<>();
+      int merged = 0;
+      try (var cursor = num.processDataset(xrel.newDatasetKey)) {
+        for (var u : cursor) {
+          usageIdsByName.computeIfAbsent(u.getName().getId(), k -> new HashSet<>()).add(u.getId());
+          if (mergeSectors.contains(u.getSectorKey())) {
+            merged++;
+          }
+        }
+      }
+      assertTrue(merged > 0);
+      usageIdsByName.forEach((nameId, usageIds) -> {
+        assertNotEquals("temporary name id " + nameId, TreeMergeHandler.ID_PREFIX, nameId.charAt(0));
+        assertTrue("name id " + nameId + " is not the id of any of its own usages " + usageIds, usageIds.contains(nameId));
+      });
     }
 
     // test email templates
