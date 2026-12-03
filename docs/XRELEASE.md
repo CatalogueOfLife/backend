@@ -122,11 +122,14 @@ A **plausible basionym** relates two names of the same rank group, i.e. species 
 family group; the rank itself may change, e.g. a subspecies raised to species or a subgenus to genus (ICN Art. 6.10).
 The name having the basionym cites its basionym authorship in brackets, the basionym itself has none.
 
-**`HomotypicConsolidator`** (`homotypicConsolidation`) works family by family, `homotypicConsolidationThreads`
-families at a time. Names outside any family are never grouped. Within a family it:
+**`HomotypicConsolidator`** (`homotypicConsolidation`) works group by group, `homotypicConsolidationThreads`
+groups at a time. A group is an accepted family, or else an accepted genus without a family above it, like *Trichobius*
+which Systema Dipterorum places directly in Diptera (`NameUsageMapper.consolidationGroups`). The two never overlap, as
+the groups are found walking down the tree and stopping at the first family or genus. Species placed in a higher taxon
+without any genus are never grouped. Within a group it:
 1. Collects all names of species rank or below, accepted and synonyms, except autonyms, unparsed names, identifiers
-   and the epithets `basionymExclusions` lists for the family, keyed by their normalized terminal epithet, which ignores
-   gender endings.
+   and the epithets `basionymExclusions` lists for the group's name, keyed by their normalized terminal epithet,
+   which ignores gender endings.
 2. Merges orthographic variants of an epithet into one key: names whose authorships compare strictly equal and whose
    full names are at least 92% similar (`ScientificNameSimilarity`), e.g. *Aphanizomenon holsaticum* / *holtsaticum*
    Richter.
@@ -168,10 +171,10 @@ families at a time. Names outside any family are never grouped. Within a family 
    moving its descendants along and flagging `HOMOTYPIC_CONSOLIDATION`. A converted name identical to that accepted
    name or to one of its synonyms is deleted. Usages from a source as trusted as the primary's are kept as they are.
 
-Issues are written once all families are done.
+Issues are written once all groups are done.
 
-**Misspelling consolidation** (`misspellingConsolidation`) runs in the same per family task afterwards. It walks the
-family's accepted bi- and trinomials in alphabetical order and compares each one with the 10 before it: same rank,
+**Misspelling consolidation** (`misspellingConsolidation`) runs in the same per group task afterwards. It walks the
+group's accepted bi- and trinomials in alphabetical order and compares each one with the 10 before it: same rank,
 identical authorship string, full names at most one edit apart (`ModifiedDamerauLevenshtein`), code compliant name types
 only. Uninomials are never compared - genera or families one letter apart are too often distinct names, see
 [#1363](https://github.com/CatalogueOfLife/backend/issues/1363) - and neither are virus names.
@@ -294,11 +297,11 @@ Key options loaded from the project's `XRELEASE_CONFIG` setting URI:
 | `failOnSyncErrors` | true | Abort release on any sector sync failure |
 | `homotypicConsolidation` | true | Enable basionym grouping |
 | `homotypicConsolidationThreads` | 4 | Thread count for consolidation |
-| `misspellingConsolidation` | true | Detect/fix misspellings per family |
+| `misspellingConsolidation` | true | Detect/fix misspellings per family or family-less genus |
 | `flagDuplicatesAsProvisional` | true | Mark lower-priority homonyms as provisional |
 | `removeEmptyGenera` | true | Remove genera with no species after merge |
 | `sourceDatasetExclusion` | null | Dataset keys to exclude from publisher sectors |
-| `basionymExclusions` | empty | Per-family epithet exclusions for basionym grouping |
+| `basionymExclusions` | empty | Epithet exclusions per family (or family-less genus) name for basionym grouping |
 
 Names and issues to exclude from the merges are not part of this config: they are sector profile settings
 (`blockedNames`, `blockedNamePatterns`, `issueExclusion`), usually in a merge only profile, see

@@ -1,0 +1,13 @@
+Diptera [order] {ID=dip CODE=ZOOLOGICAL}
+  Trichobius Gervais, 1844 [genus] {ID=tri PRIO=1}
+    Trichobius johnsonae Wenzel, 1966 [species] {ID=joh PRIO=1}
+    Trichobius jonhsonae Wenzel, 1966 [species] {ID=jon PRIO=5}
+    Trichobius dugesii Townsend, 1891 [species] {ID=dug PRIO=1}
+    Trichobius tugesii Townsend, 1891 [species] {ID=tug PRIO=5}
+  Brachycera [unranked] {ID=bra}
+    Streblini [tribe] {ID=stb}
+      Aspidoptera Coquillett, 1899 [genus] {ID=asp}
+        Aspidoptera phyllostomatis (Perty, 1833) [species] {ID=aph}
+    Hippoboscidae Samouelle, 1819 [family] {ID=hip}
+      Hippobosca Linnaeus, 1758 [genus] {ID=hib}
+        Hippobosca equina Linnaeus, 1758 [species] {ID=heq}

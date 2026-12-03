@@ -100,7 +100,8 @@ public class HomotypicConsolidator {
   }
 
   /**
-   * @return a consolidator that will group an entire dataset family by family
+   * @return a consolidator that will group an entire dataset family by family,
+   *   and every genus placed outside any family on its own, see {@link NameUsageMapper#consolidationGroups}
    */
   public static HomotypicConsolidator entireDataset(SqlSessionFactory factory, int datasetKey) {
     SectorPriority prio = new SectorPriority(datasetKey, factory);
@@ -108,16 +109,22 @@ public class HomotypicConsolidator {
   }
 
   public static HomotypicConsolidator entireDataset(SqlSessionFactory factory, int datasetKey, ToIntFunction<LinneanNameUsage> priorityFunc) {
-    final List<SimpleName> families = new ArrayList<>();
+    return new HomotypicConsolidator(factory, datasetKey, groups(factory, datasetKey, null), priorityFunc);
+  }
+
+  /**
+   * @param taxonID the accepted taxon to start from, null for the entire dataset
+   * @return the families and the genera placed outside any family, each one a consolidation group of its own
+   */
+  static List<SimpleName> groups(SqlSessionFactory factory, int datasetKey, @Nullable String taxonID) {
+    final List<SimpleName> groups;
     try (SqlSession session = factory.openSession(true)) {
-      NameUsageMapper num = session.getMapper(NameUsageMapper.class);
-      for (TaxonomicStatus status : TaxonomicStatus.values()) {
-        if (status.isTaxon()) {
-          families.addAll(num.findSimple(datasetKey, null, status, Rank.FAMILY, null));
-        }
-      }
+      groups = session.getMapper(NameUsageMapper.class).consolidationGroups(datasetKey, taxonID);
     }
-    return new HomotypicConsolidator(factory, datasetKey, families, priorityFunc);
+    long genera = groups.stream().filter(g -> g.getRank() == Rank.GENUS).count();
+    LOG.info("Found {} families and {} genera to consolidate in dataset {}{}",
+      groups.size() - genera, genera, datasetKey, taxonID == null ? "" : " below " + taxonID);
+    return groups;
   }
 
   /**

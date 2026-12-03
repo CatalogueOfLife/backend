@@ -4,16 +4,9 @@ import life.catalogue.api.exception.NotFoundException;
 import life.catalogue.api.model.DSID;
 import life.catalogue.api.model.SimpleName;
 import life.catalogue.api.model.Taxon;
-import life.catalogue.api.model.TreeTraversalParameter;
 import life.catalogue.concurrent.DatasetBlockingJob;
 import life.catalogue.api.vocab.JobPriority;
-import life.catalogue.db.PgUtils;
 import life.catalogue.db.mapper.NameUsageMapper;
-
-import org.gbif.nameparser.api.Rank;
-
-import java.util.ArrayList;
-import java.util.List;
 
 import javax.annotation.Nullable;
 
@@ -93,24 +86,15 @@ public class HomotypicConsolidationJob extends DatasetBlockingJob {
     return root;
   }
 
+  /**
+   * The groups below a root taxon are its families and its genera outside any family.
+   * A family or genus as the root is a single group.
+   */
   private static HomotypicConsolidator buildHC(SqlSessionFactory factory, int datasetKey, String taxonID) {
-    List<SimpleName> families = new ArrayList<>();
-    SimpleName root;
     try (SqlSession session = factory.openSession()) {
-      var mapper = session.getMapper(NameUsageMapper.class);
-      root = requireAcceptedRoot(mapper, datasetKey, taxonID);
-
-      TreeTraversalParameter params = TreeTraversalParameter.datasetNoSynonyms(datasetKey);
-      params.setTaxonID(taxonID);
-      params.setLowestRank(Rank.FAMILY);
-      PgUtils.consume(()->mapper.processTreeSimple(params), sn -> {
-        if (sn.getRank()==Rank.FAMILY && sn.getStatus().isTaxon()) {
-          families.add(sn);
-        }
-      });
+      requireAcceptedRoot(session.getMapper(NameUsageMapper.class), datasetKey, taxonID);
     }
-    LOG.info("Found {} families to consolidate for root taxon {}", families.size(), root);
-    return HomotypicConsolidator.forTaxa(factory, datasetKey, families);
+    return HomotypicConsolidator.forTaxa(factory, datasetKey, HomotypicConsolidator.groups(factory, datasetKey, taxonID));
   }
 
   @Override

@@ -51,7 +51,7 @@ public class XReleaseConfig extends ProjectReleaseConfig {
   public boolean removeEmptyGenera = true;
 
   /**
-   * If true algorithmic detects and synonymizes (sub)species misspellings per family.
+   * If true algorithmic detects and synonymizes (sub)species misspellings per family, or per genus placed outside any family.
    */
   @Valid
   public boolean misspellingConsolidation = true;
@@ -99,7 +99,8 @@ public class XReleaseConfig extends ProjectReleaseConfig {
   public Map<Rank, Set<String>> protectedGroups = new HashMap<>();
 
   /**
-   * List of epithets, organised by families, which should be ignored during the automated basionym grouping/detection.
+   * List of epithets, organised by family name, or genus name for a genus placed outside any family,
+   * which should be ignored during the automated basionym grouping/detection.
    */
   @NotNull
   @Valid

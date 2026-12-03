@@ -572,6 +572,15 @@ public interface NameUsageMapper extends SectorProcessable<NameUsageBase>, CopyD
   Cursor<ConsolidationName> processTreeConsolidationName(@Param("startID") DSID<String> startID);
 
   /**
+   * The taxon groups the homotypic consolidation works on: every accepted family and every accepted genus without
+   * a family above it, found by walking down the accepted tree and stopping at the first family or genus.
+   * The groups therefore never overlap. A family or genus given as the start taxon is its own single group.
+   *
+   * @param taxonID the accepted taxon to start from, null for all root taxa
+   */
+  List<SimpleName> consolidationGroups(@Param("datasetKey") int datasetKey, @Nullable @Param("taxonID") String taxonID);
+
+  /**
    * Depth first process tree implementation similar to processTreeSimple, but returning a full name instance.
    * Children of the same taxon will be sorted by their usage id.
    *

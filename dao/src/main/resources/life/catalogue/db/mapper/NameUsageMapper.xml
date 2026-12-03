@@ -1102,6 +1102,31 @@
     ORDER BY x.scientific_name, x.authorship
   </select>
 
+  <!-- the accepted families and the accepted genera without a family above them, walking down from the given taxon
+       or all roots and stopping at the first family or genus. Bare names have no parent and must not become roots. -->
+  <select id="consolidationGroups" resultMap="simpleResultMap">
+    WITH RECURSIVE x AS(
+      SELECT u.id, n.rank
+      FROM <include refid="FROM_SIMPLE"/>
+      WHERE u.dataset_key=#{datasetKey} AND u.status IN ('ACCEPTED', 'PROVISIONALLY_ACCEPTED')
+      <choose>
+        <when test="taxonID != null">AND u.id = #{taxonID}</when>
+        <otherwise>AND u.parent_id IS NULL</otherwise>
+      </choose>
+      UNION
+      SELECT u.id, n.rank
+      FROM <include refid="FROM_SIMPLE"/>
+      JOIN x ON x.id = u.parent_id
+      WHERE u.dataset_key=#{datasetKey} AND u.status IN ('ACCEPTED', 'PROVISIONALLY_ACCEPTED')
+        AND x.rank NOT IN ('FAMILY', 'GENUS')
+    )
+    SELECT <include refid="SELECT_SIMPLE"/>
+    FROM x
+      JOIN name_usage u ON u.dataset_key=#{datasetKey} AND u.id=x.id
+      JOIN name n ON n.dataset_key=u.dataset_key AND n.id=u.name_id
+    WHERE x.rank IN ('FAMILY', 'GENUS')
+  </select>
+
   <select id="processTreeSimpleInclAccordingTo" parameterType="map" resultMap="simpleResultMap" resultOrdered="true" fetchSize="1000" resultSetType="FORWARD_ONLY">
     WITH RECURSIVE x AS(
         SELECT <include refid="SELECT_SIMPLE_INCL_ACCORDING"/> <include refid="DEPTH_FIRST_ROOT"/>
