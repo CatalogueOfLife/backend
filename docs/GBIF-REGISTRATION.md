@@ -77,6 +77,13 @@ new registration is shown after that.
   ChecklistBank generates no exports for GBIF.
 - **An EML endpoint:** `{apiURI}/dataset/{key}.xml`, the metadata as ChecklistBank holds it, edits in ChecklistBank
   included.
+- **Conditional requests:** both endpoints send `Last-Modified` and answer an unchanged `If-Modified-Since` with
+  `304 Not Modified`.
+  - The archive dates from the time its import attempt finished, not the file's modification time. While that import
+    is still running it has no date and is served in full.
+  - The EML dates from the latest of the dataset's `created`, `modified`, `imported` and `deleted`. The same date
+    applies to the YAML, CSL-JSON and BibTeX of `/dataset/{key}`, but not to its JSON: that also carries values that
+    change without any timestamp being touched, like the size of a project.
 - **The EML document:** on registration and after every successful import ChecklistBank also uploads the EML the
   endpoint serves (`POST /dataset/{gbifKey}/document`), so GBIF shows the current metadata whatever the format, see
   [The EML of every dataset with a GBIF key](#the-eml-of-every-dataset-with-a-gbif-key).

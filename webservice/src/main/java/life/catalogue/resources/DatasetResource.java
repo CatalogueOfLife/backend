@@ -16,8 +16,10 @@ import life.catalogue.db.mapper.NameMatchMapper;
 import life.catalogue.db.type2.StringCount;
 import life.catalogue.dw.auth.AuthFilter;
 import life.catalogue.dw.auth.Roles;
+import life.catalogue.dw.jersey.LastModified;
 import life.catalogue.dw.jersey.filter.VaryAccept;
 
+import java.util.Date;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -37,6 +39,8 @@ import jakarta.validation.Valid;
 import jakarta.ws.rs.*;
 import jakarta.ws.rs.core.Context;
 import jakarta.ws.rs.core.MediaType;
+import jakarta.ws.rs.core.Request;
+import jakarta.ws.rs.core.Response;
 
 import static life.catalogue.api.model.User.userkey;
 
@@ -187,18 +191,44 @@ public class DatasetResource extends AbstractGlobalResource<Dataset> {
       .toList();
   }
 
+  /**
+   * The dataset as JSON. It has no Last-Modified date, as it also carries values that change without any timestamp
+   * being touched, like the size of a project or the state of the last import.
+   */
   @GET
   @Path("{key}")
   @Override
   @VaryAccept
-  @Produces({MediaType.APPLICATION_JSON,
-    MediaType.APPLICATION_XML, MediaType.TEXT_XML,
+  @Produces(MediaType.APPLICATION_JSON)
+  public Dataset get(@PathParam("key") Integer key) {
+    return super.get(key);
+  }
+
+  /**
+   * The dataset metadata as EML, YAML, CSL-JSON or BibTeX, which the GBIF crawler and others poll.
+   * Answers If-Modified-Since with 304 Not Modified.
+   */
+  @GET
+  @Path("{key}")
+  @VaryAccept
+  @Produces({MediaType.APPLICATION_XML, MediaType.TEXT_XML,
     MoreMediaTypes.APP_YAML, MoreMediaTypes.APP_X_YAML, MoreMediaTypes.TEXT_YAML,
     MoreMediaTypes.APP_JSON_CSL,
     MoreMediaTypes.APP_BIBTEX
   })
-  public Dataset get(@PathParam("key") Integer key) {
-    return super.get(key);
+  public Response metadata(@PathParam("key") Integer key, @Context Request request) {
+    Dataset d = get(key);
+    return LastModified.respond(request, lastModified(d), () -> Response.ok(d));
+  }
+
+  /**
+   * The metadata formats only hold fields that a dataset update writes, which bumps modified. The exception is the
+   * version DOI: an import sets it without touching modified, and with locked metadata it updates nothing else either.
+   * The import finishes after setting it, so the imported date covers it.
+   */
+  @VisibleForTesting
+  static Date lastModified(Dataset d) {
+    return LastModified.latest(d.getCreated(), d.getModified(), d.getImported(), d.getDeleted());
   }
 
   @GET

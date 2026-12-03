@@ -171,6 +171,23 @@ public class DatasetImportMapperTest extends MapperTestBase<DatasetImportMapper>
   }
 
   /**
+   * The finish time of an attempt is the Last-Modified date of its source archive, null while the import still runs.
+   */
+  @Test
+  public void finished() throws Exception {
+    DatasetImport done = createBoth(JobStatus.FINISHED);
+    DatasetImport running = create(JobStatus.RUNNING);
+    running.setFinished(null);
+    createJob(session(), running);
+    mapper().create(running);
+    commit();
+
+    assertEquals(done.getFinished(), mapper().finished(done.getDatasetKey(), done.getAttempt()));
+    assertNull(mapper().finished(running.getDatasetKey(), running.getAttempt()));
+    assertNull(mapper().finished(done.getDatasetKey(), 999));
+  }
+
+  /**
    * A release writes its import metrics against the project and the release dataset carries the same attempt.
    * Project duplications write project metrics too, but produce no release.
    */

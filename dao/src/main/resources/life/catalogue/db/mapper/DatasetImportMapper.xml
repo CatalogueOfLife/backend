@@ -258,6 +258,12 @@
     WHERE di.dataset_key=#{key} AND di.attempt=#{attempt}
   </select>
 
+  <select id="finished" resultType="java.time.LocalDateTime">
+    SELECT finished
+    FROM dataset_import
+    WHERE dataset_key=#{key} AND attempt=#{attempt}
+  </select>
+
   <select id="last" resultMap="datasetImportResultMap">
     SELECT <include refid="SELECT"/>
     FROM <include refid="FROM"/>

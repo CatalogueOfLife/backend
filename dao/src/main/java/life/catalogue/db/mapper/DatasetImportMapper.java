@@ -11,6 +11,7 @@ import life.catalogue.db.type2.StringCount;
 
 import org.gbif.dwc.terms.Term;
 
+import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Map;
 
@@ -45,6 +46,13 @@ public interface DatasetImportMapper extends DatasetProcessable<DatasetImport> {
    * Returns just the MD5 hash of the dataset archive used for the given import attempt.
    */
   String getMD5(@Param("key") int datasetKey, @Param("attempt") int attempt);
+
+  /**
+   * Returns just the time the given import attempt finished, null while it runs or for an unknown attempt.
+   * It is the Last-Modified date of the source archive of that attempt.
+   */
+  @Nullable
+  LocalDateTime finished(@Param("key") int datasetKey, @Param("attempt") int attempt);
 
   /**
    * @param datasetKey
