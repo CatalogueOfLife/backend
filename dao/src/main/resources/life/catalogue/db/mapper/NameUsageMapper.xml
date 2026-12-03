@@ -1102,8 +1102,13 @@
     ORDER BY x.scientific_name, x.authorship
   </select>
 
-  <!-- the accepted families and the accepted genera without a family above them, walking down from the given taxon
-       or all roots and stopping at the first family or genus. Bare names have no parent and must not become roots. -->
+  <!-- a rank from family down to genus. SUPRAGENERIC_NAME sits in between, but stands for any rank above the genus -->
+  <sql id="CONSOLIDATION_GROUP_RANK">
+    (${alias}.rank BETWEEN 'FAMILY'::rank AND 'GENUS'::rank AND ${alias}.rank != 'SUPRAGENERIC_NAME'::rank)
+  </sql>
+
+  <!-- the accepted usages ranked from family down to genus, walking down from the given taxon or all roots and
+       stopping at the first one. Bare names have no parent and must not become roots. -->
   <select id="consolidationGroups" resultMap="simpleResultMap">
     WITH RECURSIVE x AS(
       SELECT u.id, n.rank
@@ -1118,13 +1123,13 @@
       FROM <include refid="FROM_SIMPLE"/>
       JOIN x ON x.id = u.parent_id
       WHERE u.dataset_key=#{datasetKey} AND u.status IN ('ACCEPTED', 'PROVISIONALLY_ACCEPTED')
-        AND x.rank NOT IN ('FAMILY', 'GENUS')
+        AND NOT <include refid="CONSOLIDATION_GROUP_RANK"><property name="alias" value="x"/></include>
     )
     SELECT <include refid="SELECT_SIMPLE"/>
     FROM x
       JOIN name_usage u ON u.dataset_key=#{datasetKey} AND u.id=x.id
       JOIN name n ON n.dataset_key=u.dataset_key AND n.id=u.name_id
-    WHERE x.rank IN ('FAMILY', 'GENUS')
+    WHERE <include refid="CONSOLIDATION_GROUP_RANK"><property name="alias" value="x"/></include>
   </select>
 
   <select id="processTreeSimpleInclAccordingTo" parameterType="map" resultMap="simpleResultMap" resultOrdered="true" fetchSize="1000" resultSetType="FORWARD_ONLY">

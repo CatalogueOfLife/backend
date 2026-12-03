@@ -1,4 +1,4 @@
-# Genera outside any family are consolidated too
+# Subfamilies, tribes and genera outside any family are consolidated too
 
 Date: 2026-12-03
 Status: implemented on master, not yet deployed.
@@ -21,26 +21,29 @@ or tribe as the root consolidated nothing at all.
 
 ## Decision
 
-A consolidation group is an accepted family, or else an accepted genus without a family above it.
-`NameUsageMapper.consolidationGroups` finds them walking down the accepted tree, from all roots or from the given taxon,
-and stopping at the first family or genus. That rules out overlapping groups, which parallel tasks would otherwise
-consolidate twice. The walk passes through unranked placeholders, BOLD BINs and family-less tribes. Only accepted and
-provisionally accepted usages count: bare names have no parent and would otherwise be roots of their own.
+A consolidation group is an accepted family, or else the highest accepted taxon ranked between family and genus with
+no family above it: a subfamily, tribe or genus. `NameUsageMapper.consolidationGroups` finds them walking down the
+accepted tree, from all roots or from the given taxon, and stopping at the first usage ranked from `FAMILY` down to
+`GENUS`. That rules out overlapping groups, which parallel tasks would otherwise consolidate twice. The walk passes
+through unranked placeholders and BOLD BINs. Only accepted and provisionally accepted usages count: bare names have no
+parent and would otherwise be roots of their own.
 
-`entireDataset()` and the job's root taxon variant both take their groups from it, so a family or genus as root is a
-single group and a higher root yields its families and family-less genera.
+`SUPRAGENERIC_NAME` sits between `INFRATRIBE` and `SUPERGENUS` in the rank enum, but it stands for a name of any rank
+above the genus, often a clade above the family. Stopping there would turn a whole clade into one group with its
+families nested inside, so the walk passes through it like an unranked name.
 
-A genus group cannot detect homotypy across genera, which a family group can. For a genus with no family there is no
-better container to offer.
+A family-less tribe or subfamily as the group, rather than each of its genera, still finds homotypy across its
+genera, as a family group does. Only a family-less genus is limited to its own names.
+
+`entireDataset()` and the job's root taxon variant both take their groups from it, so a root ranked from family down to
+genus is a single group, also inside a family, and a higher root yields the groups below it.
 
 ## Not done
 
 - Species placed directly in a higher taxon without any genus (320 in Diptera, mostly fossils) still belong to no
   group. They have no genus to group by, and their higher taxon also holds families, which already form their own
   groups.
-- A family-less subfamily or tribe as its own group would allow homotypy across its genera. Stopping at any family
-  group rank was rejected: a `SUPRAGENERIC_NAME` sits anywhere above the genus, so whole clades above the family would
-  become one group, with their families nested inside.
+- A family-less subgenus is no group either: its species are left ungrouped like species without a genus.
 - Grouping the order itself with its families excluded would cover the genus-less species too, but needs a traversal
   that prunes families, for little gain.
 
@@ -48,4 +51,9 @@ better container to offer.
 
 `HomotypicConsolidatorFamilylessIT` holds the *Trichobius* pair. The homotypic pass catches it, as both epithets fall
 into one orthographic variant key, and the misspelling pass catches *T. tugesii* next to *T. dugesii*, whose initials
-differ. Before the change both stayed accepted.
+differ. Before the change both stayed accepted. A family-less tribe holds *Strebla phyllostomatis* Perty, 1833 and
+*Aspidoptera phyllostomatis* (Perty, 1833) of two of its genera, which only a tribe group relates, and a genus below a
+`SUPRAGENERIC_NAME` is a group of its own.
+
+A first version stopped at families and genera only, so a family-less tribe split into one group per genus. Review
+widened it to any rank between family and genus before it was pushed.

@@ -87,8 +87,8 @@ public class HomotypicConsolidationJob extends DatasetBlockingJob {
   }
 
   /**
-   * The groups below a root taxon are its families and its genera outside any family.
-   * A family or genus as the root is a single group.
+   * The groups below a root taxon are its families and its highest taxa down to genus outside any family.
+   * A root ranked from family down to genus is a single group.
    */
   private static HomotypicConsolidator buildHC(SqlSessionFactory factory, int datasetKey, String taxonID) {
     try (SqlSession session = factory.openSession()) {

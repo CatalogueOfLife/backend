@@ -100,8 +100,8 @@ public class HomotypicConsolidator {
   }
 
   /**
-   * @return a consolidator that will group an entire dataset family by family,
-   *   and every genus placed outside any family on its own, see {@link NameUsageMapper#consolidationGroups}
+   * @return a consolidator that will group an entire dataset family by family, and a subfamily, tribe or genus
+   *   placed outside any family on its own, see {@link NameUsageMapper#consolidationGroups}
    */
   public static HomotypicConsolidator entireDataset(SqlSessionFactory factory, int datasetKey) {
     SectorPriority prio = new SectorPriority(datasetKey, factory);
@@ -114,16 +114,16 @@ public class HomotypicConsolidator {
 
   /**
    * @param taxonID the accepted taxon to start from, null for the entire dataset
-   * @return the families and the genera placed outside any family, each one a consolidation group of its own
+   * @return the families and the highest taxa down to genus placed outside any family, each one a consolidation group
    */
   static List<SimpleName> groups(SqlSessionFactory factory, int datasetKey, @Nullable String taxonID) {
     final List<SimpleName> groups;
     try (SqlSession session = factory.openSession(true)) {
       groups = session.getMapper(NameUsageMapper.class).consolidationGroups(datasetKey, taxonID);
     }
-    long genera = groups.stream().filter(g -> g.getRank() == Rank.GENUS).count();
-    LOG.info("Found {} families and {} genera to consolidate in dataset {}{}",
-      groups.size() - genera, genera, datasetKey, taxonID == null ? "" : " below " + taxonID);
+    var ranks = groups.stream().collect(Collectors.groupingBy(SimpleName::getRank, TreeMap::new, Collectors.counting()));
+    LOG.info("Found {} groups to consolidate in dataset {}{}: {}",
+      groups.size(), datasetKey, taxonID == null ? "" : " below " + taxonID, ranks);
     return groups;
   }
 

@@ -6,8 +6,14 @@ Diptera [order] {ID=dip CODE=ZOOLOGICAL}
     Trichobius tugesii Townsend, 1891 [species] {ID=tug PRIO=5}
   Brachycera [unranked] {ID=bra}
     Streblini [tribe] {ID=stb}
-      Aspidoptera Coquillett, 1899 [genus] {ID=asp}
-        Aspidoptera phyllostomatis (Perty, 1833) [species] {ID=aph}
+      Aspidoptera Coquillett, 1899 [genus] {ID=asp PRIO=1}
+        Aspidoptera phyllostomatis (Perty, 1833) [species] {ID=aph PRIO=1}
+      Strebla Wiedemann, 1824 [genus] {ID=str PRIO=5}
+        Strebla phyllostomatis Perty, 1833 [species] {ID=sph PRIO=5}
+    Calyptratae [suprageneric_name] {ID=cal}
+      Nycteribia Latreille, 1796 [genus] {ID=nyc}
+        Nycteribia pedicularia Latreille, 1805 [species] {ID=nyp}
     Hippoboscidae Samouelle, 1819 [family] {ID=hip}
-      Hippobosca Linnaeus, 1758 [genus] {ID=hib}
-        Hippobosca equina Linnaeus, 1758 [species] {ID=heq}
+      Hippoboscinae [subfamily] {ID=hin}
+        Hippobosca Linnaeus, 1758 [genus] {ID=hib}
+          Hippobosca equina Linnaeus, 1758 [species] {ID=heq}

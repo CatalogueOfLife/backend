@@ -8,6 +8,8 @@ import life.catalogue.db.mapper.NameUsageMapper;
 import life.catalogue.db.mapper.VerbatimSourceMapper;
 import life.catalogue.junit.*;
 
+import org.gbif.nameparser.api.Rank;
+
 import java.util.List;
 import java.util.Set;
 import java.util.stream.Collectors;
@@ -23,11 +25,13 @@ import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertTrue;
 
 /**
- * A genus placed outside any family is a consolidation group of its own.
+ * The highest taxon ranked from family down to genus is a consolidation group of its own, also outside any family.
  * Systema Dipterorum places Trichobius directly in Diptera, so the per family consolidation never saw it and
  * Trichobius jonhsonae Wenzel, 1966 from TAXREF stayed accepted next to Trichobius johnsonae Wenzel, 1966 in COL26.11 XR.
  * Trichobius tugesii is a misspelling only the misspelling pass catches, as the orthographic variant detection
  * of the homotypic pass only compares epithets with the same initial.
+ * The tribe Streblini outside any family is a single group, so the basionym in Strebla is found for the recombination
+ * in Aspidoptera. Calyptratae is a suprageneric name of no particular rank and no group.
  */
 public class HomotypicConsolidatorFamilylessIT {
   private static final String DIR = "txtree/familyless-genus/";
@@ -48,14 +52,20 @@ public class HomotypicConsolidatorFamilylessIT {
   @Test
   public void groups() throws Exception {
     var factory = SqlSessionFactoryRule.getSqlSessionFactory();
-    // passes through the unranked Brachycera and the tribe Streblini, stops at the family Hippoboscidae
-    assertEquals(Set.of("tri", "asp", "hip"), ids(HomotypicConsolidator.groups(factory, datasetKey, null)));
-    assertEquals(Set.of("asp", "hip"), ids(HomotypicConsolidator.groups(factory, datasetKey, "bra")));
-    assertEquals(Set.of("asp"), ids(HomotypicConsolidator.groups(factory, datasetKey, "stb")));
-    // a family or genus root is a group of its own, inside a family too
-    assertEquals(Set.of("tri"), ids(HomotypicConsolidator.groups(factory, datasetKey, "tri")));
-    assertEquals(Set.of("hip"), ids(HomotypicConsolidator.groups(factory, datasetKey, "hip")));
-    assertEquals(Set.of("hib"), ids(HomotypicConsolidator.groups(factory, datasetKey, "hib")));
+    try (SqlSession session = factory.openSession()) {
+      var num = session.getMapper(NameUsageMapper.class);
+      assertEquals(Rank.SUPRAGENERIC_NAME, num.get(DSID.of(datasetKey, "cal")).getName().getRank());
+      assertEquals(Rank.SUBFAMILY, num.get(DSID.of(datasetKey, "hin")).getName().getRank());
+    }
+    // passes through the unranked Brachycera and the suprageneric Calyptratae,
+    // stops at the genus Trichobius, the tribe Streblini and the family Hippoboscidae
+    assertEquals(Set.of("tri", "stb", "nyc", "hip"), ids(HomotypicConsolidator.groups(factory, datasetKey, null)));
+    assertEquals(Set.of("stb", "nyc", "hip"), ids(HomotypicConsolidator.groups(factory, datasetKey, "bra")));
+    assertEquals(Set.of("nyc"), ids(HomotypicConsolidator.groups(factory, datasetKey, "cal")));
+    // a root ranked from family down to genus is a group of its own, inside a family too
+    for (var id : new String[]{"tri", "stb", "asp", "hip", "hin", "hib"}) {
+      assertEquals(Set.of(id), ids(HomotypicConsolidator.groups(factory, datasetKey, id)));
+    }
     // nothing below a species
     assertEquals(Set.of(), ids(HomotypicConsolidator.groups(factory, datasetKey, "joh")));
   }
@@ -90,8 +100,15 @@ public class HomotypicConsolidatorFamilylessIT {
       assertEquals("dug", tug.getParentId());
       assertTrue(vsm.getByUsage(DSID.of(datasetKey, "tug")).getIssues().contains(Issue.MISSPELLING_CONSOLIDATION));
 
+      // the basionym in another genus of the tribe
+      assertEquals(TaxonomicStatus.ACCEPTED, num.get(DSID.of(datasetKey, "aph")).getStatus());
+      var sph = num.get(DSID.of(datasetKey, "sph"));
+      assertEquals(TaxonomicStatus.SYNONYM, sph.getStatus());
+      assertEquals("aph", sph.getParentId());
+      assertTrue(vsm.getByUsage(DSID.of(datasetKey, "sph")).getIssues().contains(Issue.HOMOTYPIC_CONSOLIDATION));
+
       // untouched
-      for (var id : new String[]{"tri", "asp", "aph", "hip", "hib", "heq"}) {
+      for (var id : new String[]{"tri", "stb", "asp", "str", "nyc", "nyp", "hip", "hin", "hib", "heq"}) {
         assertEquals(id, TaxonomicStatus.ACCEPTED, num.get(DSID.of(datasetKey, id)).getStatus());
       }
     }

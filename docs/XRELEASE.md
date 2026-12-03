@@ -123,10 +123,11 @@ family group; the rank itself may change, e.g. a subspecies raised to species or
 The name having the basionym cites its basionym authorship in brackets, the basionym itself has none.
 
 **`HomotypicConsolidator`** (`homotypicConsolidation`) works group by group, `homotypicConsolidationThreads`
-groups at a time. A group is an accepted family, or else an accepted genus without a family above it, like *Trichobius*
-which Systema Dipterorum places directly in Diptera (`NameUsageMapper.consolidationGroups`). The two never overlap, as
-the groups are found walking down the tree and stopping at the first family or genus. Species placed in a higher taxon
-without any genus are never grouped. Within a group it:
+groups at a time. A group is an accepted family, or else the highest accepted subfamily, tribe or genus without a
+family above it, like *Trichobius* which Systema Dipterorum places directly in Diptera
+(`NameUsageMapper.consolidationGroups`). Groups never overlap, as they are found walking down the tree and stopping at
+the first usage ranked from family down to genus. `SUPRAGENERIC_NAME` is passed through, it stands for any rank above
+the genus. Species placed in a higher taxon without any genus are never grouped. Within a group it:
 1. Collects all names of species rank or below, accepted and synonyms, except autonyms, unparsed names, identifiers
    and the epithets `basionymExclusions` lists for the group's name, keyed by their normalized terminal epithet,
    which ignores gender endings.
@@ -297,11 +298,11 @@ Key options loaded from the project's `XRELEASE_CONFIG` setting URI:
 | `failOnSyncErrors` | true | Abort release on any sector sync failure |
 | `homotypicConsolidation` | true | Enable basionym grouping |
 | `homotypicConsolidationThreads` | 4 | Thread count for consolidation |
-| `misspellingConsolidation` | true | Detect/fix misspellings per family or family-less genus |
+| `misspellingConsolidation` | true | Detect/fix misspellings per family, or family-less subfamily, tribe or genus |
 | `flagDuplicatesAsProvisional` | true | Mark lower-priority homonyms as provisional |
 | `removeEmptyGenera` | true | Remove genera with no species after merge |
 | `sourceDatasetExclusion` | null | Dataset keys to exclude from publisher sectors |
-| `basionymExclusions` | empty | Epithet exclusions per family (or family-less genus) name for basionym grouping |
+| `basionymExclusions` | empty | Epithet exclusions per group name (family, or family-less subfamily, tribe or genus) |
 
 Names and issues to exclude from the merges are not part of this config: they are sector profile settings
 (`blockedNames`, `blockedNamePatterns`, `issueExclusion`), usually in a merge only profile, see

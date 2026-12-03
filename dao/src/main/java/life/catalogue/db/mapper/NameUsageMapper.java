@@ -572,9 +572,11 @@ public interface NameUsageMapper extends SectorProcessable<NameUsageBase>, CopyD
   Cursor<ConsolidationName> processTreeConsolidationName(@Param("startID") DSID<String> startID);
 
   /**
-   * The taxon groups the homotypic consolidation works on: every accepted family and every accepted genus without
-   * a family above it, found by walking down the accepted tree and stopping at the first family or genus.
-   * The groups therefore never overlap. A family or genus given as the start taxon is its own single group.
+   * The taxon groups the homotypic consolidation works on: every accepted family, and else the highest accepted taxa
+   * ranked between family and genus, e.g. a subfamily, tribe or genus without a family above it.
+   * They are found by walking down the accepted tree and stopping at the first usage ranked from family down to genus,
+   * {@link org.gbif.nameparser.api.Rank#SUPRAGENERIC_NAME} excluded, as it stands for any rank above the genus.
+   * The groups therefore never overlap. Such a usage given as the start taxon is its own single group.
    *
    * @param taxonID the accepted taxon to start from, null for all root taxa
    */
