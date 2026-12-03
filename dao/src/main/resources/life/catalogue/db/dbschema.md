@@ -11,6 +11,30 @@ and done it manually. So we can as well log changes here.
 
 ### PROD changes
 
+#### 2026-12-03 TaxGroup Crustacean renamed to Crustaceans
+Every other group is named in the plural. The API keeps accepting `Crustacean` in any case as a `@JsonAlias` of
+`Crustaceans`, and so does the dataset type handler reading pg, so the new app reads both spellings, while an old app
+cannot read `Crustaceans`. Order per environment: deploy the backend, deploy taxon-ws bumped to the same CLB version
+(it reads `dataset` through `DatasetMapper` and searches the same index), then run both steps below right after the
+switch. Until the rename, writes of the new value fail: the dataset group scope set after indexing and dataset searches
+filtering by `group=crustaceans`.
+```sql
+ALTER TYPE TAXGROUP RENAME VALUE 'Crustacean' TO 'Crustaceans';
+```
+The name usage index stores the group by its name. Rewrite the group of the crustacean documents in place instead of
+reindexing, which runs as a task in the background. Until it is done, searches filtering by the group miss the
+documents not yet rewritten and their facet bucket is dropped, while reading them works.
+```bash
+curl -H "Content-Type: application/json" -X POST \
+  "$ES/$INDEX/_update_by_query?conflicts=proceed&slices=auto&wait_for_completion=false" -d'
+{
+  "query": {"term": {"group": "Crustacean"}},
+  "script": {"lang": "painless", "source": "ctx._source.group = \"Crustaceans\""}
+}'
+curl "$ES/_tasks/<task id from the answer>"
+curl "$ES/$INDEX/_count?q=group:Crustacean"   # 0 once done
+```
+
 #### 2026-11-26 genus of infrageneric names from the classification
 The importer gives an infrageneric name without a genus the genus of its classification and flags it, see
 checklistbank#1763. Run before the deploy. Existing names only change on re-import.

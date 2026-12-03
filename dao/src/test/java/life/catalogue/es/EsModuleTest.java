@@ -195,4 +195,28 @@ public class EsModuleTest {
     assertEquals(TaxonomicStatus.ACCEPTED, result.getUsage().getStatus());
   }
 
+  /**
+   * The index stores enums by name. A document written before a constant was renamed carries its old name,
+   * which the @JsonAlias of the constant still reads, while new documents get the new name.
+   */
+  @Test
+  public void renamedGroup() throws JsonProcessingException {
+    ObjectMapper mapper = EsModule.contentMapper();
+    Name name = new Name();
+    name.setRank(Rank.SPECIES);
+    name.setScientificName("Daphnia magna");
+    name.setCode(NomCode.ZOOLOGICAL);
+    Taxon taxon = new Taxon(name);
+    taxon.setStatus(TaxonomicStatus.ACCEPTED);
+    NameUsageWrapper nuw = new NameUsageWrapper(taxon);
+    nuw.setGroup(TaxGroup.Crustaceans);
+
+    ObjectNode root = (ObjectNode) mapper.readTree(mapper.writeValueAsString(nuw));
+    assertEquals("Crustaceans", root.path("group").asText());
+
+    root.put("group", "Crustacean");
+    NameUsageWrapper result = mapper.readValue(mapper.writeValueAsString(root), NameUsageWrapper.class);
+    assertEquals(TaxGroup.Crustaceans, result.getGroup());
+  }
+
 }

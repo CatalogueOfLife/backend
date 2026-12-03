@@ -1,6 +1,7 @@
 package life.catalogue.dw.jersey.provider;
 
 import life.catalogue.api.vocab.Issue;
+import life.catalogue.api.vocab.TaxGroup;
 
 import org.junit.Test;
 
@@ -22,6 +23,18 @@ public class EnumParamConverterTest {
       assertFalse(param.contains("\""));
       assertEquals(value, converter.fromString(param));
     }
+  }
+
+  /**
+   * The old name of a renamed constant is still accepted as a request parameter
+   */
+  @Test
+  public void renamed() throws Exception {
+    var tg = new EnumParamConverterProvider.EnumParamConverter<TaxGroup>(TaxGroup.class);
+    for (String x : new String[]{"Crustacean", "crustacean", "Crustaceans", "crustaceans"}) {
+      assertEquals(TaxGroup.Crustaceans, tg.fromString(x));
+    }
+    assertEquals("crustaceans", tg.toString(TaxGroup.Crustaceans));
   }
 
 }

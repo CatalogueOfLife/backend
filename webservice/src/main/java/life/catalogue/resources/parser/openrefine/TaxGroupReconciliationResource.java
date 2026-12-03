@@ -1,5 +1,6 @@
 package life.catalogue.resources.parser.openrefine;
 
+import life.catalogue.api.util.VocabularyUtils;
 import life.catalogue.api.vocab.TaxGroup;
 import life.catalogue.matching.TaxGroupAnalyzer;
 import life.catalogue.resources.matching.openrefine.OpenRefineModel;
@@ -68,12 +69,8 @@ public class TaxGroupReconciliationResource extends AbstractParserReconciliation
     return ParserOpenRefineMapper.taxGroupSuggest(prefix, SUGGEST_LIMIT);
   }
 
+  // reconciled ids of existing OpenRefine projects can carry the old name of a renamed group
   private static TaxGroup parse(String id) {
-    if (id == null) return null;
-    try {
-      return TaxGroup.valueOf(id);
-    } catch (IllegalArgumentException e) {
-      return null;
-    }
+    return VocabularyUtils.lookup(id, TaxGroup.class).orElse(null);
   }
 }

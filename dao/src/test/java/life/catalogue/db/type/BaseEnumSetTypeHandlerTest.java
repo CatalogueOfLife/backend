@@ -1,6 +1,8 @@
 package life.catalogue.db.type;
 
+import life.catalogue.api.vocab.TaxGroup;
 import life.catalogue.db.type2.NamePartSetTypeHandler;
+import life.catalogue.db.type2.TaxGroupSetTypeHandler;
 
 import org.gbif.nameparser.api.NamePart;
 
@@ -11,6 +13,7 @@ import java.util.EnumSet;
 import org.junit.Test;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertThrows;
 import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.fail;
 import static org.mockito.Mockito.mock;
@@ -31,6 +34,18 @@ public class BaseEnumSetTypeHandlerTest {
     assertEquals(EnumSet.of(NamePart.SPECIFIC), handler.toObj(pgArray(new String[]{"SPECIFIC"})));
     assertEquals(EnumSet.of(NamePart.GENERIC, NamePart.INFRASPECIFIC),
       handler.toObj(pgArray(new String[]{"GENERIC", "INFRASPECIFIC"})));
+  }
+
+  /**
+   * A pg enum value is read both before and after it was renamed together with its java constant
+   */
+  @Test
+  public void renamed() throws SQLException {
+    var tg = new TaxGroupSetTypeHandler();
+    assertEquals(EnumSet.of(TaxGroup.Crustaceans, TaxGroup.Insects),
+      tg.toObj(pgArray(new String[]{"Crustacean", "Insects"})));
+    assertEquals(EnumSet.of(TaxGroup.Crustaceans), tg.toObj(pgArray(new String[]{"Crustaceans"})));
+    assertThrows(IllegalArgumentException.class, () -> tg.toObj(pgArray(new String[]{"Dinosaurs"})));
   }
 
   @Test

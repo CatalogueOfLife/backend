@@ -26,6 +26,7 @@ import java.util.regex.Pattern;
 
 import org.junit.jupiter.api.Test;
 
+import com.fasterxml.jackson.annotation.JsonAlias;
 import com.google.common.reflect.ClassPath;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -363,6 +364,21 @@ public class OptimizedUtilsEquivalenceTest {
         final String normedVal = val.name().toUpperCase().replaceAll("[. _-]", "");
         if (normedType.equals(normedVal)) {
           return val;
+        }
+      }
+      // the old names of renamed constants, which only match if no current name does
+      for (T val : values) {
+        try {
+          JsonAlias alias = vocab.getField(val.name()).getAnnotation(JsonAlias.class);
+          if (alias != null) {
+            for (String a : alias.value()) {
+              if (normedType.equals(a.toUpperCase().replaceAll("[. _-]", ""))) {
+                return val;
+              }
+            }
+          }
+        } catch (NoSuchFieldException e) {
+          throw new IllegalStateException(e);
         }
       }
     }

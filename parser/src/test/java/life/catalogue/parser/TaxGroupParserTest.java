@@ -53,7 +53,11 @@ public class TaxGroupParserTest extends ParserTestBase<TaxGroup> {
     assertParse(TaxGroup.Diptera, "Xanthochlorinae");
     assertParse(TaxGroup.OtherInsects, "Corduliinae");
     assertParse(TaxGroup.Arachnids, "Euophryini");
-    assertParse(TaxGroup.Crustacean, "Canthocamptinae");
+    assertParse(TaxGroup.Crustaceans, "Canthocamptinae");
+    // the group names themselves, renamed ones also by their old name
+    assertParse(TaxGroup.Crustaceans, "Crustaceans");
+    assertParse(TaxGroup.Crustaceans, "crustacean");
+    assertParse(TaxGroup.Crustaceans, "Crustacea");
     assertParse(TaxGroup.OtherArthropods, "Limulidae");
     assertParse(TaxGroup.OtherArthropods, "Aphilodontidae");
     // homonyms in disparate groups are listed in their lowest common group

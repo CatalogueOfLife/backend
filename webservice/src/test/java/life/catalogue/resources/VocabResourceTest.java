@@ -333,6 +333,16 @@ public class VocabResourceTest {
       assertEquals((byte) 0x89, png[0]);
       assertEquals("PNG", new String(png, 1, 3));
     }
+    // the icon urls of a renamed group keep working under its old name
+    for (String name : new String[]{"Crustaceans", "Crustacean", "crustacean"}) {
+      try (Response resp = r.taxGroupIcon(name)) {
+        assertEquals(200, resp.getStatus());
+        assertTrue(new String(writeEntity(resp)).startsWith("<svg "));
+      }
+      try (Response resp = r.taxGroupIconPng(name, 64)) {
+        assertEquals("PNG", new String(writeEntity(resp), 1, 3));
+      }
+    }
     assertThrows(NotFoundException.class, () -> r.taxGroupIcon("Dinosaurs"));
     assertThrows(NotFoundException.class, () -> r.taxGroupIconPng("Plants", 20));
   }
@@ -342,6 +352,7 @@ public class VocabResourceTest {
     var r = new VocabResource((File) null, null);
     var chordates = r.value("taxgroup", "Chordates").orElseThrow();
     assertEquals("chordates", chordates.get("name"));
+    assertEquals("crustaceans", r.value("taxgroup", "crustacean").orElseThrow().get("name"));
     assertTrue(r.value("taxgroup", "Dinosaurs").isEmpty());
   }
 

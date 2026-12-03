@@ -28,6 +28,7 @@ import java.util.regex.Pattern;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+import com.fasterxml.jackson.annotation.JsonAlias;
 import com.google.common.base.Strings;
 import com.google.common.collect.ImmutableMap;
 import com.google.common.reflect.ClassPath;
@@ -73,6 +74,7 @@ public final class VocabularyUtils {
   /**
    * Generic method to lookup an enumeration value for a given string based on the name of the enum member.
    * The lookup is case insensitive and ignore whitespaces, underscores and dashes.
+   * The old names of a renamed member, declared as {@link JsonAlias} on it, are accepted too.
    *
    * @param name  the enum members name to toEnum
    * @param vocab the enumeration class
@@ -113,7 +115,22 @@ public final class VocabularyUtils {
     return ENUM_NAME_IGNORED.matcher(name.toUpperCase()).replaceAll("");
   }
 
-  // the constants of each enum class by their normalized name. If several share one, the first declared wins
+  /**
+   * The old names of a renamed enum constant, declared as {@link JsonAlias} on the constant.
+   * They are spelled exactly like the old constant, as postgres and elasticsearch stored that very name.
+   * @return the aliases of the constant, empty if it has none
+   */
+  public static List<String> aliases(Enum<?> value) {
+    try {
+      JsonAlias alias = value.getDeclaringClass().getField(value.name()).getAnnotation(JsonAlias.class);
+      return alias == null ? List.of() : List.of(alias.value());
+    } catch (NoSuchFieldException e) {
+      throw new IllegalStateException("Enum constant " + value.name() + " without a field", e);
+    }
+  }
+
+  // the constants of each enum class by their normalized name, followed by their aliases.
+  // If several share one, a name wins over an alias and the first declared over a later one.
   private static final ClassValue<Map<String, Object>> NORMED_CONSTANTS = new ClassValue<>() {
     @Override
     protected Map<String, Object> computeValue(Class<?> type) {
@@ -122,6 +139,11 @@ public final class VocabularyUtils {
       if (values != null) {
         for (Object val : values) {
           map.putIfAbsent(normEnumName(((Enum<?>) val).name()), val);
+        }
+        for (Object val : values) {
+          for (String alias : aliases((Enum<?>) val)) {
+            map.putIfAbsent(normEnumName(alias), val);
+          }
         }
       }
       return Collections.unmodifiableMap(map);

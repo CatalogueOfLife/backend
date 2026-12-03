@@ -541,6 +541,11 @@ prod is migrated manually, dev is usually wiped and rebuilt from scratch.
 4. Adding a value to a java enum that is also a pg enum means a matching `ALTER TYPE ... ADD VALUE`
    in *both* files, or `PgSetupRuleTest.pgEnums` fails - it compares each java enum to
    `enum_range()` in postgres, in both directions.
+   Renaming a constant keeps the old name as `@JsonAlias` on it, spelled like the old constant: `VocabularyUtils`
+   lookups, the Jackson deserializers, query params, `EnumParser` and `BaseEnumSetTypeHandler` all accept it. Prod
+   then needs `ALTER TYPE ... RENAME VALUE` and an ES `_update_by_query` of the documents carrying the old name, after
+   taxon-ws is on the new version (see
+   [`docs/2026-12-03-renamed-vocabulary-values.md`](docs/2026-12-03-renamed-vocabulary-values.md)).
 5. Seed data lives in `dao/src/main/resources/life/catalogue/db/data.sql` (`InitDbUtils.DATA_FILE`).
 6. Run `init` to rebuild a local db, and a mapper test of the touched table to prove the DDL and the
    mapper still agree.

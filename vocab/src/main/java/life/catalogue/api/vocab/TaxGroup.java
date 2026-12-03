@@ -1,5 +1,6 @@
 package life.catalogue.api.vocab;
 
+import com.fasterxml.jackson.annotation.JsonAlias;
 import com.fasterxml.jackson.annotation.JsonIgnore;
 import org.gbif.nameparser.api.NomCode;
 
@@ -24,6 +25,9 @@ import org.apache.commons.lang3.StringUtils;
  * by vocab/icons/build-icons.py. The icons.tsv next to the icons lists the images and the taxa they depict
  * and must agree with the phylopic uuid kept here.
  * Composite icons made of several silhouettes (Eukaryotes, Animals, Chordates) have no single phylopic uuid.
+ *
+ * A renamed group keeps its old name as a {@link JsonAlias}, spelled exactly like the old constant, which every lookup
+ * of a vocabulary value accepts: Crustaceans was Crustacean until 2026-12.
  */
 public enum TaxGroup implements Described {
 
@@ -66,7 +70,8 @@ public enum TaxGroup implements Described {
           Trichoptera("e1307c88-3e8f-4ba8-9f93-751df3deb739", "Caddisflies, e.g. Hydropsychidae (net-spinning caddisflies) and Limnephilidae (northern caddisflies)",Insects),
           OtherInsects("2894776f-a2cf-4475-b13d-6d8ea1607ea4", "All other insects, e.g. Odonata (dragonflies), Blattodea (cockroaches and termites), Ephemeroptera (mayflies), Dermaptera (earwigs) and Neuroptera (lacewings)",Insects),
         Arachnids("95908e68-8d10-4f48-91a2-b0d7d85c4c2d", "Arachnida incl Araneae (spiders), Scorpiones (scorpions) and Acari (mites and ticks)",Arthropods),
-        Crustacean("a8dc4f0a-5b17-4ed4-bc4a-8af69db73c16", "Crustacea incl Decapoda (crabs, lobsters and shrimps), Cirripedia (barnacles) and Copepoda (copepods)", Arthropods),
+        @JsonAlias("Crustacean")
+        Crustaceans("a8dc4f0a-5b17-4ed4-bc4a-8af69db73c16", "Crustacea incl Decapoda (crabs, lobsters and shrimps), Cirripedia (barnacles) and Copepoda (copepods)", Arthropods),
         OtherArthropods("1d2c7cb7-4a62-4f4a-96ff-b62e225d6f91", "All other arthropods, e.g. Myriapoda (centipedes and millipedes) and Pycnogonida (sea spiders)", Arthropods),
       Molluscs("e9ca8d1d-36cd-48bc-aa6e-8303be2b78f6", "Mollusca, soft-bodied invertebrates incl Gastropoda (snails), Bivalvia (clams) and Cephalopoda (squids and octopuses)", Animals),
         Gastropods("d8f236a7-e36b-4313-9162-8f2dead31a8a", "Gastropoda, snails and slugs, incl Caenogastropoda (sea snails), Stylommatophora (land snails and slugs) and Nudibranchia (sea slugs)", Molluscs),

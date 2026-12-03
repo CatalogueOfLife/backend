@@ -1,6 +1,7 @@
 package life.catalogue.command;
 
 import life.catalogue.api.model.SimpleNameInDataset;
+import life.catalogue.api.util.VocabularyUtils;
 import life.catalogue.api.vocab.TaxGroup;
 import life.catalogue.concurrent.ExecutorUtils;
 import life.catalogue.db.PgUtils;
@@ -98,7 +99,7 @@ public class TaxGroupCmd extends AbstractMybatisCmd {
           var rs = pStmt.executeQuery();
           while (rs.next()) {
             var tg = rs.getString(1);
-            groups.add(TaxGroup.valueOf(tg));
+            groups.add(VocabularyUtils.lookupEnum(tg, TaxGroup.class));
           }
           dm.updateTaxonomicGroupScope(key, groups);
           counter++;

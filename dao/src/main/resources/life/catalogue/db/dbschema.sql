@@ -696,7 +696,7 @@ CREATE TYPE TAXGROUP AS ENUM (
   'Trichoptera',
   'OtherInsects',
   'Arachnids',
-  'Crustacean',
+  'Crustaceans',
   'OtherArthropods',
   'Molluscs',
   'Gastropods',

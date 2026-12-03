@@ -1,5 +1,6 @@
 package life.catalogue.db.type;
 
+import life.catalogue.api.util.VocabularyUtils;
 import life.catalogue.db.type2.AbstractArrayTypeHandler;
 
 import java.sql.Array;
@@ -34,8 +35,16 @@ public abstract class BaseEnumSetTypeHandler<T extends Enum<T>> extends Abstract
     return value == null ? null : value.name();
   }
   
+  /**
+   * Accepts the old names of renamed constants too, so an app reads a pg enum value both before and after its rename.
+   */
   protected T fromKey(Object value) {
-    return value == null ? null : Enum.valueOf(type, value.toString());
+    if (value == null) return null;
+    try {
+      return Enum.valueOf(type, value.toString());
+    } catch (IllegalArgumentException e) {
+      return VocabularyUtils.lookupEnum(value.toString(), type);
+    }
   }
 
   @Override
