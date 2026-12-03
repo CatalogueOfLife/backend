@@ -394,6 +394,26 @@ public class NameValidatorTest {
   }
 
   /**
+   * https://github.com/CatalogueOfLife/data/issues/1920
+   */
+  @Test
+  public void suffixRank() throws Exception {
+    var zoo = Name.newBuilder().type(NameType.SCIENTIFIC).code(NomCode.ZOOLOGICAL).rank(Rank.GENUS);
+    assertEquals(Rank.FAMILY, NameValidator.suffixRank(zoo.uninomial("Callianopsidae").build()));
+    assertEquals(Rank.SUBFAMILY, NameValidator.suffixRank(zoo.uninomial("Alvinocaridinae").build()));
+    assertEquals(Rank.SUBTRIBE, NameValidator.suffixRank(zoo.uninomial("Carina").build()));
+    assertNull(NameValidator.suffixRank(zoo.uninomial("Callianopsis").build()));
+    assertNull(NameValidator.suffixRank(zoo.rank(Rank.FAMILY).uninomial("Callianopsidae").build()));
+    assertNull(NameValidator.suffixRank(zoo.rank(Rank.UNRANKED).uninomial("Callianopsidae").build()));
+
+    var bot = Name.newBuilder().type(NameType.SCIENTIFIC).code(NomCode.BOTANICAL).rank(Rank.GENUS);
+    assertEquals(Rank.FAMILY, NameValidator.suffixRank(bot.uninomial("Pteridaceae").build()));
+    // a binomial is never a suprageneric name
+    assertNull(NameValidator.suffixRank(Name.newBuilder().type(NameType.SCIENTIFIC).code(NomCode.BOTANICAL)
+      .rank(Rank.SPECIES).genus("Pteridaceae").specificEpithet("vittata").build()));
+  }
+
+  /**
    * https://github.com/CatalogueOfLife/backend/issues/1632
    */
   @Test

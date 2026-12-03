@@ -19,6 +19,8 @@ import java.util.Set;
 import java.util.function.Supplier;
 import java.util.regex.Pattern;
 
+import javax.annotation.Nullable;
+
 import org.apache.commons.lang3.StringUtils;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -205,6 +207,23 @@ public class NameValidator {
     return null;
   }
 
+  /**
+   * The rank the suffix of a uninomial stands for in its nomenclatural code, if it contradicts the rank the name is
+   * given, e.g. FAMILY for a genus Callianopsidae. This is what {@link Issue#RANK_NAME_SUFFIX_CONFLICT} flags.
+   *
+   * @return the suprageneric rank inferred from the suffix, or null if there is none or it agrees with the given rank
+   */
+  @Nullable
+  public static Rank suffixRank(FormattableName n) {
+    if (n.getUninomial() != null && n.getRank() != null && !n.getRank().isUncomparable()) {
+      Rank inferred = RankUtils.inferRank(n);
+      if (!inferred.isUncomparable() && inferred.isSuprageneric() && n.getRank() != inferred) {
+        return inferred;
+      }
+    }
+    return null;
+  }
+
   private static void flagParsedIssues(FormattableName n, IssueContainer issues) {
     final Rank rank = n.getRank();
 
@@ -231,11 +250,7 @@ public class NameValidator {
         LOG.info("Uninomial with further epithets in name {}", n.getLabel());
         issues.add(Issue.INCONSISTENT_NAME);
       }
-      Rank inferred = RankUtils.inferRank(n);
-      if (n.getRank() != null && !n.getRank().isUncomparable()
-        && !inferred.isUncomparable() && inferred.isSuprageneric()
-        && n.getRank() != inferred
-      ) {
+      if (suffixRank(n) != null) {
         issues.add(Issue.RANK_NAME_SUFFIX_CONFLICT);
       }
 

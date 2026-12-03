@@ -364,6 +364,17 @@ a merged match below it patches the classification of the existing base usage, s
 `0` pulled the Species Fungorum genus *Yamadazyma* below itself. The children of a dropped name attach
 to its closest matched ancestor instead. See [data#1730](https://github.com/CatalogueOfLife/data/issues/1730).
 
+### Uninomials with the suffix of another rank
+
+A uninomial whose ending stands for another rank in its code than the one its source gives it, the
+`RANK_NAME_SUFFIX_CONFLICT` of `NameValidator.suffixRank`, is matched a second time at the rank of its suffix if it finds
+no match at its own. If the project has the name at that rank, the source name is taken to be that name: it is neither
+created nor used to update it, its children attach there and its synonyms are dropped. It counts as `RANK_SUFFIX` in
+the ignored names of the sync. ZooBank's genera *Callianopsidae* and *Alvinocaridinae* are the family and subfamily of
+those names, the synonym genera *Pteridaceae* Reichenb. and *Tectariaceae* Lellinger of source 2004 the family synonyms
+of WFO. Without such a name the suffix decides nothing: `-ina` and `-ini` end many zoological genera, and 12,243 of the
+16,898 names flagged in COL26.11 XR are genera. See [data#1920](https://github.com/CatalogueOfLife/data/issues/1920).
+
 ### Genus homonyms
 
 Two genus usages sharing a canonical name but carrying **different authorship** are decided by lineage

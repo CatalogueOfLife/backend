@@ -331,6 +331,25 @@ public class TreeMergeHandler extends TreeBaseHandler {
         match = UsageMatch.ignore(match);
       }
     }
+    // A uninomial with the suffix of another rank, e.g. a genus Callianopsidae, is likely ranked wrongly in its source.
+    // If the project has the name at the rank of its suffix, it is that name: its children attach there, but it is
+    // neither created nor used to update it. The suffix alone never stops a name, -ina is a common genus ending too.
+    // See https://github.com/CatalogueOfLife/data/issues/1920
+    boolean suffixRankMatch = false;
+    if (!match.isMatch() && !match.unresolvedHomonym && match.type != MatchType.AMBIGUOUS) {
+      final Rank suffixRank = NameValidator.suffixRank(nu.getName());
+      if (suffixRank != null) {
+        var sncSuffix = new SimpleNameClassified<>(snc);
+        sncSuffix.setRank(suffixRank);
+        var suffixMatch = matcher.match(sncSuffix, true, false);
+        if (suffixMatch.isMatch()) {
+          LOG.info("{} {} [{}] has the suffix of a {} and matches the existing {}", nu.getName().getRank(),
+            nu.getName().getLabel(), nu.getId(), suffixRank, suffixMatch.usage);
+          match = UsageMatch.snap(suffixMatch.usage, targetDatasetKey, suffixMatch.alternatives);
+          suffixRankMatch = true;
+        }
+      }
+    }
 
     // figure out closest matched parent that we can use to attach to
     Usage parent;
@@ -398,8 +417,12 @@ public class TreeMergeHandler extends TreeBaseHandler {
     // check if usage should be ignored AFTER matching as we need the parents matched to attach child taxa correctly.
     // The filters come first, so a name the matcher cannot handle, e.g. an unparsable placeholder without a names index
     // id, is counted under the reason a filter of the sector gives it, just like a parsed one. It is never merged anyway
-    if (ignoreUsage(nu, decisions.get(nu.getId()), mod, true) || match.ignore) {
+    final boolean filtered = ignoreUsage(nu, decisions.get(nu.getId()), mod, true);
+    if (filtered || match.ignore) {
       // skip this taxon, but include children
+      if (!filtered && suffixRankMatch) {
+        incIgnored(IgnoreReason.RANK_SUFFIX, nu);
+      }
       ignored++;
       return;
     }

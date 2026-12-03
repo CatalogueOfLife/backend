@@ -42,6 +42,12 @@ public enum IgnoreReason implements Described {
   PLACEMENT_CONFLICT("A genus flagged with a placement conflict in its source that the project holds no single genus of the " +
     "same name for, so neither the source placement nor any project genus can be trusted. Skipped with its subtree."),
 
+  // https://github.com/CatalogueOfLife/data/issues/1920
+  RANK_SUFFIX("A uninomial whose suffix belongs to another rank than the one it is given, e.g. a genus Callianopsidae, " +
+    "matched the existing name at the rank of its suffix in a merge. It is neither created nor used to update that name, " +
+    "its children attach there.",
+    u -> u.getName().getRank()),
+
   BLOCKED_NAME("The name is on the blockedNames list or matches one of the blockedNamePatterns of the sector or its profiles.",
     u -> u.getName().getLabel()),
 
