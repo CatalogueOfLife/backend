@@ -188,6 +188,15 @@ Archis project's plant genus *Morus* stand in for COL's bird genus *Morus* Vieil
 gannet *Morus bassanus* went among the mulberries, and the linnet *Linaria cannabina* into the toadflax
 genus *Linaria* ([checklistbank#1762](https://github.com/CatalogueOfLife/checklistbank/issues/1762)).
 
+A taxon to import that a project **synonym** is identified as is not imported: the synonym is promoted in
+place, under the taxon's project parent and with its source status, unless that move would close a cycle.
+Every taxon collected here is accepted in the source, so phase 2 would promote that synonym anyway. Before,
+the dedup resolved the synonym to its accepted - which phase 2 then demotes - and imported a copy of the
+taxon next to the promoted synonym. The Archis project has *Corallorrhiza* Châtel., a synonym in COL, as
+accepted and COL's accepted *Corallorhiza* as its synonym, identified as the COL genus, and ended up with
+two accepted *Corallorhiza*, each carrying the same copied synonyms. Phase 2 then finds the promoted usage
+accepted on both sides and demotes the former accepted to it, moving its species along.
+
 #### 2d. `rewireProjectParents`
 
 Calls `NameUsageMapper.updateParentId(...)` for every matched project usage that is accepted in the
@@ -265,6 +274,9 @@ opercularis*, for example, is matched to *Chlamys (Aequipecten) opercularis*, wh
 opercularis* ([backend#1594](https://github.com/CatalogueOfLife/backend/issues/1594)). Each remaining synonym is copied via
 `CopyUtil.copyUsage(...)` with `parent = (projectKey, projectAcceptedId)`, tagged with the sector,
 identified back to the source and matched to the names index like an imported ancestor.
+
+The synonyms of one source taxon are copied once. A second project taxon standing for the same source
+taxon is a duplicate, and is logged instead.
 
 Pre-existing project synonyms are intentionally not touched — they don't carry this sector's key,
 so `deleteBySector` won't wipe them on the next run, and any local edits stick.

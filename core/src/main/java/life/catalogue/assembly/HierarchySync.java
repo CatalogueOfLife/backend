@@ -97,7 +97,8 @@ import org.slf4j.LoggerFactory;
  *       sector's id and {@link Sector.Mode#HIERARCHY}, plus a source-dataset identifier so future
  *       runs can match by id. When a match is a source synonym whose accepted taxon below genus has no
  *       project equivalent, that accepted is imported too, so phase 2 can demote to it (backend#1582), together
- *       with the accepted taxa up to its species.
+ *       with the accepted taxa up to its species. A project synonym identified as an accepted source ancestor is
+ *       promoted in place instead of importing a copy of it.
  *       Finally each project usage accepted in both project and source is rewired to its closest
  *       project ancestor; synonyms and usages about to be demoted are intentionally not rewired
  *       (their {@code parent_id} must end up pointing at an accepted taxon, not a higher-rank
@@ -123,7 +124,8 @@ import org.slf4j.LoggerFactory;
  *       copied into the project under the project's accepted taxon, tagged with the sector's key
  *       and identified back to the source. Synonyms whose source id is already represented in the
  *       project (an existing matched project usage or an imported ancestor) are skipped to avoid
- *       duplicates. Pre-existing project synonyms aren't touched and survive re-runs.</li>
+ *       duplicates, and the synonyms of one source taxon are copied once only. Pre-existing project synonyms aren't
+ *       touched and survive re-runs.</li>
  *   <li><b>Phase 4 — authorship enrichment.</b>
  *       For every matched project usage the source name's authorship is copied onto the existing
  *       project name according to the sector's {@link Sector#getAuthorshipUpdate()} setting
@@ -904,11 +906,13 @@ public class HierarchySync extends SectorRunnable {
     // been inserted (or is outside our required set / null), then loop until empty.
     Map<String, SimpleNameCached> remaining = new LinkedHashMap<>(ancestors);
     int inserted = 0;
+    int promoted = 0;
 
     try (SqlSession batch = factory.openSession(ExecutorType.BATCH, false);
          SqlSession read = factory.openSession(true);
          UsageMatcher projectMatcher = projectMatcherSupplier.apply(read)) {
       NameUsageMapper num = batch.getMapper(NameUsageMapper.class);
+      NameUsageMapper readNum = read.getMapper(NameUsageMapper.class);
       VerbatimSourceMapper vsm = batch.getMapper(VerbatimSourceMapper.class);
       TaxonMapper readTm = read.getMapper(TaxonMapper.class);
       while (!remaining.isEmpty()) {
@@ -930,6 +934,16 @@ public class HierarchySync extends SectorRunnable {
           final String origSourceId = cached.getId();
           // resolve project parent: if our parent is in the inserted set, use the new project id; otherwise null (root)
           String projectParentId = projectParentFor(cached);
+
+          // a project synonym identified as this accepted source taxon is promoted right here, as phase 2 would do
+          // anyway. Importing a copy as well left two accepted Corallorhiza in the Archis project
+          String promotedId = promoteInPlace(projectKey, cached, projectParentId, num, readNum);
+          if (promotedId != null) {
+            sourceToProject.put(origSourceId, promotedId);
+            remaining.remove(origSourceId);
+            promoted++;
+            continue;
+          }
 
           // project-side dedup: reuse an existing equivalent project node instead of importing a copy.
           // Never a usage phase 2 is about to demote - it would become a synonym of itself.
@@ -985,7 +999,37 @@ public class HierarchySync extends SectorRunnable {
       }
       batch.commit();
     }
-    LOG.info("Hierarchy sector {}: inserted {} above-genus taxa from source dataset {}", sectorKey, inserted, sourceDatasetKey);
+    LOG.info("Hierarchy sector {}: inserted {} taxa from source dataset {} and promoted {} project synonyms in place",
+      sectorKey, inserted, sourceDatasetKey, promoted);
+  }
+
+  /**
+   * Promotes a project synonym that is identified as the accepted source taxon about to be imported, and returns its
+   * id to stand for that taxon. Its accepted name is usually a project usage the source has as a synonym, the inverted
+   * synonymy of backend#1592 one rank up: Archis has Corallorrhiza Châtel. accepted with the id of a COL synonym, and
+   * Corallorhiza as its synonym with the id of the accepted COL genus. Neither could be reused, so phase 1 imported a
+   * copy of the genus, and phase 2 then promoted the project synonym all the same - two accepted genera of one name,
+   * with the same copied synonyms. Phase 2 demotes the old accepted to the promoted usage instead now.
+   * The parent is resolved already, as ancestors are inserted top down.
+   *
+   * @return the promoted project usage, or null if there is none or the move would close a cycle
+   */
+  private @Nullable String promoteInPlace(int projectKey, SimpleNameCached source, @Nullable String parentId,
+                                          NameUsageMapper batchNum, NameUsageMapper readNum) {
+    if (matchReverse == null || source.getStatus() == null || !source.getStatus().isTaxon()) return null;
+    String pid = matchReverse.get(source.getId());
+    if (pid == null) return null;
+    TaxonomicStatus ps = projectStatuses.get(pid);
+    if (ps == null || !ps.isSynonym()) return null;
+    if (wouldCreateCycle(projectKey, pid, parentId, readNum)) {
+      LOG.warn("Hierarchy sector {}: cannot promote project synonym {} for source taxon {} - new parent {} would create a cycle",
+        sectorKey, pid, source.getId(), parentId);
+      return null;
+    }
+    batchNum.updateParentAndStatus(DSID.of(projectKey, pid), parentId, source.getStatus(), user);
+    projectStatuses.put(pid, source.getStatus());
+    projectParents.put(pid, parentId);
+    return pid;
   }
 
   /**
@@ -1495,7 +1539,7 @@ public class HierarchySync extends SectorRunnable {
    * Phase 3: for every project taxon that ends up accepted and matched to the source — i.e. the
    * higher taxa imported in phase 1 plus any matched project usage that is currently accepted
    * after phase 2 — copies the source's synonyms into the project, attached to the project's
-   * accepted taxon and tagged with this sector's key.
+   * accepted taxon and tagged with this sector's key. The synonyms of one source taxon are copied once.
    *
    * <p>Synonyms whose source id is already mapped to a project usage (either via an existing
    * matched project usage or via an imported ancestor) are skipped to avoid creating duplicates.
@@ -1539,6 +1583,10 @@ public class HierarchySync extends SectorRunnable {
     int copied = 0;
     int skipped = 0;
     int sameName = 0;
+    // a source taxon stands for one project taxon only. A second one is a duplicate, and copying the synonyms to it too
+    // only adds more of them
+    final Set<String> copiedSources = new HashSet<>();
+    final List<String> duplicates = new ArrayList<>();
     try (SqlSession readSession = factory.openSession(true);
          SqlSession batch = factory.openSession(ExecutorType.BATCH, false)) {
       SynonymMapper readSyn = readSession.getMapper(SynonymMapper.class);
@@ -1549,6 +1597,10 @@ public class HierarchySync extends SectorRunnable {
       for (Map.Entry<String, String> pair : acceptedPairs.entrySet()) {
         final String projectAcceptedId = pair.getKey();
         final String sourceAcceptedId = pair.getValue();
+        if (!copiedSources.add(sourceAcceptedId)) {
+          duplicates.add(projectAcceptedId);
+          continue;
+        }
 
         List<Synonym> synonyms = readSyn.listByTaxon(DSID.of(sourceDatasetKey, sourceAcceptedId));
         List<NameUsageBase> projectNames = null; // the project accepted and its synonyms, loaded on demand
@@ -1595,6 +1647,10 @@ public class HierarchySync extends SectorRunnable {
         }
       }
       batch.commit();
+    }
+    if (!duplicates.isEmpty()) {
+      LOG.warn("Hierarchy sector {}: {} project taxa stand for a source taxon another project taxon stands for already, " +
+        "their synonyms were not copied again, e.g. {}", sectorKey, duplicates.size(), duplicates.subList(0, Math.min(5, duplicates.size())));
     }
     LOG.info("Hierarchy sector {}: phase 3 done — copied {} synonyms across {} accepted taxa (skipped {} already represented in the project, {} by the same name)",
       sectorKey, copied, acceptedPairs.size(), skipped, sameName);

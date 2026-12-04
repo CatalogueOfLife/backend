@@ -1230,6 +1230,55 @@ public class HierarchySyncIT {
     return species.getId();
   }
 
+  // ---------- inverted synonymy of a genus, the Archis Corallorhiza ----------
+
+  /**
+   * The project has the source's accepted genus as a synonym of a genus the source has as its synonym. The source
+   * genus is an ancestor to import, and the project synonym identified as it has to be promoted instead of importing
+   * a copy: Archis ended up with two accepted Corallorhiza, each with the same copied synonyms.
+   */
+  @Test
+  public void invertedGenusSynonymyPromotesInsteadOfDuplicating() throws Exception {
+    final String T_Orchidaceae = "T_Orchidaceae";
+    final String T_Corallorhiza = "T_Corallorhiza";
+    final String T_Corallorrhiza = "T_Corallorrhiza";
+    final String T_Cladorhiza = "T_Cladorhiza";
+    final String T_trifida = "T_Corallorhiza_trifida";
+    final String P_Corallorhiza = "p_Corallorhiza";
+    final String P_Corallorrhiza = "p_Corallorrhiza";
+    final String P_trifida = "p_Corallorhiza_trifida";
+    insertTaxon(targetKey, T_Orchidaceae, T_Animalia, Rank.FAMILY, "Orchidaceae");
+    insertTaxon(targetKey, T_Corallorhiza, T_Orchidaceae, Rank.GENUS, "Corallorhiza");
+    insertSynonym(targetKey, T_Corallorrhiza, T_Corallorhiza, Rank.GENUS, "Corallorrhiza");
+    insertSynonym(targetKey, T_Cladorhiza, T_Corallorhiza, Rank.GENUS, "Cladorhiza");
+    insertTaxon(targetKey, T_trifida, T_Corallorhiza, Rank.SPECIES, "Corallorhiza trifida");
+
+    insertTaxonWithIdentifier(PROJECT_KEY, P_Corallorrhiza, null, Rank.GENUS, "Corallorrhiza", T_Corallorrhiza);
+    insertSynonymWithIdentifier(PROJECT_KEY, P_Corallorhiza, P_Corallorrhiza, Rank.GENUS, "Corallorhiza", T_Corallorhiza);
+    insertTaxonWithIdentifier(PROJECT_KEY, P_trifida, P_Corallorrhiza, Rank.SPECIES, "Corallorhiza trifida", T_trifida);
+
+    runHierarchySync();
+    assertCorallorhizaOnce(P_Corallorhiza, P_Corallorrhiza, P_trifida);
+
+    runHierarchySync();
+    assertCorallorhizaOnce(P_Corallorhiza, P_Corallorrhiza, P_trifida);
+  }
+
+  private static void assertCorallorhizaOnce(String corallorhizaId, String corallorrhizaId, String trifidaId) {
+    List<NameUsageBase> genera = listByName(PROJECT_KEY, Rank.GENUS, "Corallorhiza");
+    assertEquals("Corallorhiza must exist only once: " + genera, 1, genera.size());
+    NameUsageBase genus = getByID(PROJECT_KEY, corallorhizaId);
+    assertTrue("the project synonym is the accepted source genus and must be promoted", genus.getStatus().isTaxon());
+    assertEquals(getByName(PROJECT_KEY, Rank.FAMILY, "Orchidaceae").getId(), genus.getParentId());
+    NameUsageBase old = getByID(PROJECT_KEY, corallorrhizaId);
+    assertTrue(old.getStatus().isSynonym());
+    assertEquals(corallorhizaId, old.getParentId());
+    assertEquals(corallorhizaId, getByID(PROJECT_KEY, trifidaId).getParentId());
+    List<NameUsageBase> cladorhiza = listByName(PROJECT_KEY, Rank.GENUS, "Cladorhiza");
+    assertEquals("the synonyms of the source genus are copied once: " + cladorhiza, 1, cladorhiza.size());
+    assertEquals(corallorhizaId, cladorhiza.get(0).getParentId());
+  }
+
   /**
    * Guard for the promotion of name matches: an authorship conflict removes the species candidate, so the
    * usage falls back to a higher rank placement and keeps its status.
