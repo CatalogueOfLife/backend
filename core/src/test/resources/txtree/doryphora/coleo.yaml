@@ -1,6 +1,7 @@
-ranks:
-  - superfamily
-  - family
-  - subfamily
-  - genus
-  - species
+settings:
+  ranks:
+    - superfamily
+    - family
+    - subfamily
+    - genus
+    - species

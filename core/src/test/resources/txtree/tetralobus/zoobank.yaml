@@ -1,10 +1,11 @@
-code: zoological
-nameTypes:
-  - scientific
-ranks: 
-  - genus
-  - species
-  - subspecies
 target:
   name: Animalia
   rank: kingdom
+settings:
+  code: zoological
+  nameTypes:
+    - scientific
+  ranks: 
+    - genus
+    - species
+    - subspecies

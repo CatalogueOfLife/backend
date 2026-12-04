@@ -1,7 +1,6 @@
-
-ranks:
-  - PHYLUM
-  - ORDER
-  - GENUS
-  - SPECIES
-
+settings:
+  ranks:
+    - PHYLUM
+    - ORDER
+    - GENUS
+    - SPECIES

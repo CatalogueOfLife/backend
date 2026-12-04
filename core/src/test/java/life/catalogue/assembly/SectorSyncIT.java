@@ -114,7 +114,7 @@ public class SectorSyncIT extends SectorSyncTestBase {
     NameUsageBase trg = getByName(Datasets.COL, Rank.CLASS, "Insecta");
     // the sector leaves copyAccordingTo unset, so the project defaults profile decides
     final var sid = createSector(Sector.Mode.ATTACH, src, trg, s -> {
-      s.setRemoveOrdinals(true);
+      s.getSettings().setRemoveOrdinals(true);
     });
 
     syncAll();
@@ -155,11 +155,11 @@ public class SectorSyncIT extends SectorSyncTestBase {
     NameUsageBase src = getByName(srcKey, Rank.ORDER, "Diptera");
     NameUsageBase trg = getByName(Datasets.COL, Rank.CLASS, "Insecta");
     final var sid = createSector(Sector.Mode.ATTACH, src, trg, s -> {
-      s.setBlockedNames(Set.of("Culiciomyia"));
-      s.setBlockedNamePatterns(Set.of("Tinolestes\\)"));
+      s.getSettings().setBlockedNames(Set.of("Culiciomyia"));
+      s.getSettings().setBlockedNamePatterns(Set.of("Tinolestes\\)"));
       // implicit names would recreate the blocked subgenus as Culex (Culiciomyia) from its species' epithet,
       // as they do for a subgenus dropped by the rank filter
-      s.setCreateImplicitNames(false);
+      s.getSettings().setCreateImplicitNames(false);
     });
 
     var imports = syncAll(null, null);
@@ -308,8 +308,8 @@ public class SectorSyncIT extends SectorSyncTestBase {
     matchingRule.rematch(Datasets.COL);
     try {
       createSector(Sector.Mode.MERGE, srcKey, srcDiptera, getByID("diptera"), s -> {
-        s.setNameTypes(nameTypes);
-        s.setRanks(Set.of(Rank.ORDER, Rank.FAMILY, Rank.GENUS, Rank.SPECIES, Rank.UNRANKED));
+        s.getSettings().setNameTypes(nameTypes);
+        s.getSettings().setRanks(Set.of(Rank.ORDER, Rank.FAMILY, Rank.GENUS, Rank.SPECIES, Rank.UNRANKED));
         disableAutoBlocking(s);
       });
       syncMergesOnly();
@@ -389,7 +389,7 @@ public class SectorSyncIT extends SectorSyncTestBase {
 
     NameUsageBase msrc = getByName(mergeKey, Rank.FAMILY, "Chrysomelidae");
     createSector(Sector.Mode.MERGE, msrc, trg, s -> {
-      s.setRanks(Set.of(Rank.FAMILY, Rank.GENUS, Rank.SUBGENUS, Rank.SPECIES));
+      s.getSettings().setRanks(Set.of(Rank.FAMILY, Rank.GENUS, Rank.SUBGENUS, Rank.SPECIES));
     });
     syncMergesOnly();
 
@@ -432,7 +432,7 @@ public class SectorSyncIT extends SectorSyncTestBase {
     src = getByName(srcKey2, Rank.FAMILY, "Chrysomelidae");
     trg = getByName(Datasets.COL, Rank.FAMILY, "Chrysomelidae");
     createSector(Sector.Mode.MERGE, src, trg, s -> {
-      s.setRanks(Set.of(Rank.FAMILY, Rank.GENUS, Rank.SUBGENUS, Rank.SPECIES, Rank.SUBSPECIES));
+      s.getSettings().setRanks(Set.of(Rank.FAMILY, Rank.GENUS, Rank.SUBGENUS, Rank.SPECIES, Rank.SUBSPECIES));
     });
     print(srcKey2);
 
@@ -452,7 +452,7 @@ public class SectorSyncIT extends SectorSyncTestBase {
     NameUsageBase src = getByName(srcKey, Rank.ORDER, "Fabales");
     NameUsageBase trg = getByName(Datasets.COL, Rank.PHYLUM, "Tracheophyta");
     // attach the entire Fabales subtree, but deliberately without any vernacular names
-    createSector(Sector.Mode.ATTACH, src, trg, s -> s.setEntities(Set.of(EntityType.NAME_USAGE)));
+    createSector(Sector.Mode.ATTACH, src, trg, s -> s.getSettings().setEntities(Set.of(EntityType.NAME_USAGE)));
     syncAll();
 
     Taxon glycine = getDraftTaxonBySourceID(srcKey, "13287"); // Glycine max
@@ -467,8 +467,8 @@ public class SectorSyncIT extends SectorSyncTestBase {
 
     // a vernacular only merge sector on the very same source, covering the very same subtree
     createSector(Sector.Mode.MERGE, srcKey, null, null, s -> {
-      s.setEntities(Set.of(EntityType.VERNACULAR));
-      s.setRanks(Set.of(Rank.SPECIES, Rank.SUBSPECIES, Rank.VARIETY));
+      s.getSettings().setEntities(Set.of(EntityType.VERNACULAR));
+      s.getSettings().setRanks(Set.of(Rank.SPECIES, Rank.SUBSPECIES, Rank.VARIETY));
     });
     syncMergesOnly();
 
@@ -499,15 +499,15 @@ public class SectorSyncIT extends SectorSyncTestBase {
 
     NameUsageBase src = getByName(srcKey, Rank.ORDER, "Fabales");
     NameUsageBase trg = getByName(Datasets.COL, Rank.PHYLUM, "Tracheophyta");
-    createSector(Sector.Mode.ATTACH, src, trg, s -> s.setEntities(Set.of(EntityType.NAME_USAGE)));
+    createSector(Sector.Mode.ATTACH, src, trg, s -> s.getSettings().setEntities(Set.of(EntityType.NAME_USAGE)));
     syncAll();
 
     Taxon glycine = getDraftTaxonBySourceID(srcKey, "13287"); // Glycine max
     assertTrue(listVernaculars(glycine).isEmpty());
 
     createSector(Sector.Mode.MERGE, srcKey, null, null, s -> {
-      s.setEntities(Set.of(EntityType.NAME_USAGE, EntityType.VERNACULAR));
-      s.setRanks(Set.of(Rank.SPECIES, Rank.SUBSPECIES, Rank.VARIETY));
+      s.getSettings().setEntities(Set.of(EntityType.NAME_USAGE, EntityType.VERNACULAR));
+      s.getSettings().setRanks(Set.of(Rank.SPECIES, Rank.SUBSPECIES, Rank.VARIETY));
     });
     syncMergesOnly();
 
@@ -1008,7 +1008,7 @@ public class SectorSyncIT extends SectorSyncTestBase {
     NameUsageBase diptera = getByName(d1key, Rank.ORDER, "Diptera");
     NameUsageBase insecta = getByName(Datasets.COL, Rank.CLASS, "Insecta");
     // exclude OTHER names (former NO_NAME/OTU placeholders like the bracketed uncertain genera) so they stay out
-    createSector(Sector.Mode.ATTACH, diptera, insecta, s -> s.setNameTypes(
+    createSector(Sector.Mode.ATTACH, diptera, insecta, s -> s.getSettings().setNameTypes(
       Set.of(NameType.SCIENTIFIC, NameType.FORMULA, NameType.INFORMAL, NameType.PLACEHOLDER)));
 
     syncAll();
@@ -1093,7 +1093,7 @@ public class SectorSyncIT extends SectorSyncTestBase {
     final int srcDatasetKey = dataRule.mapKey(DataFormat.DWCA, 45);
     final NameUsageBase animalia = getByName(Datasets.COL, Rank.KINGDOM, "Animalia");
     final var secID = createSector(Sector.Mode.MERGE, srcDatasetKey, null, animalia, s -> {
-      s.setNameTypes(null);
+      s.getSettings().setNameTypes(null);
     });
     Sector s = sector(secID);
 
@@ -1169,17 +1169,17 @@ public class SectorSyncIT extends SectorSyncTestBase {
     final NameUsageBase asteracea = getByID(srcDatasetKey, "1");
     // base attachment with just major linnean ranks and scientific names
     createSector(Sector.Mode.ATTACH, srcDatasetKey, asteracea, plants, s -> {
-      s.setNameTypes(Set.of(NameType.SCIENTIFIC));
-      s.setRanks(Set.of(Rank.FAMILY, Rank.GENUS, Rank.SPECIES));
+      s.getSettings().setNameTypes(Set.of(NameType.SCIENTIFIC));
+      s.getSettings().setRanks(Set.of(Rank.FAMILY, Rank.GENUS, Rank.SPECIES));
     });
     syncAll();
     print(Datasets.COL);
 
     createSector(Sector.Mode.MERGE, srcDatasetKey, null, plants, s -> {
       // keep OTHER out: former NO_NAME/OTU placeholders (e.g. "I want a hamburger!") should not sync
-      s.setNameTypes(Set.of(NameType.SCIENTIFIC, NameType.INFORMAL));
-      s.setRanks(null);
-      s.setCode(NomCode.BOTANICAL);
+      s.getSettings().setNameTypes(Set.of(NameType.SCIENTIFIC, NameType.INFORMAL));
+      s.getSettings().setRanks(null);
+      s.getSettings().setCode(NomCode.BOTANICAL);
       disableAutoBlocking(s);
     });
     syncMergesOnly();
@@ -1199,10 +1199,10 @@ public class SectorSyncIT extends SectorSyncTestBase {
 
     final NameUsageBase plants = getByName(Datasets.COL, Rank.KINGDOM, "Plantae");
     createSector(Sector.Mode.MERGE, srcDatasetKey, null, plants, s -> {
-      s.setNameTypes(Set.of(NameType.IDENTIFIER));
+      s.getSettings().setNameTypes(Set.of(NameType.IDENTIFIER));
       // the BOLD & UNITE sectors explicitly allow UNRANKED - the merge default would drop them by rank already
-      s.setRanks(Set.of(Rank.FAMILY, Rank.GENUS, Rank.SPECIES, Rank.UNRANKED));
-      s.setCode(NomCode.BOTANICAL);
+      s.getSettings().setRanks(Set.of(Rank.FAMILY, Rank.GENUS, Rank.SPECIES, Rank.UNRANKED));
+      s.getSettings().setCode(NomCode.BOTANICAL);
       disableAutoBlocking(s);
     });
     syncAll(s -> s.getMode() == Sector.Mode.MERGE, null);
@@ -1227,9 +1227,9 @@ public class SectorSyncIT extends SectorSyncTestBase {
     final NameUsageBase plants = getByName(Datasets.COL, Rank.KINGDOM, "Plantae");
     // merge the whole odd-name-types source but keep only names matching the BOLD OTU pattern
     createSector(Sector.Mode.MERGE, srcDatasetKey, null, plants, s -> {
-      s.setNameFilter("BOLD:.*");
-      s.setRanks(null);
-      s.setCode(NomCode.BOTANICAL);
+      s.getSettings().setNameFilter("BOLD:.*");
+      s.getSettings().setRanks(null);
+      s.getSettings().setCode(NomCode.BOTANICAL);
       disableAutoBlocking(s);
     });
     var imports = syncAll(s -> s.getMode() == Sector.Mode.MERGE, null);

@@ -186,9 +186,9 @@ public class SectorSyncMergeIT extends SectorSyncTestBase {
       s.setDatasetKey(Datasets.COL);
       s.setSubjectDatasetKey(dkey);
       s.setMode(Sector.Mode.MERGE);
-      if (s.getEntities() == null) {
+      if (s.getSettings().getEntities() == null) {
         // default entities
-        s.setEntities(Set.of(EntityType.NAME_USAGE, EntityType.VERNACULAR, EntityType.TYPE_MATERIAL));
+        s.getSettings().setEntities(Set.of(EntityType.NAME_USAGE, EntityType.VERNACULAR, EntityType.TYPE_MATERIAL));
       }
       s.setPriority(dkey-99);
       s.addNote(tree);
@@ -581,7 +581,7 @@ public class SectorSyncMergeIT extends SectorSyncTestBase {
     final int user = TestDataRule.TEST_USER.getKey();
 
     try (SqlSession session = SqlSessionFactoryRule.getSqlSessionFactory().openSession(true)) {
-      v1.setEntities(Set.of(EntityType.NAME_USAGE, EntityType.DISTRIBUTION, EntityType.MEDIA, EntityType.TAXON_PROPERTY));
+      v1.getSettings().setEntities(Set.of(EntityType.NAME_USAGE, EntityType.DISTRIBUTION, EntityType.MEDIA, EntityType.TAXON_PROPERTY));
       session.getMapper(SectorMapper.class).update(v1);
       // external source datasets have no id sequences
       session.getMapper(DatasetPartitionMapper.class).createSequences(srcKey);
@@ -656,7 +656,7 @@ public class SectorSyncMergeIT extends SectorSyncTestBase {
     final int user = TestDataRule.TEST_USER.getKey();
 
     try (SqlSession session = SqlSessionFactoryRule.getSqlSessionFactory().openSession(true)) {
-      v1.setEntities(Set.of(EntityType.NAME_USAGE, EntityType.NAME_RELATION, EntityType.SPECIES_INTERACTION));
+      v1.getSettings().setEntities(Set.of(EntityType.NAME_USAGE, EntityType.NAME_RELATION, EntityType.SPECIES_INTERACTION));
       session.getMapper(SectorMapper.class).update(v1);
       // external source datasets have no id sequences
       session.getMapper(DatasetPartitionMapper.class).createSequences(srcKey);

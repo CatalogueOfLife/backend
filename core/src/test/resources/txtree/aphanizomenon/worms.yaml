@@ -1,8 +1,8 @@
-code: bacterial
-ranks:
- - STRAIN
-
-nameTypes:
- - SCIENTIFIC
- - FORMULA
- - OTHER
+settings:
+  code: bacterial
+  ranks:
+   - STRAIN
+  nameTypes:
+   - SCIENTIFIC
+   - FORMULA
+   - OTHER

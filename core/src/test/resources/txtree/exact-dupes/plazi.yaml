@@ -1,2 +1,3 @@
-ranks:
-  - species
+settings:
+  ranks:
+    - species

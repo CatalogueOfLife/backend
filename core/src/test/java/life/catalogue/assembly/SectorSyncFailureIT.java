@@ -159,8 +159,8 @@ public class SectorSyncFailureIT extends SectorSyncTestBase {
     s.setDatasetKey(Datasets.COL);
     s.setSubjectDatasetKey(TestDataRule.APPLE.key);
     s.setMode(Sector.Mode.ATTACH);
-    s.setEntities(Set.of(EntityType.NAME_USAGE));
-    s.setRanks(Set.of(Rank.values()));
+    s.getSettings().setEntities(Set.of(EntityType.NAME_USAGE));
+    s.getSettings().setRanks(Set.of(Rank.values()));
     return s;
   }
 

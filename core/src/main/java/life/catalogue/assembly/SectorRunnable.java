@@ -336,7 +336,7 @@ abstract class SectorRunnable extends BackgroundJob {
       // the settings a sync uses: built-in defaults, the matching profiles of the project, then the sector itself
       var profiles = session.getMapper(SectorProfileMapper.class).listMatching(sectorKey);
       settings = SectorSettingsResolver.resolve(s, profiles);
-      SyncSettings.copy(settings.getSettings(), s);
+      s.setSettings(SectorSettings.of(settings.getSettings()));
       LOG.info("Sector {} uses {} matching profiles. Setting sources: {}", sectorKey, profiles.size(), settings.getSources());
 
       if (validate) {

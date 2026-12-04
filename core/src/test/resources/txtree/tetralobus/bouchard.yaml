@@ -1,4 +1,5 @@
-code: zoological
 target:
   name: Coleoptera
   rank: order
+settings:
+  code: zoological

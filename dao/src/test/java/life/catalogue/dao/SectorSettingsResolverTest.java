@@ -68,7 +68,7 @@ public class SectorSettingsResolverTest {
     assertEquals(EnumSet.of(Rank.SPECIES), eff.getSettings().getRanks());
     assertEquals("profile:2", eff.getSources().get("ranks"));
 
-    sec.setRanks(EnumSet.of(Rank.FAMILY));
+    sec.getSettings().setRanks(EnumSet.of(Rank.FAMILY));
     eff = SectorSettingsResolver.resolve(sec, List.of(p1, p2));
     assertEquals(EnumSet.of(Rank.FAMILY), eff.getSettings().getRanks());
     assertEquals(SectorSettingsResolver.SECTOR, eff.getSources().get("ranks"));
@@ -78,7 +78,7 @@ public class SectorSettingsResolverTest {
   public void emptySetInherits() {
     var p = profile(1, s -> s.setEntities(EnumSet.of(EntityType.VERNACULAR)));
     var sec = sector(Sector.Mode.MERGE);
-    sec.setEntities(EnumSet.noneOf(EntityType.class));
+    sec.getSettings().setEntities(EnumSet.noneOf(EntityType.class));
     var eff = SectorSettingsResolver.resolve(sec, List.of(p));
     assertEquals(EnumSet.of(EntityType.VERNACULAR), eff.getSettings().getEntities());
   }
@@ -87,7 +87,7 @@ public class SectorSettingsResolverTest {
   public void explicitFalseOverrides() {
     var p = profile(1, s -> s.setCreateImplicitNames(true));
     var sec = sector(Sector.Mode.ATTACH);
-    sec.setCreateImplicitNames(false);
+    sec.getSettings().setCreateImplicitNames(false);
     assertEquals(Boolean.FALSE, SectorSettingsResolver.resolve(sec, List.of(p)).getSettings().getCreateImplicitNames());
   }
 
@@ -114,8 +114,8 @@ public class SectorSettingsResolverTest {
     });
     var p2 = profile(2, s -> s.setBlockedNames(Set.of("Bus")));
     var sec = sector(Sector.Mode.MERGE);
-    sec.setIssueExclusion(EnumSet.of(Issue.UNPARSABLE_NAME));
-    sec.setTaxonomicStatusExclusion(EnumSet.of(TaxonomicStatus.PROVISIONALLY_ACCEPTED));
+    sec.getSettings().setIssueExclusion(EnumSet.of(Issue.UNPARSABLE_NAME));
+    sec.getSettings().setTaxonomicStatusExclusion(EnumSet.of(TaxonomicStatus.PROVISIONALLY_ACCEPTED));
 
     var eff = SectorSettingsResolver.resolve(sec, List.of(p1, p2));
     assertEquals(Set.of(Issue.DOUBTFUL_NAME, Issue.UNPARSABLE_NAME), eff.getSettings().getIssueExclusion());

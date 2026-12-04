@@ -57,8 +57,8 @@ public class TreeBaseHandlerReferenceIT {
       old.applyUser(Users.TESTER);
       session.getMapper(ReferenceMapper.class).create(old);
     }
-    s.setEntities(Set.of(EntityType.NAME_USAGE, EntityType.REFERENCE));
-    s.setRanks(Set.of(Rank.values()));
+    s.getSettings().setEntities(Set.of(EntityType.NAME_USAGE, EntityType.REFERENCE));
+    s.getSettings().setRanks(Set.of(Rank.values()));
 
     final String a;
     final String c;

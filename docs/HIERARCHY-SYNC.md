@@ -270,7 +270,8 @@ so `deleteBySector` won't wipe them on the next run, and any local edits stick.
 
 `enrichAuthorship()` copies the authorship of the matched source name onto the existing project
 name for every entry of `projectMatches` (regardless of taxonomic status). It is gated by the
-sector's `authorshipUpdate` setting (`Sector.AuthorshipUpdate`):
+sector's `authorshipUpdate` setting (`Sector.AuthorshipUpdate`, `settings.authorshipUpdate` in the sector JSON),
+which a sector profile can set as well, see [SECTOR-SETTINGS.md](SECTOR-SETTINGS.md):
 
 | `authorshipUpdate` | behaviour |
 | --- | --- |

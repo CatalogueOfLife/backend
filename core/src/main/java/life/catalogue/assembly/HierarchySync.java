@@ -1620,7 +1620,7 @@ public class HierarchySync extends SectorRunnable {
    * (no sector link) and the {@code AUTHORSHIP} secondary source is simply re-pointed on every run.
    */
   private void enrichAuthorship() {
-    final Sector.AuthorshipUpdate mode = sector.getAuthorshipUpdate();
+    final Sector.AuthorshipUpdate mode = sector.getSettings().getAuthorshipUpdate();
     LOG.info("HierarchySync phase 4 (authorship enrichment, mode={}) for sector {}", mode, sectorKey);
     if (mode == null || mode == Sector.AuthorshipUpdate.NONE) {
       LOG.info("Hierarchy sector {}: phase 4 skipped — authorshipUpdate={}", sectorKey, mode);

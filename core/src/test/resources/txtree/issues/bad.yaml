@@ -1,6 +1,5 @@
-nameTypes:
- - SCIENTIFIC
- - FORMULA
- - OTHER
-
-
+settings:
+  nameTypes:
+   - SCIENTIFIC
+   - FORMULA
+   - OTHER

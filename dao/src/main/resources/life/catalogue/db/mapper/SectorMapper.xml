@@ -137,23 +137,23 @@
     #{target.code}::NOMCODE,
     #{mode}::SECTOR_MODE,
     #{useXRelease},
-    #{authorshipUpdate}::SECTOR_AUTHORSHIPUPDATE,
+    #{settings.authorshipUpdate}::SECTOR_AUTHORSHIPUPDATE,
     #{priority},
-    #{code}::NOMCODE,
+    #{settings.code}::NOMCODE,
     #{placeholderRank}::RANK,
-    #{ranks, typeHandler=life.catalogue.db.type2.RankSetTypeHandler},
-    #{entities, typeHandler=life.catalogue.db.type2.EntitySetTypeHandler},
-    #{nameTypes, typeHandler=life.catalogue.db.type2.NameTypeSetTypeHandler},
-    #{nameStatusExclusion, typeHandler=life.catalogue.db.type2.NomStatusSetTypeHandler},
-    #{taxonomicStatusExclusion, typeHandler=life.catalogue.db.type2.TaxonomicStatusSetTypeHandler},
-    #{extinctFilter},
-    #{nameFilter},
-    #{copyAccordingTo},
-    #{removeOrdinals},
-    #{createImplicitNames},
-    #{issueExclusion, typeHandler=life.catalogue.db.type.IssueSetTypeHandler},
-    #{blockedNames, typeHandler=life.catalogue.db.type2.StringSetTypeHandler},
-    #{blockedNamePatterns, typeHandler=life.catalogue.db.type2.StringSetTypeHandler},
+    #{settings.ranks, typeHandler=life.catalogue.db.type2.RankSetTypeHandler},
+    #{settings.entities, typeHandler=life.catalogue.db.type2.EntitySetTypeHandler},
+    #{settings.nameTypes, typeHandler=life.catalogue.db.type2.NameTypeSetTypeHandler},
+    #{settings.nameStatusExclusion, typeHandler=life.catalogue.db.type2.NomStatusSetTypeHandler},
+    #{settings.taxonomicStatusExclusion, typeHandler=life.catalogue.db.type2.TaxonomicStatusSetTypeHandler},
+    #{settings.extinctFilter},
+    #{settings.nameFilter},
+    #{settings.copyAccordingTo},
+    #{settings.removeOrdinals},
+    #{settings.createImplicitNames},
+    #{settings.issueExclusion, typeHandler=life.catalogue.db.type.IssueSetTypeHandler},
+    #{settings.blockedNames, typeHandler=life.catalogue.db.type2.StringSetTypeHandler},
+    #{settings.blockedNamePatterns, typeHandler=life.catalogue.db.type2.StringSetTypeHandler},
     #{note},
     now(),
     #{modifiedBy}
@@ -246,14 +246,21 @@
 
   <resultMap id="sectorResultMap" type="Sector" autoMapping="true">
     <id property="id" column="id"/>
-    <result property="ranks" column="ranks" typeHandler="life.catalogue.db.type2.RankSetTypeHandler"/>
-    <result property="entities" column="entities" typeHandler="life.catalogue.db.type2.EntitySetTypeHandler"/>
-    <result property="nameTypes" column="name_types" typeHandler="life.catalogue.db.type2.NameTypeSetTypeHandler"/>
-    <result property="nameStatusExclusion" column="name_status_exclusion" typeHandler="life.catalogue.db.type2.NomStatusSetTypeHandler"/>
-    <result property="taxonomicStatusExclusion" column="taxonomic_status_exclusion" typeHandler="life.catalogue.db.type2.TaxonomicStatusSetTypeHandler"/>
-    <result property="issueExclusion" column="issue_exclusion" typeHandler="life.catalogue.db.type.IssueSetTypeHandler"/>
-    <result property="blockedNames" column="blocked_names" typeHandler="life.catalogue.db.type2.StringSetTypeHandler"/>
-    <result property="blockedNamePatterns" column="blocked_name_patterns" typeHandler="life.catalogue.db.type2.StringSetTypeHandler"/>
+    <result property="settings.ranks" column="ranks" typeHandler="life.catalogue.db.type2.RankSetTypeHandler"/>
+    <result property="settings.entities" column="entities" typeHandler="life.catalogue.db.type2.EntitySetTypeHandler"/>
+    <result property="settings.nameTypes" column="name_types" typeHandler="life.catalogue.db.type2.NameTypeSetTypeHandler"/>
+    <result property="settings.nameStatusExclusion" column="name_status_exclusion" typeHandler="life.catalogue.db.type2.NomStatusSetTypeHandler"/>
+    <result property="settings.taxonomicStatusExclusion" column="taxonomic_status_exclusion" typeHandler="life.catalogue.db.type2.TaxonomicStatusSetTypeHandler"/>
+    <result property="settings.extinctFilter" column="extinct_filter"/>
+    <result property="settings.nameFilter" column="name_filter"/>
+    <result property="settings.copyAccordingTo" column="copy_according_to"/>
+    <result property="settings.removeOrdinals" column="remove_ordinals"/>
+    <result property="settings.createImplicitNames" column="create_implicit_names"/>
+    <result property="settings.code" column="code"/>
+    <result property="settings.authorshipUpdate" column="authorship_update"/>
+    <result property="settings.issueExclusion" column="issue_exclusion" typeHandler="life.catalogue.db.type.IssueSetTypeHandler"/>
+    <result property="settings.blockedNames" column="blocked_names" typeHandler="life.catalogue.db.type2.StringSetTypeHandler"/>
+    <result property="settings.blockedNamePatterns" column="blocked_name_patterns" typeHandler="life.catalogue.db.type2.StringSetTypeHandler"/>
     <association property="subject" javaType="SimpleNameLink" autoMapping="true" columnPrefix="subject_"/>
     <association property="target" javaType="SimpleNameLink" autoMapping="true" columnPrefix="target_"/>
   </resultMap>

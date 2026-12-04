@@ -64,7 +64,7 @@ public class SectorSyncPublishedInIT extends SectorSyncTestBase {
     s100.applyUser(Users.TESTER);
     s100.setMode(Sector.Mode.MERGE);
     s100.setSubjectDatasetKey(100);
-    s100.setEntities(Set.of(EntityType.NAME, EntityType.REFERENCE));
+    s100.getSettings().setEntities(Set.of(EntityType.NAME, EntityType.REFERENCE));
     s100.setPriority(1);
     try (SqlSession session = SqlSessionFactoryRule.getSqlSessionFactory().openSession(true)) {
       session.getMapper(SectorMapper.class).create(s100);

@@ -39,7 +39,7 @@ public class SectorProfileDaoTest extends DaoTestBase {
   public void effectiveSettings() {
     Sector s = SectorMapperTest.create();
     s.setMode(Sector.Mode.MERGE);
-    s.setRanks(EnumSet.noneOf(Rank.class));
+    s.getSettings().setRanks(EnumSet.noneOf(Rank.class));
     try (SqlSession session = factory().openSession(true)) {
       session.getMapper(SectorMapper.class).create(s);
     }
@@ -51,7 +51,7 @@ public class SectorProfileDaoTest extends DaoTestBase {
     assertEquals(EnumSet.of(Rank.GENUS), eff.getSettings().getRanks());
     assertEquals("profile:" + p.getId(), eff.getSources().get("ranks"));
     // the sector itself sets a code in SectorMapperTest.create
-    assertEquals(s.getCode(), eff.getSettings().getCode());
+    assertEquals(s.getSettings().getCode(), eff.getSettings().getCode());
     assertEquals("sector", eff.getSources().get("code"));
   }
 

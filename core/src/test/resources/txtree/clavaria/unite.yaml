@@ -1,7 +1,8 @@
-ranks:
-  - family
-  - genus
-  - subgenus
-  - species
-  - subspecies
-  - other
+settings:
+  ranks:
+    - family
+    - genus
+    - subgenus
+    - species
+    - subspecies
+    - other

@@ -39,6 +39,20 @@ a merge only profile does what the release config did.
 Settings that only make sense for one sector stay on the sector: `mode`, `subject`, `target`, `placeholderRank`,
 `useXRelease`, `priority` and `note`.
 
+A sector holds its own settings in a nested `settings` object, the same shape a profile has. It is never null, and a
+setting it leaves out is not set. Setting properties sent at the top level of a sector are ignored, and a `PUT`
+replaces the whole sector, so a client has to send the `settings` it read back with every update:
+
+```json
+{
+  "id": 4,
+  "mode": "attach",
+  "subject": {"id": "6MB3T", "name": "Poaceae", "rank": "family"},
+  "priority": 2,
+  "settings": {"ranks": ["genus", "species"], "createImplicitNames": false}
+}
+```
+
 ## Levels
 
 A sync resolves every setting from three levels, lowest first:

@@ -145,9 +145,9 @@ public class TreeBaseHandlerTest {
       .entities(Set.of(EntityType.ANY))
       .ranks(Set.of())
       .build();
-    s.setBlockedNames(Set.of("Aus bus"));
-    s.setBlockedNamePatterns(Set.of("^Incertae"));
-    s.setIssueExclusion(EnumSet.of(Issue.DOUBTFUL_NAME));
+    s.getSettings().setBlockedNames(Set.of("Aus bus"));
+    s.getSettings().setBlockedNamePatterns(Set.of("^Incertae"));
+    s.getSettings().setIssueExclusion(EnumSet.of(Issue.DOUBTFUL_NAME));
     return s;
   }
 
@@ -226,7 +226,7 @@ public class TreeBaseHandlerTest {
   @Test
   public void excludedTaxonomicStatus() {
     var s = blockingSector();
-    s.setTaxonomicStatusExclusion(EnumSet.of(TaxonomicStatus.PROVISIONALLY_ACCEPTED, TaxonomicStatus.MISAPPLIED));
+    s.getSettings().setTaxonomicStatusExclusion(EnumSet.of(TaxonomicStatus.PROVISIONALLY_ACCEPTED, TaxonomicStatus.MISAPPLIED));
     var h = new UselessHandler(1, Map.of(), factory, null, 0, s, null, null, null, null);
 
     var prov = taxon("t1", "Cus dus", null);

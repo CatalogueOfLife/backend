@@ -1,3 +1,4 @@
-entities:
-  - reference
 note: bare name
+settings:
+  entities:
+    - reference

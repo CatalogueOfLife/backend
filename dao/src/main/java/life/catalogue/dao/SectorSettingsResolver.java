@@ -128,7 +128,7 @@ public final class SectorSettingsResolver {
     for (SectorProfile p : profiles) {
       levels.add(new Level(source(p), p.getSettings()));
     }
-    levels.add(new Level(SECTOR, sector));
+    levels.add(new Level(SECTOR, sector.getSettings()));
     var resolved = new SectorSettings();
     Map<String, String> sources = new LinkedHashMap<>();
     for (Field f : FIELDS) {
