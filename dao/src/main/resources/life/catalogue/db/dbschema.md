@@ -11,6 +11,104 @@ and done it manually. So we can as well log changes here.
 
 ### PROD changes
 
+#### 2026-12-04 deploy history
+The rw server records itself in `deploy` at the start-all of a blue-green deploy, and `GET /version/history` serves
+the table, see `docs/2026-12-04-deploy-history.md`. Create it before the deploy, so the deploy that introduces it
+records itself. An app without the table only logs a warning. All times are UTC. taxon-ws does not touch it.
+```sql
+CREATE TABLE deploy (
+  id SERIAL PRIMARY KEY,
+  started TIMESTAMP WITHOUT TIME ZONE NOT NULL DEFAULT (now() AT TIME ZONE 'UTC'),
+  commit_id TEXT NOT NULL,
+  commit_time TIMESTAMP WITHOUT TIME ZONE,
+  build_version TEXT
+);
+CREATE INDEX ON deploy (started);
+```
+Backfill, prod only: the deploys from 2026-08-20, the first since the oldest snapshot Nexus still has (2026-08-18), to
+2026-12-03. They come from the start-all calls in `api_logs`, the snapshot each deploy downloaded, and the commit in
+that snapshot's `git.properties`; a redeploy of the running commit is left out, as the app would not record it either.
+It can run before or after the deploy, as the history is read ordered by `started`. A deploy after 2026-12-03 that
+precedes this change records nothing, add it from `api_logs` and Jenkins.
+```sql
+INSERT INTO deploy (started, commit_id, commit_time, build_version) VALUES
+  ('2026-08-20 19:37:38', '02776acf8b3405dde608b05111d048f05b51e4e7', '2026-08-20 16:35:46', '1.4.1-SNAPSHOT'),
+  ('2026-08-21 08:42:44', '010faed28206a4111953ebabb897219a4a21070f', '2026-08-21 03:04:07', '1.4.1-SNAPSHOT'),
+  ('2026-08-21 15:26:54', '8bfd913c0ab083c16a45a58332d34b250f2c316d', '2026-08-21 13:49:18', '1.4.2-SNAPSHOT'),
+  ('2026-08-24 14:07:26', '37d9913b4a23849fb5e3ea04f1d793b9ef011590', '2026-08-22 10:39:11', '1.4.2-SNAPSHOT'),
+  ('2026-08-24 17:13:36', 'c446e37b11b301329a1c3747ad08013513dc24ed', '2026-08-24 14:59:07', '1.4.2-SNAPSHOT'),
+  ('2026-08-25 23:37:08', '45a0adfef45f6acf66e306b83fcf54b92bce86d1', '2026-08-25 15:20:24', '1.5.1-SNAPSHOT'),
+  ('2026-08-26 00:15:13', '336b3ba242ce040f87e964ba0b6fea6b108b5436', '2026-08-26 00:09:14', '1.5.1-SNAPSHOT'),
+  ('2026-08-27 08:02:49', '8407a44b3bad7e7a8e6a8d4505026fad91276f32', '2026-08-27 02:28:11', '1.5.1-SNAPSHOT'),
+  ('2026-08-27 09:00:58', '83f4f877c7d00b60e789579219732a6fc98a93c7', '2026-08-27 08:33:44', '1.5.1-SNAPSHOT'),
+  ('2026-08-31 14:17:18', '3e35743dd177b6d80f9b8f8088671545c3c75fb8', '2026-08-31 09:22:08', '1.5.2-SNAPSHOT'),
+  ('2026-09-01 14:48:05', 'feba46c95c428b70abd916d24893c61513ee2eac', '2026-09-01 10:25:20', '1.5.2-SNAPSHOT'),
+  ('2026-09-01 18:33:25', '2936effe65fa84db27afef49236be7fc07154c61', '2026-09-01 18:27:12', '1.5.2-SNAPSHOT'),
+  ('2026-09-02 15:55:53', 'c192d033b8bcf577ec8d4f92e1e5397c4b679992', '2026-09-02 11:02:54', '1.5.2-SNAPSHOT'),
+  ('2026-09-03 10:38:49', '92b1bd9c6c56c693b0a40fecb112dc2d910fcfb1', '2026-09-03 07:04:36', '1.5.2-SNAPSHOT'),
+  ('2026-09-04 13:13:34', 'cc7b7668bfde9a1df470b3d1057fa8a66975e89a', '2026-09-03 14:25:53', '1.5.2-SNAPSHOT'),
+  ('2026-09-07 09:56:42', 'f34a844113b7c61c8ae114eb707f62c3b6b43f8f', '2026-09-07 09:13:57', '1.5.2-SNAPSHOT'),
+  ('2026-09-07 20:43:55', '3ca2a60e0d09eb9d6f39eebd1cfe1ab2afd7db7c', '2026-09-07 20:00:55', '1.5.2-SNAPSHOT'),
+  ('2026-09-08 10:41:40', '307cb81aa00536ad5280519e8df5546e1bc5dd95', '2026-09-08 10:22:20', '1.5.2-SNAPSHOT'),
+  ('2026-09-09 12:29:19', '5c85a915319cdb28d30e2ea4c372d12b64bfdc2f', '2026-09-09 11:48:03', '1.5.3-SNAPSHOT'),
+  ('2026-09-09 15:59:26', 'cb04a6f9f1f7587e12a517700498706288103dd5', '2026-09-09 15:54:06', '1.5.3-SNAPSHOT'),
+  ('2026-09-10 14:19:41', '56a1a031f599d18efcec214d8ffa0ef4bd8bd0e5', '2026-09-10 13:36:32', '1.5.3-SNAPSHOT'),
+  ('2026-09-10 16:31:01', '7fef8814c157b5d427bab16c312fa4de709b0fac', '2026-09-10 16:23:39', '1.5.3-SNAPSHOT'),
+  ('2026-09-10 17:48:39', '9d23dd3870b6acab3727c31e23c16d6ec714eab9', '2026-09-10 17:40:16', '1.5.3-SNAPSHOT'),
+  ('2026-09-16 15:16:01', '4ecb24982251162f4a5f3bb7b83578977817c329', '2026-09-16 09:52:12', '1.5.3-SNAPSHOT'),
+  ('2026-09-16 16:20:01', '1635c19247243f8508bbaf86842488d5b62fc771', '2026-09-16 15:49:33', '1.5.3-SNAPSHOT'),
+  ('2026-09-18 13:54:41', '87916afa6155b9fccc19a1cb265affd342907a63', '2026-09-18 09:24:03', '1.5.3-SNAPSHOT'),
+  ('2026-09-18 14:36:29', '3d864637028b8d1c11f89c12c41879aa297df8b2', '2026-09-18 14:14:06', '1.5.3-SNAPSHOT'),
+  ('2026-09-18 17:37:15', '924c2a8d5364d7361cbbac0295c0236907cc88c1', '2026-09-18 16:36:24', '1.5.3-SNAPSHOT'),
+  ('2026-09-22 19:36:07', '2ccfc5cc31108a86a3455350d72067dfd57dd9d6', '2026-09-22 12:08:36', '1.5.3-SNAPSHOT'),
+  ('2026-09-22 20:02:33', '298430e61157acf93f0d8ec72fb99642c0513ce3', '2026-09-22 19:58:06', '1.5.3-SNAPSHOT'),
+  ('2026-09-23 09:07:49', '4ca241de279eed35a215582feac42751b6db1c85', '2026-09-23 09:01:56', '1.5.3-SNAPSHOT'),
+  ('2026-09-25 15:42:48', '68b294a7f4e64a376b69e7bfcd106f5c489881b2', '2026-09-25 15:29:08', '1.5.3-SNAPSHOT'),
+  ('2026-10-05 09:59:43', 'a71e9871f50650213dfa28a078879bfac74a0da6', '2026-10-05 08:16:18', '1.5.4-SNAPSHOT'),
+  ('2026-10-05 12:02:44', 'c988b17b4cb0fad79cfba0062198f9df7ba813e0', '2026-10-05 11:54:30', '1.5.4-SNAPSHOT'),
+  ('2026-10-07 10:42:24', '4939ec1a2b7159ea6b3b97e43a2921085eecb7f4', '2026-10-07 09:29:22', '1.5.4-SNAPSHOT'),
+  ('2026-10-09 00:34:40', 'f092984fb6fbe188d61f93299b0e7ec91ab52e30', '2026-10-08 19:03:15', '1.6.0-SNAPSHOT'),
+  ('2026-10-09 05:39:44', '1e853c739eeae90322c779e9e330b5751d2cc531', '2026-10-09 01:45:54', '1.6.0-SNAPSHOT'),
+  ('2026-10-12 07:47:28', '322768e66f81d6285fc6eddedccfb6fac2036b1a', '2026-10-11 23:03:22', '1.6.0-SNAPSHOT'),
+  ('2026-10-12 08:08:16', '4dea720a4c8bf4125970e2fc2dcb4b4794ed4153', '2026-10-12 07:58:59', '1.6.0-SNAPSHOT'),
+  ('2026-10-12 11:09:28', 'acb31020aa2c408874c57d9df42f9913bc9619af', '2026-10-12 10:35:28', '1.6.0-SNAPSHOT'),
+  ('2026-10-12 21:05:48', '665a912792bd8114dc52204965969381a80a9b1f', '2026-10-12 20:03:27', '1.6.0-SNAPSHOT'),
+  ('2026-10-12 21:17:30', '5b1866ea109da84c9beacc167a5c9ecd997cc3bb', '2026-10-12 21:06:32', '1.6.0-SNAPSHOT'),
+  ('2026-10-13 10:33:29', '17fc9a37fd20d56c9a04ef76e39abd934a5b58dc', '2026-10-13 10:23:03', '1.6.0-SNAPSHOT'),
+  ('2026-10-16 14:53:33', 'f77f79cb5ad98ed03059a6fb9271e5f5a31d11ce', '2026-10-16 02:08:34', '1.7.0-SNAPSHOT'),
+  ('2026-10-21 12:46:16', '884eae3e5e7943bf187144cab513632c44cf9d70', '2026-10-21 11:12:57', '1.7.0-SNAPSHOT'),
+  ('2026-10-22 14:02:03', 'd23d58b64c8c57ed58a7230eb0e1b05b2a56ee80', '2026-10-22 13:13:19', '1.7.0-SNAPSHOT'),
+  ('2026-10-23 19:15:15', '3250d1e8e93afabb9795ec4e120b81275bc9695d', '2026-10-23 19:04:04', '1.7.0-SNAPSHOT'),
+  ('2026-10-23 20:00:28', '81055c7037a74eedd3a9e5667c5011f25e815e52', '2026-10-23 19:29:04', '1.7.0-SNAPSHOT'),
+  ('2026-10-30 16:41:34', '0a76374d4e9bd03ae770e0296c6d3745bee84862', '2026-10-30 13:15:30', '1.7.0-SNAPSHOT'),
+  ('2026-10-30 17:05:51', '22da51c59eb59eccaaef321eda722d94a68b9809', '2026-10-30 17:00:54', '1.7.0-SNAPSHOT'),
+  ('2026-11-02 11:34:54', 'e8c24142f1af03f25ad1fd013f6e03d2bf1817ac', '2026-11-02 00:48:05', '1.7.0-SNAPSHOT'),
+  ('2026-11-05 07:52:19', 'e0a9933b11f7f2e41c5373026e5bd64cbe0033dc', '2026-11-03 17:02:45', '1.7.0-SNAPSHOT'),
+  ('2026-11-06 17:04:55', 'c66e03f8b97996dd21a188e12568c3216b9d6899', '2026-11-06 15:50:52', '1.7.0-SNAPSHOT'),
+  ('2026-11-06 18:08:56', 'aef21ac1badb58d48b917d8118930e4bd30f49e2', '2026-11-06 17:56:27', '1.7.0-SNAPSHOT'),
+  ('2026-11-06 19:53:42', '292e8ac3b93b2443a99d14ac18d8cdaf33d322fc', '2026-11-06 19:27:39', '1.7.0-SNAPSHOT'),
+  ('2026-11-06 20:54:57', '12b58ac07ffc2d282af01de3e822704ae5cf27bd', '2026-11-06 20:38:12', '1.7.0-SNAPSHOT'),
+  ('2026-11-09 10:25:11', '758ba27a72e7d9c95c810c343fc0ca949adadc2f', '2026-11-09 09:42:43', '1.7.0-SNAPSHOT'),
+  ('2026-11-10 11:55:43', '429fa0dbf246997320e8f3e39452745539f2ff93', '2026-11-09 20:39:32', '1.7.0-SNAPSHOT'),
+  ('2026-11-10 13:47:41', '7483dcb9e66bf97ca70f0a344975d5cb4be10e5e', '2026-11-10 13:43:24', '1.7.0-SNAPSHOT'),
+  ('2026-11-10 16:30:30', '53dbdb7a08fe7d031d34ab7b800c6b2e84907c11', '2026-11-10 15:10:17', '1.7.0-SNAPSHOT'),
+  ('2026-11-11 10:33:50', '80b7a9eccc1f38e0d7c7497ea3c2fe3b48c007aa', '2026-11-11 09:20:24', '1.7.0-SNAPSHOT'),
+  ('2026-11-16 21:21:54', 'a8e5665f9110d8bfaa20f3a7c4d6da642ce8a1e7', '2026-11-16 20:25:19', '1.7.1-SNAPSHOT'),
+  ('2026-11-17 07:25:01', '0de79e16df795df4b763952ca549de229b12a777', '2026-11-16 23:07:22', '1.7.1-SNAPSHOT'),
+  ('2026-11-17 12:56:19', 'c9ace96905bd24b39f0f254b308038f719ca4569', '2026-11-17 12:51:54', '1.7.1-SNAPSHOT'),
+  ('2026-11-17 13:43:42', '54131d6d6fa858e81437a4cbf7963cd829e10aae', '2026-11-17 13:38:31', '1.7.1-SNAPSHOT'),
+  ('2026-11-19 13:52:05', '89cfdeaadd43e259b2e32d0c717e89c39b0e8e10', '2026-11-19 13:44:52', '1.7.2-SNAPSHOT'),
+  ('2026-11-19 15:43:32', '4fb7421fade73a73cc56e17fa02df0a0afce6132', '2026-11-19 15:12:52', '1.7.2-SNAPSHOT'),
+  ('2026-11-19 19:09:16', '3b09190b7460c84649b2efed585f245c614fde30', '2026-11-19 18:59:06', '1.7.2-SNAPSHOT'),
+  ('2026-11-24 09:29:58', 'e901c7c304e6b4217bb6a02576121c4c2388cdb4', '2026-11-24 07:02:59', '1.7.2-SNAPSHOT'),
+  ('2026-11-27 13:03:55', '3d8e1a917cff4940f753e1079fc7f9d8959875e5', '2026-11-26 17:15:32', '1.7.2-SNAPSHOT'),
+  ('2026-11-30 13:41:10', 'e30092af75994b718ca953a453b3c717a99b84bd', '2026-11-29 00:10:14', '1.7.3-SNAPSHOT'),
+  ('2026-11-30 21:58:41', 'e7006e593af281c5b89d39625223666e8b1e0730', '2026-11-30 16:30:26', '1.7.3-SNAPSHOT'),
+  ('2026-12-03 09:36:34', '29eb2eb5ae369e4b8906cd14c4418ecd16f1fd61', '2026-12-03 09:31:18', '1.7.3-SNAPSHOT'),
+  ('2026-12-03 11:43:41', '02b7b245bb5d99a90fd96123f303b29041bc0dd4', '2026-12-03 09:43:55', '1.7.4-SNAPSHOT'),
+  ('2026-12-03 15:03:45', 'd8ef58397b2f5c29f047e2e0d817191295ef27df', '2026-12-03 12:32:59', '1.7.4-SNAPSHOT');
+```
+
 #### 2026-12-03 TaxGroup Crustacean renamed to Crustaceans
 Every other group is named in the plural. The API keeps accepting `Crustacean` in any case as a `@JsonAlias` of
 `Crustaceans`, and so does the dataset type handler reading pg, so the new app reads both spellings, while an old app
