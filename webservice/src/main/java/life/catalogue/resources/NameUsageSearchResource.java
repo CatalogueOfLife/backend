@@ -26,6 +26,8 @@ import org.slf4j.LoggerFactory;
 
 import com.fasterxml.jackson.annotation.JsonCreator;
 import com.fasterxml.jackson.annotation.JsonProperty;
+import com.google.common.annotations.VisibleForTesting;
+import com.google.common.collect.Sets;
 
 import io.dropwizard.auth.Auth;
 import jakarta.validation.Valid;
@@ -43,6 +45,14 @@ public class NameUsageSearchResource {
 
   @SuppressWarnings("unused")
   private static final Logger LOG = LoggerFactory.getLogger(NameUsageSearchResource.class);
+  // parameters, as filter or facet, that address a record of one dataset
+  private static final Set<NameUsageSearchParameter> DATASET_SCOPED = Sets.immutableEnumSet(
+    NameUsageSearchParameter.TAXON_ID, NameUsageSearchParameter.SECTOR_KEY, NameUsageSearchParameter.PUBLISHED_IN_ID
+  );
+  // ids that may filter but not facet the search across datasets
+  private static final Set<NameUsageSearchParameter> ID_FACETS = Sets.immutableEnumSet(
+    NameUsageSearchParameter.USAGE_ID, NameUsageSearchParameter.NAME_ID
+  );
 
   private final NameUsageSearchService searchService;
   private final SqlSessionFactory factory;
@@ -125,12 +135,34 @@ public class NameUsageSearchResource {
     if (uri != null) {
       query.addFilters(uri.getQueryParameters());
     }
+    checkGlobalRequest(query);
     // the index holds private datasets too, see gbif/informatics#85 (A6)
     query.setExcludedDatasetKeys(AuthFilter.unreadablePrivateDatasets(user));
     if (query.hasFilter(NameUsageSearchParameter.PROJECT_KEY)) {
       ResourceUtils.dontCache(ctx);
     }
     return searchService.search(query, page);
+  }
+
+  /**
+   * Refuses the parameters that address a record within a single dataset, as across datasets they match whatever
+   * other dataset happens to use the same id. They belong to the search of one dataset, which this is never, even
+   * with a datasetKey filter.
+   * The ids of usages and names stay filters, the same id in several datasets or releases means something,
+   * but no facet may count ids over the entire index.
+   */
+  @VisibleForTesting
+  static void checkGlobalRequest(NameUsageSearchRequest query) {
+    for (var p : DATASET_SCOPED) {
+      if (query.hasFilter(p)) {
+        throw new IllegalArgumentException("The " + p + " filter only exists within a dataset, use /dataset/{key}/nameusage/search");
+      }
+    }
+    for (var p : query.getFacets()) {
+      if (DATASET_SCOPED.contains(p) || ID_FACETS.contains(p)) {
+        throw new IllegalArgumentException("No " + p + " facet in the search across datasets, use /dataset/{key}/nameusage/search");
+      }
+    }
   }
 
   @POST
