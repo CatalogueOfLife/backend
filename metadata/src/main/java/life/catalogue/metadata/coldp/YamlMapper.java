@@ -14,6 +14,7 @@ import java.text.DateFormat;
 import java.text.SimpleDateFormat;
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 
 import com.fasterxml.jackson.annotation.JsonAlias;
@@ -111,6 +112,15 @@ public class YamlMapper {
     // but we can mark the field as write only to not show it in serialisations
     @JsonProperty(access = JsonProperty.Access.WRITE_ONLY)
     abstract Integer getSize();
+
+    // read only like size, so it can only be hidden as write only
+    @JsonProperty(access = JsonProperty.Access.WRITE_ONLY)
+    abstract LocalDateTime getGbifRegistered();
+
+    // derived from the data like size. Reindexing rewrites it without touching modified,
+    // which dates the metadata for If-Modified-Since
+    @JsonIgnore
+    abstract Set<TaxGroup> getTaxonomicGroupScope();
 
     @JsonIgnore
     abstract Integer getSourceKey();
