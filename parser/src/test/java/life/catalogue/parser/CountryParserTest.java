@@ -35,6 +35,9 @@ public class CountryParserTest extends ParserTestBase<Country> {
     assertParse(Country.COSTA_RICA, "Costa Rica");
     // names the enum used before following GBIF's titles, still common in data
     assertParse(Country.UNITED_KINGDOM, "United Kingdom");
+    assertParse(Country.VIRGIN_ISLANDS_BRITISH, "British Virgin Islands");
+    assertParse(Country.VIRGIN_ISLANDS, "U.S. Virgin Islands");
+    assertParse(Country.NAURU, "Nauru");
     assertParse(Country.CZECH_REPUBLIC, "Czech Republic");
     assertParse(Country.CONGO, "Congo, Republic of the");
     assertParse(Country.CONGO, "Republic of the Congo");

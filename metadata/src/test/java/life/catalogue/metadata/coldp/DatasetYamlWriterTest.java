@@ -2,10 +2,13 @@ package life.catalogue.metadata.coldp;
 
 import life.catalogue.api.model.Dataset;
 import life.catalogue.api.model.DatasetTest;
+import life.catalogue.api.vocab.TaxGroup;
 
 import java.io.IOException;
 import java.io.StringWriter;
+import java.time.LocalDateTime;
 import java.util.ArrayList;
+import java.util.EnumSet;
 import java.util.HashMap;
 
 import org.junit.Test;
@@ -31,6 +34,22 @@ public class DatasetYamlWriterTest {
     yaml = print(d);
     assertFalse(yaml.contains("col:1001"));
     assertFalse(yaml.contains("identifier:"));
+  }
+
+  /**
+   * Fields ChecklistBank derives itself are no metadata of the dataset, and they change without bumping modified,
+   * which dates the metadata for If-Modified-Since.
+   */
+  @Test
+  public void derivedFieldsHidden() throws IOException {
+    Dataset d = DatasetTest.generateTestDataset();
+    d.setGbifRegistered(LocalDateTime.now());
+    d.setTaxonomicGroupScope(EnumSet.of(TaxGroup.Plants));
+    d.setSize(1000);
+    String yaml = print(d);
+    assertFalse(yaml.contains("gbifRegistered"));
+    assertFalse(yaml.contains("taxonomicGroupScope"));
+    assertFalse(yaml.contains("size:"));
   }
 
   String print(Dataset d) throws IOException {

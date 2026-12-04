@@ -1088,7 +1088,10 @@ public class UsageMatcher implements AutoCloseable {
     return ba != null ? ba.getYear() : null;
   }
 
-  static ScientificName parseSciName(SimpleName sn) {
+  /**
+   * @return a name holding nothing but the parsed authorship of the given simple name, for the {@link AuthorComparator}
+   */
+  public static ScientificName parseSciName(SimpleName sn) {
     Name n = new Name();
     var optAuthor = NameParser.PARSER.parseAuthorship(sn.getAuthorship());
     if (optAuthor.isPresent()) {

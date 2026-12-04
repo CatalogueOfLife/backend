@@ -39,6 +39,6 @@ public class PublisherSyncJobTest {
     assertNotNull(plazi);
     assertEquals(Publishers.PLAZI, plazi.getKey());
     assertEquals("Plazi.org taxonomic treatments database", plazi.getTitle());
-    assertEquals(Country.SWITZERLAND.getName(), plazi.getCountry());
+    assertEquals(Country.SWITZERLAND.getShortName(), plazi.getCountry());
   }
 }

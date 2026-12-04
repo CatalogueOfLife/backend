@@ -118,7 +118,7 @@ public class GbifRegistryCache {
 
   private static String country(String iso) {
     if (StringUtils.isBlank(iso)) return null;
-    return Country.fromIsoCode(iso).map(Country::getName).orElse(iso);
+    return Country.fromIsoCode(iso).map(Country::getShortName).orElse(iso);
   }
 
   private static Double parseDouble(String s) {
