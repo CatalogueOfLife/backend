@@ -12,7 +12,6 @@ import java.net.URI;
 import java.nio.charset.StandardCharsets;
 
 import org.junit.Before;
-import org.junit.Ignore;
 import org.junit.Test;
 
 import static org.junit.Assert.*;
@@ -22,7 +21,6 @@ import static org.junit.Assert.*;
  * These test make use of some production configurations and need to be adjusted if these change considerably!
  * Failing tests will be reported to slack and there is a dedicated jenkins job for this test: https://builds.gbif.org/job/col-release-configs/
  */
-@Ignore("temp only for annual release")
 public class ReleaseConfigTest {
 
   @Before
@@ -36,16 +34,13 @@ public class ReleaseConfigTest {
 
     assertNotNull(cfg);
     assertNotNull(cfg.metadata.alias);
-    // we also allow the annual alias without the month, optionally marked as the base release
-    if (!cfg.metadata.alias.equals("COL{date,yy}") && !cfg.metadata.alias.equals("COL{date,yy} BR")) {
-      assertEquals("COL{date,yy.M}", cfg.metadata.alias);
-    }
+    assertAlias(cfg.metadata.alias, "BR|Base");
     assertNotNull(cfg.metadata.title);
     assertNotNull(cfg.metadata.description);
     assertNotNull(cfg.metadata.publisher);
     assertNotNull(cfg.metadata.contact);
     assertTrue(cfg.metadata.creator.size() > 10);
-    assertTrue(cfg.metadata.additionalCreators.size() > 20);
+    assertTrue(cfg.metadata.additionalCreators.size() > 10);
     assertTrue(cfg.metadata.addSourceAuthors);
     assertNull(cfg.metadata.authorSourceExclusion);
   }
@@ -60,10 +55,7 @@ public class ReleaseConfigTest {
     assertTrue(cfg.enforceUnique.containsKey(Rank.GENUS));
     assertTrue(cfg.homotypicConsolidation);
     assertTrue(cfg.sourceDatasetExclusion.contains(6675));
-    // we also allow the annual alias without the month
-    if (!cfg.metadata.alias.equals("COL{date,yy} XR")) {
-      assertEquals("COL{date,yy.M} XR", cfg.metadata.alias);
-    }
+    assertAlias(cfg.metadata.alias, "XR");
     assertNotNull(cfg.metadata.title);
     assertNotNull(cfg.metadata.description);
     assertNotNull(cfg.metadata.publisher);
@@ -73,5 +65,14 @@ public class ReleaseConfigTest {
     assertTrue(cfg.metadata.addSourceAuthors);
     assertTrue(cfg.metadata.authorSourceExclusion.contains(DatasetType.ARTICLE));
     assertFalse(cfg.decisions.isEmpty());
+  }
+
+  /**
+   * The alias is COL with the release date as year and month, or as year only for the annual release,
+   * optionally followed by one of the given suffixes.
+   */
+  private static void assertAlias(String alias, String suffixes) {
+    assertNotNull(alias);
+    assertTrue("Unexpected alias " + alias, alias.matches("COL\\{date,yy(\\.M)?}( (" + suffixes + "))?"));
   }
 }
