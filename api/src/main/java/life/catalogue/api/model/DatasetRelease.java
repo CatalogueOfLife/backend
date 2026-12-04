@@ -1,6 +1,7 @@
 package life.catalogue.api.model;
 
 import life.catalogue.api.vocab.DatasetOrigin;
+import life.catalogue.api.vocab.Datasets;
 
 import java.util.Objects;
 
@@ -93,7 +94,7 @@ public class DatasetRelease {
    * @return true for COL Annual releases, false otherwise
    */
   public boolean hasLongTermSupport() {
-    return version != null && version.startsWith("Annual");
+    return projectKey == Datasets.COL && Datasets.isColAnnualVersion(version);
   }
 
   public DatasetOrigin getOrigin() {

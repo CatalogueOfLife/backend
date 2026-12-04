@@ -8,7 +8,9 @@ import life.catalogue.api.vocab.Datasets;
 import life.catalogue.dao.DatasetInfoCache;
 import life.catalogue.db.mapper.DatasetMapper;
 
+import java.util.EnumMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
 import java.util.concurrent.TimeUnit;
@@ -49,12 +51,7 @@ public class LatestDatasetKeyCacheImpl implements LatestDatasetKeyCache {
                                                                           .maximumSize(MAX_SIZE)
                                                                           .expireAfterWrite(1, TimeUnit.HOURS)
                                                                           .build(k -> lookupLatest(k, true, true));
-  private final LoadingCache<Integer, Integer> colReleases = Caffeine.newBuilder()
-                                                                        .maximumSize(100)
-                                                                        .build(y -> lookupColRelease(y, false));
-  private final LoadingCache<Integer, Integer> colXReleases = Caffeine.newBuilder()
-                                                                        .maximumSize(100)
-                                                                        .build(y -> lookupColRelease(y, true));
+  private final Map<ColSuffix, LoadingCache<Integer, Integer>> colReleases = new EnumMap<>(ColSuffix.class);
   private final LoadingCache<UUID, Integer> gbif2clb = Caffeine.newBuilder()
                                                                          .maximumSize(MAX_SIZE)
                                                                          .build(this::lookupByGbif);
@@ -67,6 +64,11 @@ public class LatestDatasetKeyCacheImpl implements LatestDatasetKeyCache {
 
   public LatestDatasetKeyCacheImpl(SqlSessionFactory factory) {
     this.factory = factory;
+    for (ColSuffix suffix : ColSuffix.values()) {
+      colReleases.put(suffix, Caffeine.newBuilder()
+                                      .maximumSize(100)
+                                      .build(y -> lookupColRelease(y, suffix)));
+    }
   }
 
   @Override
@@ -93,9 +95,9 @@ public class LatestDatasetKeyCacheImpl implements LatestDatasetKeyCache {
   }
 
   @Override
-  public @Nullable Integer getColRelease(int year, int month, boolean extended) {
+  public @Nullable Integer getColRelease(int year, int month, ColSuffix suffix) {
     int key = year * 100 + month;
-    return extended ? colXReleases.get(key) : colReleases.get(key);
+    return colReleases.get(suffix).get(key);
   }
 
   @Override
@@ -143,8 +145,11 @@ public class LatestDatasetKeyCacheImpl implements LatestDatasetKeyCache {
     }
   }
 
+  /**
+   * @param suffix appended after a space, none if null
+   */
   @VisibleForTesting
-  static String colReleaseAlias(int year, int month, boolean extended) {
+  static String colReleaseAlias(int year, int month, @Nullable String suffix) {
     StringBuilder alias = new StringBuilder();
     alias.append("COL");
     alias.append(String.format("%02d", year));
@@ -152,24 +157,52 @@ public class LatestDatasetKeyCacheImpl implements LatestDatasetKeyCache {
       alias.append(".");
       alias.append(month);
     }
-    if (extended) {
-      alias.append(" XR");
+    if (suffix != null) {
+      alias.append(" ");
+      alias.append(suffix);
     }
     return alias.toString();
   }
 
-  private Integer lookupColRelease(int key, boolean extended) {
+  /**
+   * Looks a COL release up by its alias. A suffixed alias first looks for releases carrying the suffix and then for
+   * a bare alias of a release of that kind: COL swapped its naming with the annual release 2026, so COL26.5 is a base
+   * release and COL26.5 XR its extended release, but COL27.5 is an extended release and COL27.5 Base its base release.
+   */
+  private Integer lookupColRelease(int key, ColSuffix suffix) {
     int year = key / 100;
     int month = key % 100;
+    for (String sfx : suffix.suffixes) {
+      Integer releaseKey = lookupColRelease(colReleaseAlias(year, month, sfx), true, null);
+      if (releaseKey != null) {
+        return releaseKey;
+      }
+    }
+    DatasetOrigin origin = switch (suffix) {
+      case NONE -> null;
+      case XR -> DatasetOrigin.XRELEASE;
+      case BASE -> DatasetOrigin.RELEASE;
+    };
+    // the annual editions before 2021 are external datasets with a bare alias
+    return lookupColRelease(colReleaseAlias(year, month, null), year >= 21 || suffix != ColSuffix.NONE, origin);
+  }
 
+  /**
+   * @param releasedFromCol true to search the COL releases, which includes the old COL editions imported as external
+   *                        datasets with a suffixed alias, false to search the external datasets
+   * @param origin if given only releases of that origin are found
+   */
+  private Integer lookupColRelease(String alias, boolean releasedFromCol, @Nullable DatasetOrigin origin) {
     try (SqlSession session = factory.openSession()) {
       DatasetMapper dm = session.getMapper(DatasetMapper.class);
       DatasetSearchRequest req = new DatasetSearchRequest();
-      req.setAlias(colReleaseAlias(year, month, extended));
+      req.setAlias(alias);
       req.setPrivat(false);
-      if (year >= 21 || extended) {
-        // proper releases
+      if (releasedFromCol) {
         req.setReleasedFrom(Datasets.COL);
+        if (origin != null) {
+          req.setOrigin(List.of(origin));
+        }
       } else {
         // external datasets
         req.setOrigin(List.of(DatasetOrigin.EXTERNAL));
@@ -177,7 +210,7 @@ public class LatestDatasetKeyCacheImpl implements LatestDatasetKeyCache {
       var resp = dm.search(req, null, new Page());
       if (resp != null && !resp.isEmpty()) {
         if (resp.size() > 1) {
-          LOG.warn("Multiple public releases found with alias {}", req.getAlias());
+          LOG.warn("Multiple public releases found with alias {}", alias);
         }
         return resp.get(0).getKey();
       }
@@ -202,8 +235,7 @@ public class LatestDatasetKeyCacheImpl implements LatestDatasetKeyCache {
     latestCandidate.invalidateAll();
     latestXRelease.invalidateAll();
     latestXCandidate.invalidateAll();
-    colReleases.invalidateAll();
-    colXReleases.invalidateAll();
+    colReleases.values().forEach(LoadingCache::invalidateAll);
     gbif2clb.invalidateAll();
     releaseAttempt.invalidateAll();
   }

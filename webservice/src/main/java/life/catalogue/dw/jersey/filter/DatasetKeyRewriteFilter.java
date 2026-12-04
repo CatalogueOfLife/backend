@@ -35,7 +35,11 @@ import jakarta.ws.rs.core.UriBuilder;
  *  - the latest public extended release of a project: {projectKey}LXR
  *  - the latest private extended release candidate of a project: {projectKey}LXRC
  *  - a specific release attempt of a project, public or private: {projectKey}R{attempt}
- *  - an annual version of COL: COL2021
+ *  - a COL release by its alias without the space: COL2021, COL21, COL26.5, COL26.5XR, COL27.5Base.
+ *    COL swapped its naming with the annual release 2026: the bare alias was the base release before and is the
+ *    extended release since. A bare alias resolves to exactly the release carrying it, while the suffix XR always
+ *    resolves to the extended release and Base (or BR) to the base release, so COL26.5XR and COL27.5XR are both
+ *    extended releases.
  *  - a GBIF UUID key: gbif-a66592b8-63a8-4c2d-9471-e58ddb2c0559
  */
 @PreMatching
@@ -47,8 +51,9 @@ public class DatasetKeyRewriteFilter implements ContainerRequestFilter {
   private static final Pattern REL_PATTERN = Pattern.compile("^" + REL_PATTERN_STR + "$");
   private static final Pattern REL_PATH = Pattern.compile("dataset/" + REL_PATTERN_STR);
 
-  private static final String COL_ALIAS = "COL(?:20)?(\\d\\d)(?:\\.(1?\\d))?(XR)?";
-  private static final Pattern COL_PATTERN = Pattern.compile("^" + COL_ALIAS + "$");
+  private static final String COL_ALIAS = "COL(?:20)?(\\d\\d)(?:\\.(1?\\d))?(XR|Base|BR)?";
+  @VisibleForTesting
+  static final Pattern COL_PATTERN = Pattern.compile("^" + COL_ALIAS + "$", Pattern.CASE_INSENSITIVE);
   private static final Pattern COL_PATH = Pattern.compile("dataset/" + COL_ALIAS, Pattern.CASE_INSENSITIVE);
 
   private static final String GBIF_PATTERN_STR = "gbif-([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})";
@@ -130,7 +135,7 @@ public class DatasetKeyRewriteFilter implements ContainerRequestFilter {
         key = releaseKeyFromAlias(m);
         if (builder != null && req != null) {
           builder.replacePath(m.replaceFirst("dataset/" + key));
-          req.setProperty(ORIGINAL_DATASET_KEY_PROPERTY, m.group(1) + m.group(2));
+          req.setProperty(ORIGINAL_DATASET_KEY_PROPERTY, m.group().substring("dataset/".length()));
         }
 
       } else {
@@ -213,23 +218,23 @@ public class DatasetKeyRewriteFilter implements ContainerRequestFilter {
   }
 
   private Integer releaseKeyFromAlias(Matcher m) {
-    final boolean extended = m.group(3) != null && m.group(3).equalsIgnoreCase("XR");
+    final var suffix = LatestDatasetKeyCache.ColSuffix.parse(m.group(3));
     // parsing cannot fail, we have a pattern
     int year = Integer.parseInt(m.group(1));
     // month is optional
     Integer releaseKey;
     if (m.group(2) == null) {
-      releaseKey = cache.getColRelease(year, extended);
+      releaseKey = cache.getColRelease(year, suffix);
     } else {
-      releaseKey = cache.getColRelease(year, Integer.parseInt(m.group(2)), extended);
+      releaseKey = cache.getColRelease(year, Integer.parseInt(m.group(2)), suffix);
     }
     if (releaseKey == null) {
       String alias = "COL"+m.group(1);
       if (m.group(2) != null) {
         alias = alias + "." + m.group(2);
       }
-      if (extended) {
-        alias = alias + "XR";
+      if (m.group(3) != null) {
+        alias = alias + m.group(3);
       }
       throw new NotFoundException( alias + " was never released");
     }
