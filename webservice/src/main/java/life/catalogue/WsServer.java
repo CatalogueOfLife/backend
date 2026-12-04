@@ -29,6 +29,7 @@ import life.catalogue.dw.health.CslUtilsHealthCheck;
 import life.catalogue.dw.health.DockerHealthCheck;
 import life.catalogue.dw.health.NamesIndexHealthCheck;
 import life.catalogue.dw.health.OutboxHealthCheck;
+import life.catalogue.dw.health.SettingsHealthCheck;
 import life.catalogue.dw.jersey.ColJerseyBundle;
 import life.catalogue.dw.logging.pg.PgLogBundle;
 import life.catalogue.dw.mail.MailBundle;
@@ -509,10 +510,12 @@ public class WsServer extends Application<WsServerConfig> {
 
     // admin resources
     j.register(new MatcherManagementResource(matcherFactory));
+    // the stored settings of sectors, profiles and datasets checked against the code, on the rw server only
+    final SettingsCheck settingsCheck = new SettingsCheck(getSqlSessionFactory());
     j.register(new AdminResource(
       getSqlSessionFactory(), managedService, syncManager, new DownloadUtil(httpClient), cfg,
       imgService, ni, indexService, searchService,
-      importManager, ddao, siDao, diDao, gbifSync, executor, broker, encryption, matcherFactory)
+      importManager, ddao, siDao, diDao, gbifSync, executor, broker, encryption, matcherFactory, settingsCheck)
     );
 
     // dataset scoped
@@ -556,6 +559,9 @@ public class WsServer extends Application<WsServerConfig> {
     env.healthChecks().register("csl-utils", new CslUtilsHealthCheck());
     env.healthChecks().register("docker", new DockerHealthCheck(docker, cfg.docker));
     env.healthChecks().register("outbox", new OutboxHealthCheck(outbox));
+    env.healthChecks().register("settings", new SettingsHealthCheck(settingsCheck, executor));
+    // in the background, startup does not wait for it
+    settingsCheck.runAsync();
 
     // tasks
     env.admin().addTask(new ClearCachesTask(auth, coljersey.getCache(), broker));

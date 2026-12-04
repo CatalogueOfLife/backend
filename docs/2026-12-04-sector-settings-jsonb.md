@@ -1,7 +1,8 @@
 # Sector settings as one jsonb object
 
 Date: 2026-12-04
-Status: designed, not implemented.
+Status: implemented on `feat/sector-settings-jsonb`, not deployed. The checklistbank change that has to ship first
+is not done yet.
 
 ## Intent
 
@@ -209,3 +210,31 @@ Order: UI, migration step 1, backend deploy, backfill rerun, migration step 2, U
 - Whether `SyncSettings` is folded into `SectorSettings`, its only implementer once `Sector` drops it.
 - Whether the `Sector.Builder` keeps one method per setting, writing into `settings`, or takes a `SectorSettings`.
 - The names of the check's classes and the exact report shape.
+
+## Outcome
+
+Built as designed. The builder's calls: `SyncSettings` stays, with `SectorSettings` its only implementer; the
+`Sector.Builder` keeps one method per setting, writing into `settings`, and gained `settings(SectorSettings)`; the check
+is `SettingsCompliance` (one object), `SettingsCheck` (all rows, keeps the last `SettingsReport`), `SettingsMapper`
+(raw jsonb text) and the `SettingsHealthCheck`.
+
+Found on the way:
+
+- **Readers fail on values, not only skip keys.** An enum value no constant matches makes the jsonb type handlers
+  throw, so a sync used to die in the mapper before it could check anything. The sync therefore checks the settings as
+  stored, before any reader: the sector's raw jsonb and that of the profiles matching it, selected with the profile
+  mapper's own selector SQL. A sync is refused when it is built, so the request answers 400, and again when it starts.
+  Requests that read whole sectors first - all sectors of a project or of a source dataset - still fail on such a value
+  with a mapper error; only removing a constant without migrating leads there, and the startup check names the row.
+- **Unset reads differently.** The old `ranks` column defaulted to an empty array, the jsonb object leaves the key
+  out, so an unset ranks setting reads as null. A null among the blocked names is kept by jsonb where the array
+  handler dropped it; `NameBlocklist` skips it. Both mean the same to the sync.
+- **The backfill rerun is bounded.** It covers the sectors written between migration step 1 and the traffic switch
+  only: the new app no longer writes the old columns, so an open ended rerun would overwrite its edits with stale
+  values. The backfill also drops duplicate and null array elements and an empty name filter, and the removal of
+  unknown dataset keys compares keys the way the app reads them, so no readable key is lost.
+  `SectorSettingsMigrationIT` runs the backfill against the old columns.
+- **Fixtures.** The sector YAML files of the merge tests were flat and silently lost their settings; they are nested.
+- **Dataset settings.** Compliant also means the key is stored in its current spelling and the value has the type of
+  its setting, a single character for a `Character` setting, a list for one that takes several values.
+- `SectorSettings` is registered last in the kryo pool, so no existing id moves.

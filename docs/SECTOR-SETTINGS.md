@@ -163,3 +163,36 @@ Sector 3:42 cannot be synced, its stored settings do not fit the current code: p
 
 Requesting the sync of such a sector answers 400, a sync of all sectors skips it and logs why. A sync already queued
 fails when it starts. Deleting a sector does not look at settings.
+
+The rw server checks every stored settings object once when it starts, in the background: those of all sectors and
+sector profiles, of projects and releases alike, and the `settings` of all datasets, deleted ones included. For a
+dataset, compliant means every key is a dataset `Setting` and its value has that setting's type in its stored form. Each
+problem is logged as a warning. Nothing is changed: fixing stored settings is a deliberate data change, a jsonb update
+in `dbschema.md` next to the schema change that made them stale. Admins rerun the check by hand to see the effect of
+such a fix without a restart:
+
+| Request | |
+|---|---|
+| `POST /admin/settings/check` | Runs the check and answers the new report, which replaces the last one |
+| `GET /admin/settings/check` | The last report, without running anything; 204 while the first check runs |
+
+```json
+{
+  "started": "2026-12-04T10:00:00",
+  "finished": "2026-12-04T10:00:03",
+  "checked": 9214,
+  "compliant": false,
+  "problems": [
+    {"table": "sector_profile", "datasetKey": 3, "id": 7, "problems": ["rank: unknown setting"]}
+  ]
+}
+```
+
+Every problem starts with the key it is about. `table` is `sector`, `sector_profile` or `dataset`; for a dataset the id
+is its key.
+
+The health check `settings` reads the last report. It is healthy until the first check has finished and while the job
+executor is stopped, and unhealthy once the executor runs and the report lists anything, naming the count and up to
+five examples. The executor is what runs the syncs that refuse such settings, so the check turns red exactly when a
+refusal can happen; a deploy, which polls the health of the new app before it starts its components, never depends on
+it.
