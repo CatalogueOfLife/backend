@@ -373,7 +373,12 @@ created nor used to update it, its children attach there and its synonyms are dr
 the ignored names of the sync. ZooBank's genera *Callianopsidae* and *Alvinocaridinae* are the family and subfamily of
 those names, the synonym genera *Pteridaceae* Reichenb. and *Tectariaceae* Lellinger of source 2004 the family synonyms
 of WFO. Without such a name the suffix decides nothing: `-ina` and `-ini` end many zoological genera, and 12,243 of the
-16,898 names flagged in COL26.11 XR are genera. See [data#1920](https://github.com/CatalogueOfLife/data/issues/1920).
+16,898 names flagged in COL26.11 XR are genera. For the same reason only a family or subfamily found that way is taken
+on its name. Any other rank, a tribe, subtribe or superfamily, needs an equal authorship or, if one of the two has none,
+a shared family (for a superfamily, a shared order): the clearwing moth genus *Melittina* Le Cerf, 1917 is no bee
+subtribe *Melittina*. See
+[data#1920](https://github.com/CatalogueOfLife/data/issues/1920) and
+[the design record](2026-12-03-suffix-rank-merge-match.md).
 
 ### Genus homonyms
 
