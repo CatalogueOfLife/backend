@@ -1,0 +1,11 @@
+Animalia [kingdom] {CODE=zoological}
+  Cerambycidae Latreille, 1802 [family]
+    Lamiini Latreille, 1825 [genus]
+  Sesiidae Boisduval, 1828 [family]
+    Melittina Le Cerf, 1917 [genus]
+      Melittina gorochovi Gorbunov, 1990 [species]
+  Hemiptera [order]
+    Corixoidea [genus]
+  Lepidoptera [order]
+    Zygaenidae Latreille, 1809 [family]
+      Ephemeroidea Hampson, 1893 [genus]

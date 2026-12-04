@@ -33,6 +33,7 @@ import life.catalogue.api.vocab.OutboxStatus;
 import life.catalogue.api.vocab.OutboxType;
 import life.catalogue.dao.DatasetDao;
 import life.catalogue.dao.DatasetImportDao;
+import life.catalogue.dao.DeployDao;
 import life.catalogue.dao.JobDao;
 import life.catalogue.dao.SectorImportDao;
 import life.catalogue.dao.SettingsCheck;
@@ -107,6 +108,7 @@ public class AdminResource {
   private final EventBroker bus;
   private final EmailEncryption encryption;
   private final UsageMatcherFactory matcherFactory;
+  private final DeployDao deployDao;
 
   public AdminResource(SqlSessionFactory factory, ManagedService managedService, SyncManager assembly, DownloadUtil downloader,
                        WsServerConfig cfg, ImageService imgService, NameIndex ni,
@@ -134,6 +136,7 @@ public class AdminResource {
     this.exec = executor;
     this.settingsCheck = settingsCheck;
     this.maintenance = new Maintenance(cfg.statusFile);
+    this.deployDao = new DeployDao(factory);
   }
 
   @GET
@@ -262,10 +265,19 @@ public class AdminResource {
     return true;
   }
 
+  /**
+   * Starting all components is the blue-green switch of a deploy, so this is where the new app records itself in the
+   * deploy history. It does so even when a component failed to start, as the deploy goes live regardless. A restart of
+   * the same commit records nothing.
+   */
   @POST
   @Path("/component/start-all")
   public boolean startAll() throws Exception {
-    componedService.startAll();
+    try {
+      componedService.startAll();
+    } finally {
+      deployDao.record(cfg.version);
+    }
     return true;
   }
 
@@ -285,7 +297,11 @@ public class AdminResource {
   @Path("/component/restart-all")
   public boolean restartAll(@QueryParam("await") @DefaultValue("" + ManagedService.DEFAULT_QUIESCE_SECONDS) int await) throws Exception {
     componedService.stopAll(await);
-    componedService.startAll();
+    try {
+      componedService.startAll();
+    } finally {
+      deployDao.record(cfg.version);
+    }
     return true;
   }
 

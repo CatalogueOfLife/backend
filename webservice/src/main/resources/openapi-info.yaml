@@ -1,6 +1,8 @@
 title: COL ChecklistBank API
 description: 'This is the Catalogue of Life ChecklistBank API that drives all of [CoL ChecklistBank](https://www.checklistbank.org).
-The API is still in active development and not finalized, small changes are still expected to take place before the release of version 1.0.
+The API is in active development and changes with every deploy. The [API changelog](https://github.com/CatalogueOfLife/backend/blob/master/docs/API-CHANGELOG.md)
+lists every change clients can notice, breaking ones first, by the date it went live.
+`GET /version` shows the version running now and `GET /version/history?minHours=24` the versions deployed before it.
 
 For questions, suggestions and discussion please subscribe to our [API mailing list](https://lists.gbif.org/mailman/listinfo/col-users)
 , which we also use to inform about planned downtimes and breaking API changes.

@@ -281,7 +281,9 @@ engine** (`JobExecutor`), or an **autonomous writer** that acts with no HTTP req
 silenced on the old app (`Outbox`, `CronExecutor`, `DoiUpdater`, `ImportScheduler`, `SyncScheduler`,
 `GBIFRegistrySync`, `Feedback`). `Outbox` comes right after the executor, as its handlers submit jobs. `DoiUpdater`
 only lets the outbox run DOI commands: stopped, they wait in the outbox, which also pauses DataCite traffic. `stop-all` is therefore the read/write switch: with them stopped the app does nothing of its own
-accord. It does not stop HTTP-triggered writes - the CRUD API writes on the request thread and never goes near
+accord. `start-all` is the other half of the switch, so it is also where the new app records itself in the `deploy`
+table (only when its commit differs from the latest deploy), which `GET /version/history` serves, see
+[`docs/2026-12-04-deploy-history.md`](docs/2026-12-04-deploy-history.md). It does not stop HTTP-triggered writes - the CRUD API writes on the request thread and never goes near
 a job - and `/admin/maintenance` only writes a JSON status file for a UI banner, blocking nothing.
 A submit gate in front of the executor is explicitly *not* a component: `DatasetImporter` and
 `SectorSynchronizer` were exactly that and stopped no work, `UsageMatcher` was not even asked whether it had
@@ -475,6 +477,19 @@ All project documentation lives in `docs/`. Two kinds, distinguished by filename
   (`API.md`, `IDENTIFIER.md`, `XRELEASE.md`, `HIERARCHY-SYNC.md`, `DOI.md`, `OPENREFINE.md`,
   `DATASET-TEMPLATES.md`, `AUTHORMAP-GENERATOR.md`, `INTERPRETER-CORPUS.md`). These are living documents: when
   behavior changes, update them. They must never describe a plan or a future state.
+- **`API-CHANGELOG.md` is the one append-only history among them:** every change a client of the public API can
+  notice, by the prod deploy that shipped it. `/admin` and pipeline internals stay out; editor endpoints are marked.
+  Two rules keep it current:
+  - **Same commit:** a commit that changes the public API adds its entry under `## Not yet in production`. That covers
+    endpoints, parameters, response fields, vocabulary values, status codes or headers, and behaviour such as search,
+    matching, ids or exports. Write the entry for API users, newest first, with **Breaking** entries on top, and link
+    the issue. The entry cannot name its own commit.
+  - **Stamp first:** whoever edits the file next first stamps the entries already deployed.
+    1. Read `https://api.checklistbank.org/version/history?minHours=24`.
+    2. `git log -p <live sha>..origin/master -- docs/API-CHANGELOG.md` shows the entries still pending. Every other
+       entry moves under a new `## <liveSince date> · <short sha>` heading, with the live since line and a compare
+       link like the sections below it.
+    3. If the newest period grew because a later deploy within 24h was folded into it, update that heading instead.
 - **Names are documented in the checklistbank repo**, not here: <https://www.checklistbank.org/about/names>
   (`public/about-md/names.md`, its diagram source in `docs/name-interpretation.dot`). `docs/NAMES.md` is only
   a link to it.

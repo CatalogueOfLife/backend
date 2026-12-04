@@ -45,6 +45,8 @@ public class TreeMergeHandler extends TreeBaseHandler {
   private static final Logger LOG = LoggerFactory.getLogger(TreeMergeHandler.class);
   public static final char ID_PREFIX = '~';
   private static final Set<Rank> LOW_RANKS = Set.of(Rank.FAMILY, Rank.SUBFAMILY, Rank.TRIBE, Rank.GENUS);
+  // the suffixes of these ranks end no real genus, -idae and -inae in zoology, -aceae and -oideae in botany
+  private static final Set<Rank> SUFFIX_RANKS_BY_NAME = Set.of(Rank.FAMILY, Rank.SUBFAMILY);
   private final MatchedParentStack parents;
   private final UsageMatcher matcher;
   private final MatchingUtils utils;
@@ -333,7 +335,8 @@ public class TreeMergeHandler extends TreeBaseHandler {
     }
     // A uninomial with the suffix of another rank, e.g. a genus Callianopsidae, is likely ranked wrongly in its source.
     // If the project has the name at the rank of its suffix, it is that name: its children attach there, but it is
-    // neither created nor used to update it. The suffix alone never stops a name, -ina is a common genus ending too.
+    // neither created nor used to update it. The suffix alone never stops a name, -ina is a common genus ending too,
+    // and below or above the family the match has to be shown to be the very name, see suffixMatchTrusted.
     // See https://github.com/CatalogueOfLife/data/issues/1920
     boolean suffixRankMatch = false;
     if (!match.isMatch() && !match.unresolvedHomonym && match.type != MatchType.AMBIGUOUS) {
@@ -342,7 +345,10 @@ public class TreeMergeHandler extends TreeBaseHandler {
         var sncSuffix = new SimpleNameClassified<>(snc);
         sncSuffix.setRank(suffixRank);
         var suffixMatch = matcher.match(sncSuffix, true, false);
-        if (suffixMatch.isMatch()) {
+        if (suffixMatch.isMatch() && !suffixMatchTrusted(nu.getName(), sncSuffix, suffixMatch.usage)) {
+          LOG.info("{} {} [{}] has the suffix of a {}, but neither an equal authorship nor a shared classification "
+            + "show it is the existing {}", nu.getName().getRank(), nu.getName().getLabel(), nu.getId(), suffixRank, suffixMatch.usage);
+        } else if (suffixMatch.isMatch()) {
           LOG.info("{} {} [{}] has the suffix of a {} and matches the existing {}", nu.getName().getRank(),
             nu.getName().getLabel(), nu.getId(), suffixRank, suffixMatch.usage);
           match = UsageMatch.snap(suffixMatch.usage, targetDatasetKey, suffixMatch.alternatives);
@@ -641,6 +647,45 @@ public class TreeMergeHandler extends TreeBaseHandler {
     return !names1.isEmpty() && cl2.stream()
       .filter(n -> LOW_RANKS.contains(n.usage.getRank()))
       .anyMatch(n -> names1.contains(n.usage.getName().toLowerCase()));
+  }
+
+  /**
+   * A family or subfamily name found at the rank of a uninomial's suffix is the name itself: no real genus ends in -idae
+   * or -inae. Other suffixes are endings of real genera too. The name of a tribe or subtribe is formed from the stem of a
+   * genus with -ini or -ina, and the project may hold one spelled just like a genus of another family: the clearwing moth
+   * genus Melittina Le Cerf, 1917 and the bee subtribe Melittina. The superfamily suffix -oidea ends genera like
+   * Ephemeroidea Hampson, 1893, a moth, next to the mayfly superfamily. So any other match is only trusted with an equal
+   * authorship or, if one of the two has none, a shared name at the next main rank above the match: the family of a
+   * tribe, the order of a superfamily. A different authorship never gets here, the matcher keeps those apart already.
+   * See docs/2026-12-03-suffix-rank-merge-match.md
+   *
+   * @param name the source name, ranked as its source gives it
+   * @param query the source usage as matched at the rank of its suffix, with its source classification
+   * @param match the usage found at that rank
+   */
+  @VisibleForTesting
+  boolean suffixMatchTrusted(Name name, SimpleNameClassified<SimpleNameCached> query, SimpleNameClassified<SimpleNameCached> match) {
+    if (SUFFIX_RANKS_BY_NAME.contains(match.getRank())) {
+      return true;
+    }
+    if (name.hasAuthorship() && match.hasAuthorship()) {
+      return authComp.compare(name, UsageMatcher.parseSciName(match)) == Equality.EQUAL;
+    }
+    var shared = Rank.LINNEAN_RANKS.reversed().stream()
+      .filter(r -> r.higherThan(match.getRank()))
+      .findFirst();
+    if (shared.isEmpty()) {
+      return false;
+    }
+    var names = names(query.getClassification(), shared.get());
+    return !names.isEmpty() && names(match.getClassification(), shared.get()).stream().anyMatch(names::contains);
+  }
+
+  private static Set<String> names(@Nullable List<? extends SimpleName> classification, Rank rank) {
+    return classification == null ? Set.of() : classification.stream()
+      .filter(n -> n.getRank() == rank && n.getName() != null)
+      .map(n -> n.getName().toLowerCase())
+      .collect(Collectors.toSet());
   }
 
   private static boolean containsID(List<SimpleNameCached> usages,  String id){

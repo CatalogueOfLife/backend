@@ -38,6 +38,11 @@ public class CountryTest {
     assertEquals("Netherlands (Kingdom of the)", Country.NETHERLANDS.getName());
     assertEquals("Netherlands", Country.NETHERLANDS.getShortName());
     assertEquals("Germany", Country.GERMANY.getShortName());
+    // renamed to their formal ISO names, which no address uses
+    assertEquals("United Kingdom", Country.UNITED_KINGDOM.getShortName());
+    assertEquals("Nauru", Country.NAURU.getShortName());
+    assertEquals("British Virgin Islands", Country.VIRGIN_ISLANDS_BRITISH.getShortName());
+    assertEquals("U.S. Virgin Islands", Country.VIRGIN_ISLANDS.getShortName());
     Map<String, Country> names = new HashMap<>();
     for (Country c : Country.values()) {
       assertNotNull(c.getShortName());

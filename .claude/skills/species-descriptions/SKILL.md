@@ -24,6 +24,7 @@ python3 -I "$SKILL_DIR/species_descriptions.py" 3LXR --out "$OUT"
 | a year range | `--years 2000-2025` (also `2000-`, `-1900`). It replaces the default window. |
 | which ranks | `--rank` with any of `genus`, `infrageneric`, `species`, `infraspecific`, comma separated or repeated; default `species`. E.g. "species incl. subspecies and varieties" is `--rank species,infraspecific`, "new genera" is `--rank genus`. Several classes are counted together. |
 | accepted names only | `--accepted-only` (default: accepted names and synonyms) |
+| the names themselves | `--names FILE`: one TSV row per counted name - ID, name, authorship, rank, status, code, taxGroup, year and where the year came from, `sourceID` (the source dataset of a release), `merged` (added by an XR merge), kingdom to family, link, and the name's reference (citation, container title, ISSN, DOI, issued). For lists to check against other sources, per journal counts or a data deposit. |
 | another environment | `--api https://api.dev.checklistbank.org` or `$CLB_API` |
 
 Default years: everything found, dropping years before 1750 and after the current year as bad data.
@@ -63,7 +64,7 @@ If it stops with "was built just now and predates the clb:taxGroup column", the 
 | new species only | replacement names (nomina nova) are left out, and so are names without any authorship: they cannot be told from a recombination |
 | valid descriptions only | nomenclatural status `not established`, `manuscript`, `chresonym` are left out |
 | each name once | same scientific name + authorship + rank counts once (pro parte synonyms, duplicates) |
-| botanical year | the **publication**: name `publishedInYear`, then the reference's CSL `issued`, then the last year in the citation, authorship year last |
+| botanical year | the **publication**: name `publishedInYear` (`namePublishedInYear` in NameUsage.tsv; read only since 2026-12-04, before that botanical names fell through to the reference), then the reference's CSL `issued`, then the last year in the citation, authorship year last |
 | zoological and other years | the authorship year first, then the publication years as above |
 | code | the name's `code`; without one, botanical only when its taxGroup is purely botanical |
 | taxGroup | the `clb:taxGroup` ChecklistBank assigns per usage from its classification |
@@ -87,7 +88,8 @@ Lead with the numbers from the script's summary, not your own reading of the fil
    are a lower bound. Many `no year` botanical names mean the source has no publication data.
 4. The recent years drop because new names reach the databases late - not a real decline. Check the version and
    import date the script prints first: a snapshot imported years ago ends where it was taken.
-5. Paths to the TSV, the HTML report and the `svg/` folder. Offer in one line to publish the HTML as an artifact.
+5. Paths to the TSV, the HTML report and the `svg/` folder, and to the `--names` file when one was written,
+   with its count of names with a reference. Offer in one line to publish the HTML as an artifact.
 
 ## Common mistakes
 

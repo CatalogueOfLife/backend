@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper
+  PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+  "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="life.catalogue.db.mapper.DeployMapper">
+
+  <sql id="SELECT">
+    d.id,
+    d.started,
+    d.commit_id,
+    d.commit_time,
+    d.build_version
+  </sql>
+
+  <resultMap id="deployResultMap" type="Deploy" autoMapping="true">
+    <id property="id" column="id"/>
+  </resultMap>
+
+  <!-- ordered by started, not id: backfilled rows can come after the self recorded ones -->
+  <insert id="insertIfChanged">
+    INSERT INTO deploy (started, commit_id, commit_time, build_version)
+    SELECT now() AT TIME ZONE 'UTC', #{commitId}, #{commitTime}, #{buildVersion}
+    WHERE NOT EXISTS (
+      SELECT 1 FROM (SELECT commit_id FROM deploy ORDER BY started DESC, id DESC LIMIT 1) latest
+      WHERE latest.commit_id = #{commitId}
+    )
+  </insert>
+
+  <insert id="create" parameterType="Deploy" useGeneratedKeys="true" keyProperty="id">
+    INSERT INTO deploy (started, commit_id, commit_time, build_version)
+    VALUES (#{started}, #{commitId}, #{commitTime}, #{buildVersion})
+  </insert>
+
+  <select id="list" resultMap="deployResultMap">
+    SELECT <include refid="SELECT"/>
+    FROM deploy d
+    ORDER BY d.started, d.id
+  </select>
+
+</mapper>

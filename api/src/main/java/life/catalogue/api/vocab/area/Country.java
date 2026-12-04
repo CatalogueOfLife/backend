@@ -834,7 +834,7 @@ public enum Country implements Area {
   /**
    * Naoero.
    */
-  NAURU("NR", "NRU", 520, "Naoero", Continent.OCEANIA),
+  NAURU("NR", "NRU", 520, "Naoero", "Nauru", Continent.OCEANIA),
   
   /**
    * Nepal.
@@ -1234,7 +1234,7 @@ public enum Country implements Area {
   /**
    * United Kingdom.
    */
-  UNITED_KINGDOM("GB", "GBR", 826, "United Kingdom of Great Britain and Northern Ireland", Continent.EUROPE),
+  UNITED_KINGDOM("GB", "GBR", 826, "United Kingdom of Great Britain and Northern Ireland", "United Kingdom", Continent.EUROPE),
   
   /**
    * United States.
@@ -1274,12 +1274,12 @@ public enum Country implements Area {
   /**
    * Virgin Islands, British.
    */
-  VIRGIN_ISLANDS_BRITISH("VG", "VGB", 92, "Virgin Islands (British)", Continent.SOUTH_AMERICA),
+  VIRGIN_ISLANDS_BRITISH("VG", "VGB", 92, "Virgin Islands (British)", "British Virgin Islands", Continent.SOUTH_AMERICA),
   
   /**
    * Virgin Islands, U.S..
    */
-  VIRGIN_ISLANDS("VI", "VIR", 850, "Virgin Islands (U.S.)", Continent.SOUTH_AMERICA),
+  VIRGIN_ISLANDS("VI", "VIR", 850, "Virgin Islands (U.S.)", "U.S. Virgin Islands", Continent.SOUTH_AMERICA),
   
   /**
    * Wallis and Futuna.

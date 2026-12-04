@@ -448,6 +448,7 @@ public class TestDataRule extends ExternalResource implements AutoCloseable {
       st.execute("TRUNCATE names_index RESTART IDENTITY CASCADE");
       st.execute("TRUNCATE job"); // no FK to dataset, needs explicit truncation
       st.execute("TRUNCATE outbox"); // no FK either
+      st.execute("TRUNCATE deploy");
       session.getConnection().commit();
     }
   }
