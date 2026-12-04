@@ -16,12 +16,12 @@ The 15 sync settings of a sector move from their own columns into `sector.settin
 `sector_profile.settings`, so a new setting needs no DDL. The API serves them nested as `settings`. The app checks every
 stored settings object of sectors, profiles and datasets at startup and on `POST /admin/settings/check`, reports what
 does not fit the code in the `settings` health check, and a sync refuses settings that do not fit. taxon-ws does not read
-`sector`. Design record `docs/2026-12-04-sector-settings-jsonb.md`.
+`sector`.
 
 Order per environment: deploy the checklistbank UI that edits nested settings first, as the new API ignores flat setting
-properties and a `PUT` of the old shape would empty a sector's settings. Then step 1, the deploy, the rerun right after
-the traffic switch, and step 2 once the old app is gone. On test, read `GET /admin/settings/check` after the deploy, fix
-what it lists and `POST` it until it is empty, before doing prod.
+properties and a `PUT` of the old shape would empty a sector's settings. Then step 1, the deploy, and step 2 once the old
+app is gone. On test, read `GET /admin/settings/check` after the deploy, fix what it lists and `POST` it until it is
+empty, before doing prod.
 
 Step 1, before the deploy. Adds the column, fills it from the old columns the way the app writes it - enum values in lower
 case with every run of underscores as one space, no key for null, an empty array or an empty string, false kept - and
@@ -47,38 +47,29 @@ UPDATE sector SET settings = jsonb_strip_nulls(jsonb_build_object(
   'blockedNamePatterns', (SELECT jsonb_agg(DISTINCT x) FROM unnest(blocked_name_patterns) x WHERE x IS NOT NULL)
 ))
 WHERE settings = '{}'::jsonb;
-SELECT now(); -- note it, the rerun needs it
 
 -- dataset setting keys that are no setting anymore, listed first, then removed.
--- Compared case insensitively and with underscores as spaces, the way the app looks them up.
-WITH known(k) AS (VALUES ('csv delimiter'), ('csv quote'), ('csv quote escape'), ('distribution gazetteer'),
-  ('nomenclatural code'), ('extinct'), ('environment'), ('rematch decisions'), ('lock metadata'), ('merge metadata'),
-  ('release config'), ('xrelease config'), ('source max container authors'), ('import frequency'), ('data access'),
-  ('data format'), ('sync scheduler'), ('sync scheduler sources'), ('gbif sync lock'), ('doi resolution'),
-  ('epithet add hyphen'), ('prefer name atoms'), ('dont infer ranks'), ('block merge syncs'), ('add identifiers from'))
+-- Normalised the way the app looks them up (VocabularyUtils.normEnumName): upper case without any dot, space,
+-- underscore or hyphen, so csvDelimiter, dont-infer-ranks and importfrequency are kept.
+WITH known(n) AS (VALUES ('CSVDELIMITER'), ('CSVQUOTE'), ('CSVQUOTEESCAPE'), ('DISTRIBUTIONGAZETTEER'),
+  ('NOMENCLATURALCODE'), ('EXTINCT'), ('ENVIRONMENT'), ('REMATCHDECISIONS'), ('LOCKMETADATA'), ('MERGEMETADATA'),
+  ('RELEASECONFIG'), ('XRELEASECONFIG'), ('SOURCEMAXCONTAINERAUTHORS'), ('IMPORTFREQUENCY'), ('DATAACCESS'),
+  ('DATAFORMAT'), ('SYNCSCHEDULER'), ('SYNCSCHEDULERSOURCES'), ('GBIFSYNCLOCK'), ('DOIRESOLUTION'),
+  ('EPITHETADDHYPHEN'), ('PREFERNAMEATOMS'), ('DONTINFERRANKS'), ('BLOCKMERGESYNCS'), ('ADDIDENTIFIERSFROM'))
 SELECT d.key, k FROM dataset d, jsonb_object_keys(d.settings) k
-WHERE regexp_replace(lower(k), '[_ ]+', ' ', 'g') NOT IN (SELECT k FROM known);
+WHERE upper(regexp_replace(k, '[. _-]', '', 'g')) NOT IN (SELECT n FROM known);
 
-WITH known(k) AS (VALUES ('csv delimiter'), ('csv quote'), ('csv quote escape'), ('distribution gazetteer'),
-  ('nomenclatural code'), ('extinct'), ('environment'), ('rematch decisions'), ('lock metadata'), ('merge metadata'),
-  ('release config'), ('xrelease config'), ('source max container authors'), ('import frequency'), ('data access'),
-  ('data format'), ('sync scheduler'), ('sync scheduler sources'), ('gbif sync lock'), ('doi resolution'),
-  ('epithet add hyphen'), ('prefer name atoms'), ('dont infer ranks'), ('block merge syncs'), ('add identifiers from'))
+WITH known(n) AS (VALUES ('CSVDELIMITER'), ('CSVQUOTE'), ('CSVQUOTEESCAPE'), ('DISTRIBUTIONGAZETTEER'),
+  ('NOMENCLATURALCODE'), ('EXTINCT'), ('ENVIRONMENT'), ('REMATCHDECISIONS'), ('LOCKMETADATA'), ('MERGEMETADATA'),
+  ('RELEASECONFIG'), ('XRELEASECONFIG'), ('SOURCEMAXCONTAINERAUTHORS'), ('IMPORTFREQUENCY'), ('DATAACCESS'),
+  ('DATAFORMAT'), ('SYNCSCHEDULER'), ('SYNCSCHEDULERSOURCES'), ('GBIFSYNCLOCK'), ('DOIRESOLUTION'),
+  ('EPITHETADDHYPHEN'), ('PREFERNAMEATOMS'), ('DONTINFERRANKS'), ('BLOCKMERGESYNCS'), ('ADDIDENTIFIERSFROM'))
 UPDATE dataset d SET settings = d.settings - ARRAY(
-    SELECT k FROM jsonb_object_keys(d.settings) k WHERE regexp_replace(lower(k), '[_ ]+', ' ', 'g') NOT IN (SELECT k FROM known)
+    SELECT k FROM jsonb_object_keys(d.settings) k WHERE upper(regexp_replace(k, '[. _-]', '', 'g')) NOT IN (SELECT n FROM known)
   )
 WHERE EXISTS (
-  SELECT 1 FROM jsonb_object_keys(d.settings) k WHERE regexp_replace(lower(k), '[_ ]+', ' ', 'g') NOT IN (SELECT k FROM known)
+  SELECT 1 FROM jsonb_object_keys(d.settings) k WHERE upper(regexp_replace(k, '[. _-]', '', 'g')) NOT IN (SELECT n FROM known)
 );
-```
-
-Right after the traffic switch, the same backfill again for the sectors the old app wrote in between: those it created or
-copied into a release have no settings yet, those it updated changed only the old columns. A sector the new app saved
-since the switch must keep its settings, as its old columns are stale, so the window ends at the switch.
-```sql
-UPDATE sector SET settings = jsonb_strip_nulls(jsonb_build_object( ... as in step 1 ... ))
-WHERE settings = '{}'::jsonb
-   OR (modified >= '<time of step 1>' AND modified < '<time of the switch>');
 ```
 
 Step 2, once the old app is gone.

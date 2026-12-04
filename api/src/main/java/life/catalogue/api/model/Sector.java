@@ -489,7 +489,7 @@ public class Sector extends DatasetScopedEntity<Integer> {
      * Replaces all settings set so far.
      */
     public Builder settings(SectorSettings settings) {
-      this.settings = settings == null ? new SectorSettings() : settings;
+      this.settings = settings == null ? new SectorSettings() : SectorSettings.of(settings);
       return this;
     }
 

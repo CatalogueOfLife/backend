@@ -102,6 +102,22 @@ public class SectorTest {
   }
 
   @Test
+  public void builderCopiesGivenSettings() {
+    var profile = new SectorSettings();
+    profile.setCode(NomCode.ZOOLOGICAL);
+    var s = Sector.newBuilder()
+      .settings(profile)
+      .ranks(EnumSet.of(Rank.SPECIES))
+      .code(NomCode.BOTANICAL)
+      .build();
+    assertEquals(NomCode.BOTANICAL, s.getSettings().getCode());
+    assertEquals(EnumSet.of(Rank.SPECIES), s.getSettings().getRanks());
+    // the settings handed to the builder are left alone
+    assertEquals(NomCode.ZOOLOGICAL, profile.getCode());
+    assertNull(profile.getRanks());
+  }
+
+  @Test
   public void settingsAreNested() throws Exception {
     var s = new Sector();
     s.setId(1);
