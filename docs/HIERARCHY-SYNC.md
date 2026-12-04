@@ -125,8 +125,18 @@ Accepted usages without a usable identifier are then matched by name (see
 `EXACT` or `VARIANT` match that the matcher did not snap, to a source usage no other project usage
 claimed, is **as good as an identifier**: it joins `projectMatches` and therefore goes through phases
 2 to 4, and phase 1 adds the source identifier to the usage once the rewiring is done. Without that
-identifier a usage demoted to a synonym would be lost on the next run, as synonyms are never name
-matched. All other accepted name matches are used for placement only.
+identifier a usage demoted to a synonym would be lost on the next run. All other accepted name matches
+are used for placement only.
+
+Synonyms are name matched only when every source identifier they carry went stale. That is what a name
+the sync demoted looks like once the source reissues the synonym it was identified as: the accepted it
+was demoted to was an import of the previous run, `deleteOld` removed it, and nothing imported it again,
+so the name was left a synonym without an accepted name. It is matched with the classification of its
+parent - the project's, or if the parent was one of the deleted imports, the source classification of
+the taxon that import stood for (`previousSourceIds`). An `EXACT` or `VARIANT` match, not snapped and to
+a source usage nobody claimed, joins `projectMatches` like an identifier match and gains the current
+identifier; anything else is left to the dangling parent repair at the end of the sync. Synonyms without
+any source identifier are never name matched.
 
 #### 2b. `collectAncestors`
 
@@ -344,7 +354,7 @@ end state regardless of how many times it has run. Concretely:
   the new run simply re-applies the same rewire / flip if the target still says so. A usage demoted
   to an imported accepted is a project synonym on the next run; it is found again by its source
   identifier - which is why promoted name matches gain one - and stays attached to the re-imported
-  accepted.
+  accepted. Should the source reissue that identifier, the synonym is matched by name instead (see 2a).
 - when the source dropped a taxon, whatever still points at its former import is repaired after the
   sync, failed syncs included: `TreeRepair.fixMissingParents` sets the parent to null and flags the usage
   `PARENT_ID_INVALID`, or `ACCEPTED_ID_INVALID` for a synonym, and the sync reports a warning with the count.

@@ -103,7 +103,8 @@ import org.slf4j.LoggerFactory;
  *       project ancestor; synonyms and usages about to be demoted are intentionally not rewired
  *       (their {@code parent_id} must end up pointing at an accepted taxon, not a higher-rank
  *       ancestor). Project usages lacking a source identifier are re-matched against the source by
- *       name first. EXACT and VARIANT matches are treated like identifier matches and gain the source
+ *       name first. So are project synonyms whose source identifiers all went stale, for an EXACT or VARIANT
+ *       match only. EXACT and VARIANT matches are treated like identifier matches and gain the source
  *       identifier; the remaining full and higher-rank (HIGHERRANK) matches nest the usage under the
  *       resolved genus-or-higher anchor (importing it, or reusing an equivalent project node)
  *       and are flagged with {@code Issue.MATCHING_HIGHERRANK}; status, synonymy and authorship
@@ -206,6 +207,11 @@ public class HierarchySync extends SectorRunnable {
    * again for the same source id gets its old id back, so references to it stay valid. Each id is handed out once.
    */
   private final Map<String, String> previousIds = new HashMap<>();
+  /**
+   * project id -> source id of the usages the previous run imported. A project synonym whose source ids went stale is
+   * matched by name with the classification of the taxon its deleted parent had imported, see {@link #discoverMatches}.
+   */
+  private final Map<String, String> previousSourceIds = new HashMap<>();
   /**
    * The entities other sectors or editors attached to the previous imports. They have to go before the imports can be
    * deleted, and are attached again to whatever represents their source taxon afterwards. Null until detached.
@@ -457,6 +463,8 @@ public class HierarchySync extends SectorRunnable {
     final Set<String> sectorTargets = loadSectorTargets(projectKey);
     // identifier matches by source id. Sources hand the same id to more than one name, see resolveSharedIds
     final Map<String, List<SimpleName>> idClaims = new LinkedHashMap<>();
+    // synonyms whose source ids all went stale, in stream order. Name matched below, see staleSynonymCandidate
+    final List<String> staleSynonyms = new ArrayList<>();
     int staleIds = 0;
 
     // autoCommit=false on the streaming session: the Postgres JDBC driver needs an explicit transaction
@@ -480,6 +488,9 @@ public class HierarchySync extends SectorRunnable {
             // the source deleted or reissued these ids. Trusting their mere presence would shadow the name match
             // below for good and leave the usage unplaced, so treat the usage as unidentified instead.
             staleIds++;
+            if (staleSynonymCandidate(projectUsages.get(u.getId()))) {
+              staleSynonyms.add(u.getId());
+            }
           }
         }
         if (tid != null) {
@@ -530,7 +541,73 @@ public class HierarchySync extends SectorRunnable {
         namePlacements.put(usageId, anchor);
         projectParents.put(usageId, sn.getParent());                      // for cycle guard + skip-if-unchanged
       }
+      rescueStaleSynonyms(staleSynonyms, projectUsages, sourceMatcher, claimed);
     }
+  }
+
+  /**
+   * Is this project usage a synonym whose source identifiers went stale and that may be name matched instead? Synonyms
+   * are never name matched otherwise. Unranked and OTHER names are left out for the reason given in
+   * {@link #nameMatchCandidate}.
+   */
+  private static boolean staleSynonymCandidate(SimpleName u) {
+    if (u.getStatus() == null || !u.getStatus().isSynonym() || u.getName() == null) return false;
+    return u.getRank() != null && u.getRank().notOtherOrUnranked();
+  }
+
+  /**
+   * Name matches the project synonyms whose source identifiers all went stale. Such a synonym is often a name this
+   * sync demoted itself: a synonym is never name matched, and its accepted, an import of the previous run, is gone after
+   * {@link #deleteOld()}, so it was left without an accepted name for good. Only the same name counts - an EXACT or
+   * VARIANT match the matcher did not snap, of a source usage nothing else claimed - and it is then treated like an
+   * identifier match: it gains the current source identifier, phase 1 imports its accepted if the project lacks it and
+   * phase 2 retargets or promotes it. Anything else is left to {@link #repairDanglingParents()}.
+   */
+  private void rescueStaleSynonyms(List<String> staleSynonyms, Map<String, SimpleName> projectUsages, UsageMatcher sourceMatcher,
+                                   Set<String> claimed) {
+    if (staleSynonyms.isEmpty()) return;
+    int rescued = 0;
+    for (String usageId : staleSynonyms) {
+      SimpleName sn = projectUsages.get(usageId);
+      var snc = new SimpleNameClassified<>(new SimpleNameCached(sn), staleSynonymClassification(sn, projectUsages));
+      UsageMatch m;
+      try {
+        m = sourceMatcher.parseAndMatch(snc, false);
+      } catch (NotFoundException nfe) {
+        continue;
+      }
+      if (m != null && m.isMatch() && PROMOTE_MATCH_TYPES.contains(m.type) && !m.ignore && claimed.add(m.usage.getId())) {
+        projectMatches.put(usageId, m.usage.getId());
+        projectStatuses.put(usageId, sn.getStatus());
+        projectParents.put(usageId, sn.getParent());
+        nameMatched.add(usageId);
+        rescued++;
+      }
+    }
+    LOG.info("Hierarchy sector {}: matched {} of {} project synonyms with stale source identifiers by name", sectorKey, rescued,
+      staleSynonyms.size());
+  }
+
+  /**
+   * The classification of a project synonym to name match it with: its accepted and the accepted's project ancestors.
+   * When the accepted was an import of the previous run, deleted since, the source classification of the taxon it
+   * imported stands in, so the matcher can still apply its taxonomic group filter.
+   */
+  private List<SimpleNameCached> staleSynonymClassification(SimpleName sn, Map<String, SimpleName> projectUsages) {
+    if (sn.getParent() == null) return List.of();
+    if (projectUsages.containsKey(sn.getParent())) {
+      return projectClassification(sn, projectUsages);
+    }
+    String sourceId = previousSourceIds.get(sn.getParent());
+    if (sourceId != null) {
+      try {
+        // starts with the formerly imported taxon itself, the synonym's accepted
+        return sourceCache.getClassification(sourceId, sourceLoader);
+      } catch (NotFoundException e) {
+        // the source dropped it as well
+      }
+    }
+    return List.of();
   }
 
   /**
@@ -1806,6 +1883,7 @@ public class HierarchySync extends SectorRunnable {
           String sourceId = u.getVerbatimSourceKey() == null ? null : sourceIdsByVSKey.get(u.getVerbatimSourceKey());
           if (sourceId != null) {
             previousIds.putIfAbsent(sourceId, u.getId());
+            previousSourceIds.put(u.getId(), sourceId);
           }
         }
       }

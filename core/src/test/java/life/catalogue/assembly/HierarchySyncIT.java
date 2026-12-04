@@ -1279,6 +1279,33 @@ public class HierarchySyncIT {
     assertEquals(corallorhizaId, cladorhiza.get(0).getParentId());
   }
 
+  // ---------- a synonym whose source id went stale ----------
+
+  /**
+   * A name the sync demoted to an imported accepted keeps the id of the source synonym it was identified as. When the
+   * source reissues that synonym, the stale id matched nothing and synonyms were never name matched, so the accepted
+   * was not imported again and the name was left a synonym without an accepted name. It is matched by name now.
+   */
+  @Test
+  public void staleIdOfDemotedSynonymIsRescuedByName() throws Exception {
+    final String T_Gyr_crista_new = "T_Gyr_crista_reissued";
+    populateArmigerCrista(null);
+    insertTaxonWithIdentifier(PROJECT_KEY, P_Gyr_crista, null, Rank.SPECIES, "Gyraulus crista", T_Gyr_crista);
+
+    runHierarchySync();
+    assertDemotedToImportedArmigerCrista();
+
+    deleteUsage(targetKey, T_Gyr_crista);
+    insertSynonym(targetKey, T_Gyr_crista_new, T_Arm_crista, Rank.SPECIES, "Gyraulus crista");
+    rematchNames();
+
+    runHierarchySync();
+
+    assertDemotedToImportedArmigerCrista();
+    assertHasIdentifier(getByID(PROJECT_KEY, P_Gyr_crista), SCOPE, T_Gyr_crista_new);
+    assertEquals(0, verbatimIssueCount(PROJECT_KEY, P_Gyr_crista, Issue.ACCEPTED_ID_INVALID));
+  }
+
   /**
    * Guard for the promotion of name matches: an authorship conflict removes the species candidate, so the
    * usage falls back to a higher rank placement and keeps its status.
