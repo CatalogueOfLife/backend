@@ -101,6 +101,11 @@ public class SectorSync extends SectorRunnable {
   }
 
   @Override
+  protected boolean requiresCompliantSettings() {
+    return true;
+  }
+
+  @Override
   protected Sector loadSectorAndUpdateDatasetImport(boolean validate) {
     var s = super.loadSectorAndUpdateDatasetImport(validate);
     // match the target to the target dataset of the sync
@@ -218,7 +223,7 @@ public class SectorSync extends SectorRunnable {
    */
   private static boolean insertsUsages(Sector s) {
     if (s.getMode() != Sector.Mode.MERGE) return true;
-    var entities = s.getEntities();
+    var entities = s.getSettings().getEntities();
     // SectorSettingsResolver defaults entities to all when the sector is loaded, but stay defensive
     return entities == null || entities.isEmpty()
       || entities.contains(EntityType.NAME_USAGE)

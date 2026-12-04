@@ -32,6 +32,18 @@ of the first deploy and the commit of the last.
 ## Not yet in production
 
 ### Breaking
+- A sector carries its sync settings nested in `settings`, the object sector profiles use, in every response and
+  request. `ranks`, `entities`, `nameTypes`, `nameStatusExclusion`, `taxonomicStatusExclusion`, `nameFilter`,
+  `extinctFilter`, `copyAccordingTo`, `removeOrdinals`, `createImplicitNames`, `code`, `authorshipUpdate`,
+  `issueExclusion`, `blockedNames` and `blockedNamePatterns` are no longer properties of the sector itself. Sent there
+  they are ignored, so *(editors)* writing a sector in the old shape empties its settings.
+  ([#1723](https://github.com/CatalogueOfLife/backend/pull/1723))
+
+## 2026-12-04 · 7b5d204
+Live since 2026-12-04 18:46 UTC. Diff:
+[d8ef583…7b5d204](https://github.com/CatalogueOfLife/backend/compare/d8ef58397b2f...7b5d2046243d).
+
+### Breaking
 - The search across datasets, `GET` and `POST /nameusage/search`, answers `400` for `TAXON_ID`, `SECTOR_KEY` and
   `PUBLISHED_IN_ID`, as filter or facet. They address a record within one dataset and matched any other dataset using
   the same id; use `/dataset/{key}/nameusage/search` for them. `USAGE_ID` and `NAME_ID` remain filters but are refused

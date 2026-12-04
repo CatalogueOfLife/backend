@@ -36,6 +36,8 @@ import life.catalogue.dao.DatasetImportDao;
 import life.catalogue.dao.DeployDao;
 import life.catalogue.dao.JobDao;
 import life.catalogue.dao.SectorImportDao;
+import life.catalogue.dao.SettingsCheck;
+import life.catalogue.dao.SettingsReport;
 import life.catalogue.db.mapper.OutboxMapper;
 import life.catalogue.dw.auth.Roles;
 import life.catalogue.dw.managed.Component;
@@ -101,6 +103,7 @@ public class AdminResource {
   private final GbifSyncManager gbifSync;
   private final NameIndex namesIndex;
   private final JobExecutor exec;
+  private final SettingsCheck settingsCheck;
   private final ManagedService componedService;
   private final EventBroker bus;
   private final EmailEncryption encryption;
@@ -112,7 +115,7 @@ public class AdminResource {
                        NameUsageIndexService indexService, NameUsageSearchService searchService,
                        ImportManager importManager, DatasetDao ddao, SectorImportDao siDao, DatasetImportDao diDao, GbifSyncManager gbifSync,
                        JobExecutor executor, EventBroker bus, EmailEncryption encryption,
-                       UsageMatcherFactory matcherFactory) {
+                       UsageMatcherFactory matcherFactory, SettingsCheck settingsCheck) {
     this.factory = factory;
     this.diDao = diDao;
     this.matcherFactory = matcherFactory;
@@ -131,6 +134,7 @@ public class AdminResource {
     this.gbifSync = gbifSync;
     this.importManager = importManager;
     this.exec = executor;
+    this.settingsCheck = settingsCheck;
     this.maintenance = new Maintenance(cfg.statusFile);
     this.deployDao = new DeployDao(factory);
   }
@@ -197,6 +201,25 @@ public class AdminResource {
     LOG.warn("Resuming the job executor by {}", user);
     exec.resume();
     return jobsState();
+  }
+
+  /**
+   * @return the report of the last check of all stored settings against the current code, 204 if none has finished yet
+   */
+  @GET
+  @Path("/settings/check")
+  public SettingsReport settingsReport() {
+    return settingsCheck.last();
+  }
+
+  /**
+   * Checks all stored settings of sectors, sector profiles and datasets against the current code,
+   * e.g. after a migration of stored settings, and answers the new report, which replaces the last one.
+   */
+  @POST
+  @Path("/settings/check")
+  public SettingsReport checkSettings() {
+    return settingsCheck.run();
   }
 
   @GET

@@ -1898,10 +1898,10 @@ public class HierarchySyncIT {
     try (SqlSession s = SqlSessionFactoryRule.getSqlSessionFactory().openSession(true)) {
       SectorMapper sm = s.getMapper(SectorMapper.class);
       Sector sec = sm.get(hierarchySector);
-      sec.setAuthorshipUpdate(mode);
+      sec.getSettings().setAuthorshipUpdate(mode);
       sm.update(sec);
     }
-    hierarchySector.setAuthorshipUpdate(mode);
+    hierarchySector.getSettings().setAuthorshipUpdate(mode);
   }
 
   private static Sector createHierarchySector(int targetDatasetKey) {

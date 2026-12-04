@@ -79,7 +79,8 @@ public class SectorDaoTest extends DaoTestBase {
       var sectors = session.getMapper(SectorMapper.class).listByDataset(Datasets.COL, subjectDatasetKey, Sector.Mode.MERGE);
       assertEquals(1, sectors.size());
       s = sectors.get(0);
-      assertTrue(s.getRanks().isEmpty());
+      // not set, so the profiles apply
+      assertNull(s.getSettings().getRanks());
     }
     // a project without the migrated profile gets one, so its publisher sectors keep merging genera and below
     var pdao = new SectorProfileDao(factory(), validator);
@@ -105,19 +106,19 @@ public class SectorDaoTest extends DaoTestBase {
     Sector ok = SectorMapperTest.create();
     ok.getSubject().setId("root-1");
     ok.getTarget().setId("t4");
-    ok.setBlockedNamePatterns(Set.of("^Incertae"));
+    ok.getSettings().setBlockedNamePatterns(Set.of("^Incertae"));
     dao.create(ok, user);
 
     Sector badPattern = SectorMapperTest.create();
     badPattern.getSubject().setId("root-1");
     badPattern.getTarget().setId("t4");
-    badPattern.setBlockedNamePatterns(Set.of("Aus (bus"));
+    badPattern.getSettings().setBlockedNamePatterns(Set.of("Aus (bus"));
     assertThrows(IllegalArgumentException.class, () -> dao.create(badPattern, user));
 
     Sector badFilter = SectorMapperTest.create();
     badFilter.getSubject().setId("root-1");
     badFilter.getTarget().setId("t4");
-    badFilter.setNameFilter("[A-Z");
+    badFilter.getSettings().setNameFilter("[A-Z");
     assertThrows(IllegalArgumentException.class, () -> dao.create(badFilter, user));
   }
 
@@ -246,7 +247,7 @@ public class SectorDaoTest extends DaoTestBase {
     dao.create(attach, user);
 
     Sector vernacular = mergeSector(12, "t2");
-    vernacular.setEntities(Set.of(EntityType.VERNACULAR));
+    vernacular.getSettings().setEntities(Set.of(EntityType.VERNACULAR));
     dao.create(vernacular, user);
 
     // merge sectors with another subject are no duplicates

@@ -13,6 +13,7 @@ import life.catalogue.dao.JobDao;
 import life.catalogue.dao.SectorDao;
 import life.catalogue.dao.SectorImportDao;
 import life.catalogue.dao.SectorSettingsResolver;
+import life.catalogue.dao.SettingsCompliance;
 import life.catalogue.db.PgUtils;
 import life.catalogue.db.mapper.*;
 import life.catalogue.es.indexing.NameUsageIndexService;
@@ -313,6 +314,11 @@ abstract class SectorRunnable extends BackgroundJob {
   }
 
   void init(boolean loadChildSectors) throws Exception {
+    if (requiresCompliantSettings()) {
+      try (SqlSession session = factory.openSession(true)) {
+        assertCompliantSettings(session);
+      }
+    }
     // load latest version of the sector again to get the latest target ids
     sector = loadSectorAndUpdateDatasetImport(validateSector);
     loadDecisions();
@@ -320,6 +326,39 @@ abstract class SectorRunnable extends BackgroundJob {
       loadAttachedSectors();
     }
     checkIfCancelled();
+  }
+
+  /**
+   * @return true if the stored settings of the sector and its matching profiles must fit the current code,
+   * see SettingsCompliance. The readers skip unknown keys, so a renamed setting would otherwise be ignored silently.
+   * The settings are checked when the job starts, so a refused sync fails like any other, before it changed anything:
+   * it is recorded in the sector's sync history, and an XRelease fails that one sector.
+   * Deletions do not care about settings.
+   */
+  protected boolean requiresCompliantSettings() {
+    return false;
+  }
+
+  /**
+   * Checks the settings as stored, before any reader sees them: a reader skips an unknown key and fails on a value it
+   * cannot read with an error that does not say which setting it is about.
+   */
+  private void assertCompliantSettings(SqlSession session) {
+    var sm = session.getMapper(SettingsMapper.class);
+    List<String> problems = new ArrayList<>();
+    for (var p : SettingsCompliance.sectorSettings(sm.sectorSettings(sectorKey))) {
+      problems.add("sector: " + p);
+    }
+    for (var row : sm.matchingProfileSettings(sectorKey)) {
+      for (var p : SettingsCompliance.sectorSettings(row.getJson())) {
+        problems.add("profile " + row.getId() + ": " + p);
+      }
+    }
+    if (!problems.isEmpty()) {
+      throw new IllegalArgumentException("Sector " + sectorKey.getDatasetKey() + ":" + sectorKey.getId()
+        + " cannot be synced, its stored settings do not fit the current code: "
+        + String.join("; ", problems));
+    }
   }
 
   protected Sector loadSectorAndUpdateDatasetImport(boolean validate) {
@@ -336,7 +375,7 @@ abstract class SectorRunnable extends BackgroundJob {
       // the settings a sync uses: built-in defaults, the matching profiles of the project, then the sector itself
       var profiles = session.getMapper(SectorProfileMapper.class).listMatching(sectorKey);
       settings = SectorSettingsResolver.resolve(s, profiles);
-      SyncSettings.copy(settings.getSettings(), s);
+      s.setSettings(SectorSettings.of(settings.getSettings()));
       LOG.info("Sector {} uses {} matching profiles. Setting sources: {}", sectorKey, profiles.size(), settings.getSources());
 
       if (validate) {

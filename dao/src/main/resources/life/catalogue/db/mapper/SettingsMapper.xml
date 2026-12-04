@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper
+  PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+  "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="life.catalogue.db.mapper.SettingsMapper">
+
+  <select id="processSectors" resultType="life.catalogue.db.mapper.SettingsRow" resultOrdered="true" fetchSize="1000" resultSetType="FORWARD_ONLY">
+    SELECT dataset_key, id, settings::text AS json
+    FROM sector
+    ORDER BY dataset_key, id
+  </select>
+
+  <select id="processProfiles" resultType="life.catalogue.db.mapper.SettingsRow" resultOrdered="true" fetchSize="1000" resultSetType="FORWARD_ONLY">
+    SELECT dataset_key, id, settings::text AS json
+    FROM sector_profile
+    ORDER BY dataset_key, id
+  </select>
+
+  <select id="processDatasets" resultType="life.catalogue.db.mapper.SettingsRow" resultOrdered="true" fetchSize="1000" resultSetType="FORWARD_ONLY">
+    SELECT key AS dataset_key, key AS id, settings::text AS json
+    FROM dataset
+    WHERE settings IS NOT NULL
+    ORDER BY key
+  </select>
+
+  <select id="sectorSettings" resultType="string">
+    SELECT settings::text FROM sector WHERE dataset_key = #{key.datasetKey} AND id = #{key.id}
+  </select>
+
+  <select id="matchingProfileSettings" resultType="life.catalogue.db.mapper.SettingsRow">
+    SELECT p.dataset_key, p.id, p.settings::text AS json
+    FROM sector s
+      JOIN sector_profile p ON p.dataset_key = s.dataset_key
+      LEFT JOIN dataset d ON d.key = s.subject_dataset_key
+    WHERE s.dataset_key = #{key.datasetKey} AND s.id = #{key.id}
+      AND <include refid="life.catalogue.db.mapper.SectorProfileMapper.MATCHES"/>
+    ORDER BY p.position, p.id
+  </select>
+
+</mapper>

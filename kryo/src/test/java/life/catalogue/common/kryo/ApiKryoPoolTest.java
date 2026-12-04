@@ -50,11 +50,11 @@ public class ApiKryoPoolTest {
     s.setSubjectDatasetKey(123);
     s.setTarget(new SimpleNameLink());
     s.setMode(Sector.Mode.ATTACH);
-    s.setRanks(Set.of(Rank.SPECIES, Rank.GENUS));
-    s.setEntities(Set.of(EntityType.NAME, EntityType.TAXON));
-    s.setExtinctFilter(true);
-    s.setTaxonomicStatusExclusion(Set.of(TaxonomicStatus.MISAPPLIED));
-    s.setNameTypes(Set.of(NameType.SCIENTIFIC, NameType.OTHER));
+    s.getSettings().setRanks(Set.of(Rank.SPECIES, Rank.GENUS));
+    s.getSettings().setEntities(Set.of(EntityType.NAME, EntityType.TAXON));
+    s.getSettings().setExtinctFilter(true);
+    s.getSettings().setTaxonomicStatusExclusion(Set.of(TaxonomicStatus.MISAPPLIED));
+    s.getSettings().setNameTypes(Set.of(NameType.SCIENTIFIC, NameType.OTHER));
     s.setPriority(12);
     s.applyUser(TestEntityGenerator.USER_EDITOR);
     s.applyCreatedNow();

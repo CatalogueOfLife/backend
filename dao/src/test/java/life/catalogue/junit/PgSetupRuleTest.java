@@ -95,7 +95,6 @@ public class PgSetupRuleTest {
     addPackageEnums(cp, enums, Gazetteer.class.getPackage());
     if (!coldpOnly) {
       enums.add(Sector.Mode.class);
-      enums.add(Sector.AuthorshipUpdate.class);
       enums.add(EditorialDecision.Mode.class);
       enums.add(User.Role.class);
       enums.add(ApiLog.HttpMethod.class);

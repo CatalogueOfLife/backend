@@ -1,7 +1,8 @@
-code: zoological
-ranks:
-  - genus
-  - species
-  - subspecies
-  - variety
-  - form
+settings:
+  code: zoological
+  ranks:
+    - genus
+    - species
+    - subspecies
+    - variety
+    - form

@@ -112,48 +112,48 @@ public abstract class TreeBaseHandler implements TreeHandler {
     this.usageIdGen = usageIdGen;
     this.typeMaterialIdGen = typeMaterialIdGen;
     this.typeMaterialIds = new TypeMaterialIds(typeMaterialIdGen);
-    this.entities = new HashSet<>(Preconditions.checkNotNull(sector.getEntities(), "Sector entities required"));
+    this.entities = new HashSet<>(Preconditions.checkNotNull(sector.getSettings().getEntities(), "Sector entities required"));
     LOG.info("Include entities: {}", Joiner.on(", ").join(entities));
     syncNames = entities.contains(EntityType.NAME) || entities.contains(EntityType.NAME_USAGE);
     syncTaxa = entities.contains(EntityType.TAXON) || entities.contains(EntityType.NAME_USAGE);
     syncSynonyms = entities.contains(EntityType.SYNONYM) || entities.contains(EntityType.NAME_USAGE);
     syncReferences = entities.contains(EntityType.REFERENCE);
 
-    if (sector.getNameTypes() != null && !sector.getNameTypes().isEmpty())  {
-      LOG.info("Include only name types: {}", Joiner.on(", ").join(sector.getNameTypes()));
+    if (sector.getSettings().getNameTypes() != null && !sector.getSettings().getNameTypes().isEmpty())  {
+      LOG.info("Include only name types: {}", Joiner.on(", ").join(sector.getSettings().getNameTypes()));
     }
 
-    if (sector.getNameStatusExclusion() != null && !sector.getNameStatusExclusion().isEmpty())  {
-      LOG.info("Exclude name status: {}", Joiner.on(", ").join(sector.getNameStatusExclusion()));
+    if (sector.getSettings().getNameStatusExclusion() != null && !sector.getSettings().getNameStatusExclusion().isEmpty())  {
+      LOG.info("Exclude name status: {}", Joiner.on(", ").join(sector.getSettings().getNameStatusExclusion()));
     }
 
-    if (sector.getTaxonomicStatusExclusion() != null && !sector.getTaxonomicStatusExclusion().isEmpty())  {
-      LOG.info("Exclude taxonomic status: {}", Joiner.on(", ").join(sector.getTaxonomicStatusExclusion()));
+    if (sector.getSettings().getTaxonomicStatusExclusion() != null && !sector.getSettings().getTaxonomicStatusExclusion().isEmpty())  {
+      LOG.info("Exclude taxonomic status: {}", Joiner.on(", ").join(sector.getSettings().getTaxonomicStatusExclusion()));
     }
 
     Pattern filter = null;
-    if (sector.getNameFilter() != null && !sector.getNameFilter().isBlank()) {
+    if (sector.getSettings().getNameFilter() != null && !sector.getSettings().getNameFilter().isBlank()) {
       try {
-        filter = Pattern.compile(sector.getNameFilter());
+        filter = Pattern.compile(sector.getSettings().getNameFilter());
       } catch (PatternSyntaxException e) {
-        throw new IllegalArgumentException("Invalid sector name filter regex '" + sector.getNameFilter() + "': " + e.getMessage(), e);
+        throw new IllegalArgumentException("Invalid sector name filter regex '" + sector.getSettings().getNameFilter() + "': " + e.getMessage(), e);
       }
-      LOG.info("Include only names matching regex: {}", sector.getNameFilter());
+      LOG.info("Include only names matching regex: {}", sector.getSettings().getNameFilter());
     }
     this.nameFilter = filter;
 
-    this.blocklist = new NameBlocklist(sector.getBlockedNames(), sector.getBlockedNamePatterns());
-    this.issueExclusion = sector.getIssueExclusion() == null ? Set.of() : Set.copyOf(sector.getIssueExclusion());
+    this.blocklist = new NameBlocklist(sector.getSettings().getBlockedNames(), sector.getSettings().getBlockedNamePatterns());
+    this.issueExclusion = sector.getSettings().getIssueExclusion() == null ? Set.of() : Set.copyOf(sector.getSettings().getIssueExclusion());
     if (!blocklist.isEmpty() || !issueExclusion.isEmpty()) {
-      LOG.info("Exclude blocked names {} {} and names with issues {}", sector.getBlockedNames(), sector.getBlockedNamePatterns(), issueExclusion);
+      LOG.info("Exclude blocked names {} {} and names with issues {}", sector.getSettings().getBlockedNames(), sector.getSettings().getBlockedNamePatterns(), issueExclusion);
     }
 
-    this.ranks = Preconditions.checkNotNull(sector.getRanks(), "Sector ranks required");
+    this.ranks = Preconditions.checkNotNull(sector.getSettings().getRanks(), "Sector ranks required");
     if (ranks.size() < Rank.values().length) {
       LOG.info("Consider only ranks: {}", Joiner.on(", ").join(ranks));
     }
 
-    if (!Boolean.FALSE.equals(sector.getCreateImplicitNames())) {
+    if (!Boolean.FALSE.equals(sector.getSettings().getCreateImplicitNames())) {
       for (Rank r : IMPLICITS) {
         if (!ranks.isEmpty() && ranks.contains(r)) {
           implicitRanks.add(r);
@@ -241,18 +241,18 @@ public abstract class TreeBaseHandler implements TreeHandler {
     // make rank non null
     if (nu.getName().getRank() == null) nu.getName().setRank(Rank.UNRANKED);
     // sector defaults before we apply a specific decision
-    if (sector.getCode() != null && sector.getCode() != nu.getName().getCode()) {
-      nu.getName().setCode(sector.getCode());
+    if (sector.getSettings().getCode() != null && sector.getSettings().getCode() != nu.getName().getCode()) {
+      nu.getName().setCode(sector.getSettings().getCode());
       // the code drives rank-marker rendering (e.g. the subsp. marker is dropped for zoological
       // names), so rebuild the cached scientificName to reflect the sector's code
       nu.getName().rebuildScientificName();
     }
     // remove accordingTo?
-    if (!Boolean.TRUE.equals(sector.getCopyAccordingTo())) {
+    if (!Boolean.TRUE.equals(sector.getSettings().getCopyAccordingTo())) {
       nu.setAccordingToId(null);
       nu.setAccordingTo(null);
     }
-    if (Boolean.TRUE.equals(sector.getRemoveOrdinals()) && nu.isTaxon()) {
+    if (Boolean.TRUE.equals(sector.getSettings().getRemoveOrdinals()) && nu.isTaxon()) {
       ((Taxon)nu).setOrdinal(null);
     }
     // inherited updates
@@ -425,7 +425,7 @@ public abstract class TreeBaseHandler implements TreeHandler {
   protected boolean allowImplicitName(Usage parent, Taxon u) {
     // do only create implicit names if the name is not provisional
     // see https://github.com/CatalogueOfLife/coldp/issues/45
-    return !Boolean.FALSE.equals(sector.getCreateImplicitNames()) && !u.isProvisional();
+    return !Boolean.FALSE.equals(sector.getSettings().getCreateImplicitNames()) && !u.isProvisional();
   }
 
   static String idOrNull(Usage u) {
@@ -614,12 +614,12 @@ public abstract class TreeBaseHandler implements TreeHandler {
         return incIgnored(IgnoreReason.RANK, u);
       }
       // apply extinct filter if exists
-      if (sector.getExtinctFilter() != null && u.isTaxon() && u.asTaxon().isExtinct() != null && !Objects.equals(sector.getExtinctFilter(), u.asTaxon().isExtinct())) {
+      if (sector.getSettings().getExtinctFilter() != null && u.isTaxon() && u.asTaxon().isExtinct() != null && !Objects.equals(sector.getSettings().getExtinctFilter(), u.asTaxon().isExtinct())) {
         return incIgnored(IgnoreReason.EXTINCT, u);
       }
     }
     // apply name type filter if exists
-    if (sector.getNameTypes() != null && !sector.getNameTypes().isEmpty() && !sector.getNameTypes().contains(n.getType())) {
+    if (sector.getSettings().getNameTypes() != null && !sector.getSettings().getNameTypes().isEmpty() && !sector.getSettings().getNameTypes().contains(n.getType())) {
       return incIgnored(IgnoreReason.reasonByNameType(n.getType()), u);
     }
     // apply name regex filter if exists - only include usages whose scientific name fully matches
@@ -627,11 +627,11 @@ public abstract class TreeBaseHandler implements TreeHandler {
       return incIgnored(IgnoreReason.NAME_FILTER, u);
     }
     // apply name status filter if exists
-    if (n.getNomStatus() != null && sector.getNameStatusExclusion() != null && sector.getNameStatusExclusion().contains(n.getNomStatus())) {
+    if (n.getNomStatus() != null && sector.getSettings().getNameStatusExclusion() != null && sector.getSettings().getNameStatusExclusion().contains(n.getNomStatus())) {
       return incIgnored(IgnoreReason.NOMENCLATURAL_STATUS, u);
     }
     // apply taxonomic status filter if exists. An excluded taxon takes its synonyms along, see IGNORED_PARENT above
-    if (u.getStatus() != null && sector.getTaxonomicStatusExclusion() != null && sector.getTaxonomicStatusExclusion().contains(u.getStatus())) {
+    if (u.getStatus() != null && sector.getSettings().getTaxonomicStatusExclusion() != null && sector.getSettings().getTaxonomicStatusExclusion().contains(u.getStatus())) {
       return incIgnored(IgnoreReason.TAXONOMIC_STATUS, u);
     }
     if (blocklist.isBlocked(n)) {

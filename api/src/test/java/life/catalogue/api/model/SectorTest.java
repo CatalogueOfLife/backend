@@ -25,72 +25,113 @@ public class SectorTest {
     s.setId(17);
     s.setSubjectDatasetKey(1010);
     s.setMode(Sector.Mode.MERGE);
-    s.setRanks(EnumSet.of(Rank.GENUS, Rank.SPECIES));
-    s.setEntities(EnumSet.of(EntityType.NAME_USAGE, EntityType.VERNACULAR));
-    s.setNameTypes(EnumSet.of(NameType.SCIENTIFIC));
-    s.setNameStatusExclusion(EnumSet.of(NomStatus.CHRESONYM));
-    s.setTaxonomicStatusExclusion(EnumSet.of(TaxonomicStatus.MISAPPLIED));
-    s.setNameFilter("BOLD:.*");
-    s.setExtinctFilter(false);
-    s.setCopyAccordingTo(true);
-    s.setRemoveOrdinals(true);
-    s.setCreateImplicitNames(false);
-    s.setCode(NomCode.ZOOLOGICAL);
-    s.setAuthorshipUpdate(Sector.AuthorshipUpdate.MISSING);
-    s.setIssueExclusion(EnumSet.of(Issue.DOUBTFUL_NAME));
-    s.setBlockedNames(Set.of("Aus bus"));
-    s.setBlockedNamePatterns(Set.of("^Incertae"));
+    var st = s.getSettings();
+    st.setRanks(EnumSet.of(Rank.GENUS, Rank.SPECIES));
+    st.setEntities(EnumSet.of(EntityType.NAME_USAGE, EntityType.VERNACULAR));
+    st.setNameTypes(EnumSet.of(NameType.SCIENTIFIC));
+    st.setNameStatusExclusion(EnumSet.of(NomStatus.CHRESONYM));
+    st.setTaxonomicStatusExclusion(EnumSet.of(TaxonomicStatus.MISAPPLIED));
+    st.setNameFilter("BOLD:.*");
+    st.setExtinctFilter(false);
+    st.setCopyAccordingTo(true);
+    st.setRemoveOrdinals(true);
+    st.setCreateImplicitNames(false);
+    st.setCode(NomCode.ZOOLOGICAL);
+    st.setAuthorshipUpdate(Sector.AuthorshipUpdate.MISSING);
+    st.setIssueExclusion(EnumSet.of(Issue.DOUBTFUL_NAME));
+    st.setBlockedNames(Set.of("Aus bus"));
+    st.setBlockedNamePatterns(Set.of("^Incertae"));
     return s;
   }
 
   @Test
-  public void copyConstructorKeepsEverySetting() {
+  public void copyIsDeep() {
     var s = full();
     var copy = new Sector(s);
     assertEquals(s, copy);
-    assertEquals(SectorSettings.of(s), SectorSettings.of(copy));
-    // a deep copy: changing the copy leaves the original alone
-    copy.getRanks().add(Rank.FAMILY);
-    assertFalse(s.getRanks().contains(Rank.FAMILY));
+    assertEquals(s.getSettings(), copy.getSettings());
+    assertNotSame(s.getSettings(), copy.getSettings());
+    assertNotSame(s.getSettings().getRanks(), copy.getSettings().getRanks());
+    // changing the copy leaves the original alone
+    copy.getSettings().getRanks().add(Rank.FAMILY);
+    assertFalse(s.getSettings().getRanks().contains(Rank.FAMILY));
   }
 
   @Test
   public void equalsSeesEverySetting() {
     var a = full();
     var b = full();
-    b.setCopyAccordingTo(false);
+    b.getSettings().setCopyAccordingTo(false);
     assertNotEquals(a, b);
     b = full();
-    b.setRemoveOrdinals(null);
+    b.getSettings().setRemoveOrdinals(null);
     assertNotEquals(a, b);
     b = full();
-    b.setBlockedNames(Set.of("Cus dus"));
+    b.getSettings().setBlockedNames(Set.of("Cus dus"));
     assertNotEquals(a, b);
     b = full();
-    b.setIssueExclusion(null);
+    b.getSettings().setIssueExclusion(null);
     assertNotEquals(a, b);
+    assertNotEquals(a.hashCode(), b.hashCode());
   }
 
   @Test
-  public void unsetFlagsStayNull() {
+  public void settingsNeverNull() {
     var s = new Sector();
-    assertNull(s.getCopyAccordingTo());
-    assertNull(s.getRemoveOrdinals());
-    assertNull(s.getCreateImplicitNames());
-    assertNull(s.getAuthorshipUpdate());
+    assertNotNull(s.getSettings());
+    assertNull(s.getSettings().getCopyAccordingTo());
+    assertNull(s.getSettings().getAuthorshipUpdate());
+    s.setSettings(null);
+    assertNotNull(s.getSettings());
+    assertEquals(new SectorSettings(), s.getSettings());
     var built = Sector.newBuilder().build();
-    assertNull(built.getCreateImplicitNames());
-    assertNull(built.getAuthorshipUpdate());
+    assertNotNull(built.getSettings());
+    assertNull(built.getSettings().getCreateImplicitNames());
   }
 
   @Test
-  public void jsonStaysFlat() throws Exception {
-    String json = ApiModule.MAPPER.writeValueAsString(full());
+  public void builderWritesSettings() {
+    var s = Sector.newBuilder()
+      .ranks(EnumSet.of(Rank.SPECIES))
+      .code(NomCode.BOTANICAL)
+      .authorshipUpdate(Sector.AuthorshipUpdate.ALWAYS)
+      .build();
+    assertEquals(EnumSet.of(Rank.SPECIES), s.getSettings().getRanks());
+    assertEquals(NomCode.BOTANICAL, s.getSettings().getCode());
+    assertEquals(Sector.AuthorshipUpdate.ALWAYS, s.getSettings().getAuthorshipUpdate());
+  }
+
+  @Test
+  public void settingsAreNested() throws Exception {
+    var s = new Sector();
+    s.setId(1);
+    s.getSettings().setRanks(EnumSet.of(Rank.SPECIES));
+    s.getSettings().setCode(NomCode.ZOOLOGICAL);
+    s.getSettings().setCreateImplicitNames(false);
+    String json = ApiModule.MAPPER.writeValueAsString(s);
     var tree = ApiModule.MAPPER.readTree(json);
-    assertTrue(tree.has("copyAccordingTo"));
-    assertTrue(tree.has("blockedNamePatterns"));
-    assertFalse(tree.has("settings"));
+    assertTrue(tree.has("settings"));
+    assertFalse(tree.has("ranks"));
+    assertFalse(tree.has("code"));
+    assertFalse(tree.has("createImplicitNames"));
+    var settings = tree.get("settings");
+    assertEquals(1, settings.get("ranks").size());
+    assertEquals("species", settings.get("ranks").get(0).asText());
+    assertEquals("zoological", settings.get("code").asText());
+    assertFalse(settings.get("createImplicitNames").asBoolean());
+    assertEquals(s, ApiModule.MAPPER.readValue(json, Sector.class));
+    // a full sector survives the round trip
+    json = ApiModule.MAPPER.writeValueAsString(full());
     assertEquals(full(), ApiModule.MAPPER.readValue(json, Sector.class));
+  }
+
+  @Test
+  public void flatSettingsAreIgnored() throws Exception {
+    var s = ApiModule.MAPPER.readValue("{\"id\":1,\"ranks\":[\"species\"],\"code\":\"botanical\"}", Sector.class);
+    assertEquals(1, (int) s.getId());
+    assertNotNull(s.getSettings());
+    assertNull(s.getSettings().getRanks());
+    assertNull(s.getSettings().getCode());
   }
 
   @Test

@@ -13,6 +13,10 @@ import java.time.LocalDateTime;
 import java.util.Objects;
 import java.util.Set;
 
+import javax.annotation.Nullable;
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.NotNull;
+
 import org.apache.commons.lang3.StringUtils;
 
 import com.fasterxml.jackson.annotation.JsonIgnore;
@@ -29,7 +33,7 @@ import com.fasterxml.jackson.annotation.JsonProperty;
  *
  * A sector can be really small and the subject even be a species, but usually it is some higher taxon.
  */
-public class Sector extends DatasetScopedEntity<Integer> implements SyncSettings {
+public class Sector extends DatasetScopedEntity<Integer> {
   private SimpleNameLink target;
   private Integer subjectDatasetKey; // the datasetKey the subject belongs to, not the catalogue!
   private SimpleNameLink subject;
@@ -40,26 +44,11 @@ public class Sector extends DatasetScopedEntity<Integer> implements SyncSettings
   private Integer priority; // the lower the higher prio. NULL sorts last
   private Integer syncAttempt;
   private Integer datasetAttempt;
-  // defaults to apply to usages during a sync
-  private NomCode code;
-  // settings what to sync. Inclusive set unless called "exclusion"
-  private Set<Rank> ranks;
-  private Set<EntityType> entities;
-  private Set<NameType> nameTypes;
-  private Set<NomStatus> nameStatusExclusion;
-  private Set<TaxonomicStatus> taxonomicStatusExclusion;
-  private String nameFilter; // optional regex; if set only usages whose scientificName fully matches are synced
-  private Boolean extinctFilter = null; // true only syncs extinct, false only extant, null all
-  // null inherits from the matching sector profiles or the built-in default, see SyncSettings
-  private Boolean copyAccordingTo;
-  private Boolean removeOrdinals;
-  private Boolean createImplicitNames;
-  // for HIERARCHY mode only: whether to copy the source (subject) authorship onto matched existing names
-  private AuthorshipUpdate authorshipUpdate;
-  // for MERGE mode only: blocklists added to those of the profiles and the XRelease config
-  private Set<Issue> issueExclusion;
-  private Set<String> blockedNames;
-  private Set<String> blockedNamePatterns;
+  // what and how to sync, every value optional: null inherits from the matching sector profiles or the built-in
+  // default, see SectorSettingsResolver. Stored as one jsonb object, served nested as "settings".
+  @NotNull
+  @Valid
+  private SectorSettings settings = new SectorSettings();
   // other
   private String note;
   @JsonProperty(access = JsonProperty.Access.READ_ONLY)
@@ -129,7 +118,7 @@ public class Sector extends DatasetScopedEntity<Integer> implements SyncSettings
     this.placeholderRank = other.placeholderRank;
     this.note = other.note;
     this.size = other.size;
-    SyncSettings.copy(other, this);
+    this.settings = SectorSettings.of(other.settings);
   }
 
   public Integer getSubjectDatasetKey() {
@@ -235,16 +224,6 @@ public class Sector extends DatasetScopedEntity<Integer> implements SyncSettings
     this.datasetAttempt = datasetAttempt;
   }
 
-  @Override
-  public NomCode getCode() {
-    return code;
-  }
-  
-  @Override
-  public void setCode(NomCode code) {
-    this.code = code;
-  }
-  
   /**
    * The attachment point in the CoL tree, i.e. the CoL parent taxon for the sector root
    */
@@ -272,149 +251,15 @@ public class Sector extends DatasetScopedEntity<Integer> implements SyncSettings
     this.placeholderRank = placeholderRank;
   }
 
-  @Override
-  public Set<Rank> getRanks() {
-    return ranks;
-  }
-
-  @Override
-  public void setRanks(Set<Rank> ranks) {
-    this.ranks = ranks;
-  }
-
-  @Override
-  public Set<EntityType> getEntities() {
-    return entities;
-  }
-
-  @Override
-  public void setEntities(Set<EntityType> entities) {
-    this.entities = entities;
-  }
-
-  @Override
-  public Set<NameType> getNameTypes() {
-    return nameTypes;
-  }
-
-  @Override
-  public void setNameTypes(Set<NameType> nameTypes) {
-    this.nameTypes = nameTypes;
-  }
-
-  @Override
-  public Set<NomStatus> getNameStatusExclusion() {
-    return nameStatusExclusion;
-  }
-
-  @Override
-  public void setNameStatusExclusion(Set<NomStatus> nameStatusExclusion) {
-    this.nameStatusExclusion = nameStatusExclusion;
-  }
-
-  @Override
-  public Set<TaxonomicStatus> getTaxonomicStatusExclusion() {
-    return taxonomicStatusExclusion;
-  }
-
-  @Override
-  public void setTaxonomicStatusExclusion(Set<TaxonomicStatus> taxonomicStatusExclusion) {
-    this.taxonomicStatusExclusion = taxonomicStatusExclusion;
-  }
-
   /**
-   * @return an optional regular expression. If given, only usages whose scientific name fully matches
-   * the pattern are included in a sync. Useful to sync only a subset of OTU/OTHER type names such as
-   * BOLD or UNITE SH names that can no longer be isolated by name type alone.
+   * @return the sync settings of the sector itself, never null
    */
-  @Override
-  public String getNameFilter() {
-    return nameFilter;
+  public SectorSettings getSettings() {
+    return settings;
   }
 
-  @Override
-  public void setNameFilter(String nameFilter) {
-    this.nameFilter = nameFilter;
-  }
-
-  @Override
-  public Boolean getExtinctFilter() {
-    return extinctFilter;
-  }
-
-  @Override
-  public void setExtinctFilter(Boolean extinctFilter) {
-    this.extinctFilter = extinctFilter;
-  }
-
-  @Override
-  public Boolean getCreateImplicitNames() {
-    return createImplicitNames;
-  }
-
-  @Override
-  public void setCreateImplicitNames(Boolean createImplicitNames) {
-    this.createImplicitNames = createImplicitNames;
-  }
-
-  @Override
-  public AuthorshipUpdate getAuthorshipUpdate() {
-    return authorshipUpdate;
-  }
-
-  @Override
-  public void setAuthorshipUpdate(AuthorshipUpdate authorshipUpdate) {
-    this.authorshipUpdate = authorshipUpdate;
-  }
-
-  @Override
-  public Boolean getCopyAccordingTo() {
-    return copyAccordingTo;
-  }
-
-  @Override
-  public void setCopyAccordingTo(Boolean copyAccordingTo) {
-    this.copyAccordingTo = copyAccordingTo;
-  }
-
-  @Override
-  public Boolean getRemoveOrdinals() {
-    return removeOrdinals;
-  }
-
-  @Override
-  public void setRemoveOrdinals(Boolean removeOrdinals) {
-    this.removeOrdinals = removeOrdinals;
-  }
-
-  @Override
-  public Set<Issue> getIssueExclusion() {
-    return issueExclusion;
-  }
-
-  @Override
-  public void setIssueExclusion(Set<Issue> issueExclusion) {
-    this.issueExclusion = issueExclusion;
-  }
-
-  @Override
-  public Set<String> getBlockedNames() {
-    return blockedNames;
-  }
-
-  @Override
-  public void setBlockedNames(Set<String> blockedNames) {
-    this.blockedNames = blockedNames;
-  }
-
-  @Override
-  public Set<String> getBlockedNamePatterns() {
-    return blockedNamePatterns;
-  }
-
-  @Override
-  public void setBlockedNamePatterns(Set<String> blockedNamePatterns) {
-    this.blockedNamePatterns = blockedNamePatterns;
+  public void setSettings(@Nullable SectorSettings settings) {
+    this.settings = settings == null ? new SectorSettings() : settings;
   }
 
   public Integer getSize() {
@@ -437,30 +282,14 @@ public class Sector extends DatasetScopedEntity<Integer> implements SyncSettings
            && Objects.equals(priority, sector.priority)
            && Objects.equals(syncAttempt, sector.syncAttempt)
            && Objects.equals(datasetAttempt, sector.datasetAttempt)
-           && code == sector.code
-           && Objects.equals(copyAccordingTo, sector.copyAccordingTo)
-           && Objects.equals(removeOrdinals, sector.removeOrdinals)
-           && Objects.equals(createImplicitNames, sector.createImplicitNames)
-           && authorshipUpdate == sector.authorshipUpdate
-           && Objects.equals(ranks, sector.ranks)
-           && Objects.equals(entities, sector.entities)
-           && Objects.equals(nameTypes, sector.nameTypes)
-           && Objects.equals(nameStatusExclusion, sector.nameStatusExclusion)
-           && Objects.equals(taxonomicStatusExclusion, sector.taxonomicStatusExclusion)
-           && Objects.equals(nameFilter, sector.nameFilter)
-           && Objects.equals(extinctFilter, sector.extinctFilter)
-           && Objects.equals(issueExclusion, sector.issueExclusion)
-           && Objects.equals(blockedNames, sector.blockedNames)
-           && Objects.equals(blockedNamePatterns, sector.blockedNamePatterns)
+           && Objects.equals(settings, sector.settings)
            && Objects.equals(note, sector.note);
   }
 
   @Override
   public int hashCode() {
     return Objects.hash(super.hashCode(), target, subjectDatasetKey, subject, originalSubjectId, placeholderRank, mode,
-      useXRelease, priority, syncAttempt, datasetAttempt, code, copyAccordingTo, removeOrdinals, createImplicitNames,
-      authorshipUpdate, ranks, entities, nameTypes, nameStatusExclusion, taxonomicStatusExclusion, nameFilter, extinctFilter,
-      issueExclusion, blockedNames, blockedNamePatterns, note);
+      useXRelease, priority, syncAttempt, datasetAttempt, settings, note);
   }
 
   @Override
@@ -494,17 +323,7 @@ public class Sector extends DatasetScopedEntity<Integer> implements SyncSettings
     private Integer priority;
     private Integer syncAttempt;
     private Integer datasetAttempt;
-    private NomCode code;
-    private Set<Rank> ranks;
-    private Set<EntityType> entities;
-    private Set<NameType> nameTypes;
-    private Set<NomStatus> nameStatusExclusion;
-    private Set<TaxonomicStatus> taxonomicStatusExclusion;
-    private String nameFilter;
-    private Boolean copyAccordingTo;
-    private Boolean removeOrdinals;
-    private Boolean createImplicitNames;
-    private AuthorshipUpdate authorshipUpdate;
+    private SectorSettings settings = new SectorSettings();
     private String note;
     private Integer size;
 
@@ -592,57 +411,85 @@ public class Sector extends DatasetScopedEntity<Integer> implements SyncSettings
     }
 
     public Builder code(NomCode code) {
-      this.code = code;
+      settings.setCode(code);
       return this;
     }
 
     public Builder ranks(Set<Rank> ranks) {
-      this.ranks = ranks;
+      settings.setRanks(ranks);
       return this;
     }
 
     public Builder entities(Set<EntityType> entities) {
-      this.entities = entities;
+      settings.setEntities(entities);
       return this;
     }
 
     public Builder nameTypes(Set<NameType> nameTypes) {
-      this.nameTypes = nameTypes;
+      settings.setNameTypes(nameTypes);
       return this;
     }
 
     public Builder nameStatusExclusion(Set<NomStatus> nameStatusExclusion) {
-      this.nameStatusExclusion = nameStatusExclusion;
+      settings.setNameStatusExclusion(nameStatusExclusion);
       return this;
     }
 
     public Builder taxonomicStatusExclusion(Set<TaxonomicStatus> taxonomicStatusExclusion) {
-      this.taxonomicStatusExclusion = taxonomicStatusExclusion;
+      settings.setTaxonomicStatusExclusion(taxonomicStatusExclusion);
       return this;
     }
 
     public Builder nameFilter(String nameFilter) {
-      this.nameFilter = nameFilter;
+      settings.setNameFilter(nameFilter);
       return this;
     }
 
     public Builder copyAccordingTo(Boolean copyAccordingTo) {
-      this.copyAccordingTo = copyAccordingTo;
+      settings.setCopyAccordingTo(copyAccordingTo);
       return this;
     }
 
     public Builder removeOrdinals(Boolean removeOrdinals) {
-      this.removeOrdinals = removeOrdinals;
+      settings.setRemoveOrdinals(removeOrdinals);
       return this;
     }
 
     public Builder createImplicitNames(Boolean createImplicitNames) {
-      this.createImplicitNames = createImplicitNames;
+      settings.setCreateImplicitNames(createImplicitNames);
       return this;
     }
 
     public Builder authorshipUpdate(AuthorshipUpdate authorshipUpdate) {
-      this.authorshipUpdate = authorshipUpdate;
+      settings.setAuthorshipUpdate(authorshipUpdate);
+      return this;
+    }
+
+    public Builder extinctFilter(Boolean extinctFilter) {
+      settings.setExtinctFilter(extinctFilter);
+      return this;
+    }
+
+    public Builder issueExclusion(Set<Issue> issueExclusion) {
+      settings.setIssueExclusion(issueExclusion);
+      return this;
+    }
+
+    public Builder blockedNames(Set<String> blockedNames) {
+      settings.setBlockedNames(blockedNames);
+      return this;
+    }
+
+    public Builder blockedNamePatterns(Set<String> blockedNamePatterns) {
+      settings.setBlockedNamePatterns(blockedNamePatterns);
+      return this;
+    }
+
+    /**
+     * Replaces all settings set so far.
+     */
+    public Builder settings(SectorSettings settings) {
+      this.settings = settings == null ? new SectorSettings() : settings;
       return this;
     }
 
@@ -674,17 +521,7 @@ public class Sector extends DatasetScopedEntity<Integer> implements SyncSettings
       sector.setPriority(priority);
       sector.setSyncAttempt(syncAttempt);
       sector.setDatasetAttempt(datasetAttempt);
-      sector.setCode(code);
-      sector.setRanks(ranks);
-      sector.setEntities(entities);
-      sector.setNameTypes(nameTypes);
-      sector.setNameStatusExclusion(nameStatusExclusion);
-      sector.setTaxonomicStatusExclusion(taxonomicStatusExclusion);
-      sector.setNameFilter(nameFilter);
-      sector.setCopyAccordingTo(copyAccordingTo);
-      sector.setRemoveOrdinals(removeOrdinals);
-      sector.setCreateImplicitNames(createImplicitNames);
-      sector.setAuthorshipUpdate(authorshipUpdate);
+      sector.setSettings(SectorSettings.of(settings));
       sector.setNote(note);
       sector.size = this.size;
       return sector;

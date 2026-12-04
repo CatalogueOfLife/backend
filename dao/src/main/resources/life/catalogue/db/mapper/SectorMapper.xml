@@ -34,23 +34,9 @@
     s.target_code,
     s.mode,
     s.use_x_release,
-    s.authorship_update,
     s.priority,
-    s.code,
     s.placeholder_rank,
-    s.ranks,
-    s.entities,
-    s.name_types,
-    s.name_status_exclusion,
-    s.taxonomic_status_exclusion,
-    s.extinct_filter,
-    s.name_filter,
-    s.copy_according_to,
-    s.remove_ordinals,
-    s.create_implicit_names,
-    s.issue_exclusion,
-    s.blocked_names,
-    s.blocked_name_patterns,
+    s.settings,
     s.note,
     s.modified,
     s.modified_by,
@@ -98,23 +84,9 @@
     target_code,
     mode,
     use_x_release,
-    authorship_update,
     priority,
-    code,
     placeholder_rank,
-    ranks,
-    entities,
-    name_types,
-    name_status_exclusion,
-    taxonomic_status_exclusion,
-    extinct_filter,
-    name_filter,
-    copy_according_to,
-    remove_ordinals,
-    create_implicit_names,
-    issue_exclusion,
-    blocked_names,
-    blocked_name_patterns,
+    settings,
     note,
     modified,
     modified_by
@@ -137,23 +109,9 @@
     #{target.code}::NOMCODE,
     #{mode}::SECTOR_MODE,
     #{useXRelease},
-    #{authorshipUpdate}::SECTOR_AUTHORSHIPUPDATE,
     #{priority},
-    #{code}::NOMCODE,
     #{placeholderRank}::RANK,
-    #{ranks, typeHandler=life.catalogue.db.type2.RankSetTypeHandler},
-    #{entities, typeHandler=life.catalogue.db.type2.EntitySetTypeHandler},
-    #{nameTypes, typeHandler=life.catalogue.db.type2.NameTypeSetTypeHandler},
-    #{nameStatusExclusion, typeHandler=life.catalogue.db.type2.NomStatusSetTypeHandler},
-    #{taxonomicStatusExclusion, typeHandler=life.catalogue.db.type2.TaxonomicStatusSetTypeHandler},
-    #{extinctFilter},
-    #{nameFilter},
-    #{copyAccordingTo},
-    #{removeOrdinals},
-    #{createImplicitNames},
-    #{issueExclusion, typeHandler=life.catalogue.db.type.IssueSetTypeHandler},
-    #{blockedNames, typeHandler=life.catalogue.db.type2.StringSetTypeHandler},
-    #{blockedNamePatterns, typeHandler=life.catalogue.db.type2.StringSetTypeHandler},
+    #{settings, typeHandler=life.catalogue.db.type2.SectorSettingsTypeHandler}::JSONB,
     #{note},
     now(),
     #{modifiedBy}
@@ -246,14 +204,7 @@
 
   <resultMap id="sectorResultMap" type="Sector" autoMapping="true">
     <id property="id" column="id"/>
-    <result property="ranks" column="ranks" typeHandler="life.catalogue.db.type2.RankSetTypeHandler"/>
-    <result property="entities" column="entities" typeHandler="life.catalogue.db.type2.EntitySetTypeHandler"/>
-    <result property="nameTypes" column="name_types" typeHandler="life.catalogue.db.type2.NameTypeSetTypeHandler"/>
-    <result property="nameStatusExclusion" column="name_status_exclusion" typeHandler="life.catalogue.db.type2.NomStatusSetTypeHandler"/>
-    <result property="taxonomicStatusExclusion" column="taxonomic_status_exclusion" typeHandler="life.catalogue.db.type2.TaxonomicStatusSetTypeHandler"/>
-    <result property="issueExclusion" column="issue_exclusion" typeHandler="life.catalogue.db.type.IssueSetTypeHandler"/>
-    <result property="blockedNames" column="blocked_names" typeHandler="life.catalogue.db.type2.StringSetTypeHandler"/>
-    <result property="blockedNamePatterns" column="blocked_name_patterns" typeHandler="life.catalogue.db.type2.StringSetTypeHandler"/>
+    <result property="settings" column="settings" typeHandler="life.catalogue.db.type2.SectorSettingsTypeHandler"/>
     <association property="subject" javaType="SimpleNameLink" autoMapping="true" columnPrefix="subject_"/>
     <association property="target" javaType="SimpleNameLink" autoMapping="true" columnPrefix="target_"/>
   </resultMap>

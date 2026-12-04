@@ -561,6 +561,10 @@ prod is migrated manually, dev is usually wiped and rebuilt from scratch.
    then needs `ALTER TYPE ... RENAME VALUE` and an ES `_update_by_query` of the documents carrying the old name, after
    taxon-ws is on the new version (see
    [`docs/2026-12-03-renamed-vocabulary-values.md`](docs/2026-12-03-renamed-vocabulary-values.md)).
+   Settings are jsonb and name enum values, settings too, in their written form (`provisionally accepted`): the
+   `settings` of `sector`, `sector_profile` and `dataset`. Renaming or removing a constant they may hold also needs a
+   jsonb update of those rows. `POST /admin/settings/check` (admins, rw server) lists what is still left, and a sync
+   refuses settings that do not fit the code (`SettingsCompliance`).
 5. Seed data lives in `dao/src/main/resources/life/catalogue/db/data.sql` (`InitDbUtils.DATA_FILE`).
 6. Run `init` to rebuild a local db, and a mapper test of the touched table to prove the DDL and the
    mapper still agree.

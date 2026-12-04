@@ -61,7 +61,7 @@ public class SectorSyncNameUpdIT extends SectorSyncTestBase {
     s.applyUser(Users.TESTER);
     s.setMode(Sector.Mode.MERGE);
     s.setSubjectDatasetKey(dkey);
-    s.setEntities(Set.of(entities));
+    s.getSettings().setEntities(Set.of(entities));
     return s;
   }
 
@@ -104,7 +104,7 @@ public class SectorSyncNameUpdIT extends SectorSyncTestBase {
     // sync again, this time with vernacular & distribution
     try (SqlSession session = SqlSessionFactoryRule.getSqlSessionFactory().openSession(true)) {
       SectorMapper sm = session.getMapper(SectorMapper.class);
-      s101.setEntities(Set.of(EntityType.VERNACULAR, EntityType.TYPE_MATERIAL));
+      s101.getSettings().setEntities(Set.of(EntityType.VERNACULAR, EntityType.TYPE_MATERIAL));
       sm.update(s101);
       session.commit();
 

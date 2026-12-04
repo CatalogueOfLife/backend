@@ -39,6 +39,20 @@ a merge only profile does what the release config did.
 Settings that only make sense for one sector stay on the sector: `mode`, `subject`, `target`, `placeholderRank`,
 `useXRelease`, `priority` and `note`.
 
+A sector holds its own settings in a nested `settings` object, the same shape a profile has. It is never null, and a
+setting it leaves out is not set. Setting properties sent at the top level of a sector are ignored, and a `PUT`
+replaces the whole sector, so a client has to send the `settings` it read back with every update:
+
+```json
+{
+  "id": 4,
+  "mode": "attach",
+  "subject": {"id": "6MB3T", "name": "Poaceae", "rank": "family"},
+  "priority": 2,
+  "settings": {"ranks": ["genus", "species"], "createImplicitNames": false}
+}
+```
+
 ## Levels
 
 A sync resolves every setting from three levels, lowest first:
@@ -127,3 +141,59 @@ The effective settings of a release sector are a close reconstruction, not a rec
 live from the source dataset. A hierarchy sector in a release points to the release it read, so a
 `subjectDatasetKeys` selector naming the project misses it. Releases made before profiles existed carry only the
 profiles the migration created, and their sectors keep the settings stored on them.
+
+## Compliance
+
+Settings are stored as jsonb: the `settings` of `sector` and `sector_profile` hold a settings object, keyed by the
+setting names above, with enum values in their written form (`"ranks": ["species"]`). The readers are lenient: they
+skip a key they do not know and accept enum values in other spellings, so stored settings can drift from the code
+unnoticed - a renamed setting would simply no longer apply.
+
+Stored settings are **compliant** when every key is a current setting, every value has the type of its setting and is
+stored the way the code writes it today, and every regular expression compiles. Null, an empty list and an empty
+string mean not set and are compliant.
+
+A sync, merge or hierarchy, refuses to run when the stored settings of its sector or of a profile matching it are not
+compliant. It checks them when it starts, as stored, before any reader sees them, and fails with an error that names
+where each problem is and the key it is about:
+
+```
+Sector 3:42 cannot be synced, its stored settings do not fit the current code: profile 7: rank: unknown setting
+```
+
+The sync is requested and queued like any other and fails before it changed anything, so the sector keeps its content
+and the failed attempt with its error is in the sector's sync history. An extended release fails that one merge sector,
+or the whole release if it is configured to fail on sync errors. Deleting a sector does not look at settings.
+
+The rw server checks every stored settings object once when it starts, in the background: those of all sectors and
+sector profiles, of projects and releases alike, and the `settings` of all datasets, deleted ones included. For a
+dataset, compliant means every key is a dataset `Setting` and its value has that setting's type in its stored form. Each
+problem is logged as a warning. Nothing is changed: fixing stored settings is a deliberate data change, a jsonb update
+in `dbschema.md` next to the schema change that made them stale. Admins rerun the check by hand to see the effect of
+such a fix without a restart:
+
+| Request | |
+|---|---|
+| `POST /admin/settings/check` | Runs the check and answers the new report, which replaces the last one |
+| `GET /admin/settings/check` | The last report, without running anything; 204 while the first check runs |
+
+```json
+{
+  "started": "2026-12-04T10:00:00",
+  "finished": "2026-12-04T10:00:03",
+  "checked": 9214,
+  "compliant": false,
+  "problems": [
+    {"table": "sector_profile", "datasetKey": 3, "id": 7, "problems": ["rank: unknown setting"]}
+  ]
+}
+```
+
+Every problem starts with the key it is about. `table` is `sector`, `sector_profile` or `dataset`; for a dataset the id
+is its key.
+
+The health check `settings` reads the last report. It is healthy until the first check has finished and while the job
+executor is stopped, and unhealthy once the executor runs and the report lists anything, naming the count and up to
+five examples. The executor is what runs the syncs that refuse such settings, so the check turns red exactly when a
+refusal can happen; a deploy, which polls the health of the new app before it starts its components, never depends on
+it.

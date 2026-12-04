@@ -531,6 +531,31 @@ public class SectorMapperTest extends BaseDecisionMapperTest<Sector, SectorSearc
   }
 
   /**
+   * A release keeps the settings of its sectors, so their effective settings can be shown for the release.
+   */
+  @Test
+  public void copyDatasetCarriesSettings() throws Exception {
+    var dm = mapper(DatasetMapper.class);
+    Dataset target = DatasetMapperTest.create();
+    target.setOrigin(DatasetOrigin.RELEASE);
+    target.setSourceKey(Datasets.COL);
+    dm.create(target);
+
+    Sector s = createSyncedSector(subjectDatasetKey, null);
+    commit();
+    var stored = mapper().get(s.getKey()).getSettings();
+    assertEquals(s.getSettings(), stored);
+    assertNotNull(stored.getRanks());
+    assertNotNull(stored.getBlockedNames());
+
+    mapper().copyDataset(Datasets.COL, target.getKey(), false);
+    commit();
+
+    Sector copied = mapper().get(DSID.of(target.getKey(), s.getId()));
+    assertEquals(s.getSettings(), copied.getSettings());
+  }
+
+  /**
    * A merge sector that only adds vernacular names to usages of another sector owns no name at all, but it
    * does have data. Releases used to drop it while still copying its vernacular names, which then pointed at a
    * sector the release did not have: https://github.com/CatalogueOfLife/checklistbank/issues/1728
@@ -738,21 +763,21 @@ public class SectorMapperTest extends BaseDecisionMapperTest<Sector, SectorSearc
     // syncAttempt and datasetImportAttempt is only set separately not via create!
 
     d.setMode(Sector.Mode.ATTACH);
-    d.setCode(NomCode.ZOOLOGICAL);
+    d.getSettings().setCode(NomCode.ZOOLOGICAL);
     d.setPlaceholderRank(Rank.FAMILY);
-    d.setRanks(Set.copyOf(Rank.LINNEAN_RANKS));
-    d.setEntities(Set.of(EntityType.NAME, EntityType.NAME_USAGE, EntityType.NAME_RELATION));
-    d.setNameTypes(Set.of(NameType.SCIENTIFIC, NameType.OTHER));
-    d.setNameStatusExclusion(Set.of(NomStatus.CHRESONYM));
-    d.setTaxonomicStatusExclusion(Set.of(TaxonomicStatus.MISAPPLIED, TaxonomicStatus.PROVISIONALLY_ACCEPTED));
-    d.setNameFilter("BOLD:.*");
-    d.setCopyAccordingTo(true);
-    d.setRemoveOrdinals(false);
-    d.setCreateImplicitNames(false);
-    d.setAuthorshipUpdate(Sector.AuthorshipUpdate.MISSING);
-    d.setIssueExclusion(EnumSet.of(Issue.DOUBTFUL_NAME, Issue.UNPARSABLE_NAME));
-    d.setBlockedNames(Set.of("Aus bus", "Cus"));
-    d.setBlockedNamePatterns(Set.of("^Incertae"));
+    d.getSettings().setRanks(Set.copyOf(Rank.LINNEAN_RANKS));
+    d.getSettings().setEntities(Set.of(EntityType.NAME, EntityType.NAME_USAGE, EntityType.NAME_RELATION));
+    d.getSettings().setNameTypes(Set.of(NameType.SCIENTIFIC, NameType.OTHER));
+    d.getSettings().setNameStatusExclusion(Set.of(NomStatus.CHRESONYM));
+    d.getSettings().setTaxonomicStatusExclusion(Set.of(TaxonomicStatus.MISAPPLIED, TaxonomicStatus.PROVISIONALLY_ACCEPTED));
+    d.getSettings().setNameFilter("BOLD:.*");
+    d.getSettings().setCopyAccordingTo(true);
+    d.getSettings().setRemoveOrdinals(false);
+    d.getSettings().setCreateImplicitNames(false);
+    d.getSettings().setAuthorshipUpdate(Sector.AuthorshipUpdate.MISSING);
+    d.getSettings().setIssueExclusion(EnumSet.of(Issue.DOUBTFUL_NAME, Issue.UNPARSABLE_NAME));
+    d.getSettings().setBlockedNames(Set.of("Aus bus", "Cus"));
+    d.getSettings().setBlockedNamePatterns(Set.of("^Incertae"));
     d.setNote(RandomUtils.randomUnicodeString(1024));
     d.setCreatedBy(TestEntityGenerator.USER_EDITOR.getKey());
     d.setModifiedBy(TestEntityGenerator.USER_EDITOR.getKey());
@@ -776,15 +801,18 @@ public class SectorMapperTest extends BaseDecisionMapperTest<Sector, SectorSearc
   }
   
   /**
-   * A null in a stored text array must not make every read of the sector throw.
+   * A null among the blocked names must not make every read of the sector throw.
+   * It is read back as it was stored, the NameBlocklist of a sync skips it.
    */
   @Test
-  public void nullBlockedNameIsSkipped() {
+  public void nullBlockedNameReads() {
     Sector s = create();
-    s.setBlockedNames(new java.util.HashSet<>(java.util.Arrays.asList("Aus", null)));
+    s.getSettings().setBlockedNames(new java.util.HashSet<>(java.util.Arrays.asList("Aus", null)));
     mapper().create(s);
     commit();
-    assertEquals(Set.of("Aus"), mapper().get(s.getKey()).getBlockedNames());
+    var names = mapper().get(s.getKey()).getSettings().getBlockedNames();
+    assertTrue(names.contains("Aus"));
+    assertEquals(2, names.size());
   }
 
   /**
@@ -793,18 +821,18 @@ public class SectorMapperTest extends BaseDecisionMapperTest<Sector, SectorSearc
   @Test
   public void unsetSettingsRoundTripAsNull() {
     Sector s = create();
-    s.setCopyAccordingTo(null);
-    s.setRemoveOrdinals(null);
-    s.setCreateImplicitNames(null);
-    s.setAuthorshipUpdate(null);
+    s.getSettings().setCopyAccordingTo(null);
+    s.getSettings().setRemoveOrdinals(null);
+    s.getSettings().setCreateImplicitNames(null);
+    s.getSettings().setAuthorshipUpdate(null);
     mapper().create(s);
     commit();
 
     Sector s2 = mapper().get(s.getKey());
-    assertNull(s2.getCopyAccordingTo());
-    assertNull(s2.getRemoveOrdinals());
-    assertNull(s2.getCreateImplicitNames());
-    assertNull(s2.getAuthorshipUpdate());
+    assertNull(s2.getSettings().getCopyAccordingTo());
+    assertNull(s2.getSettings().getRemoveOrdinals());
+    assertNull(s2.getSettings().getCreateImplicitNames());
+    assertNull(s2.getSettings().getAuthorshipUpdate());
   }
 
   /**

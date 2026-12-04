@@ -335,7 +335,7 @@ public class SectorDao extends DatasetEntityDao<Integer, Sector, SectorMapper> {
   protected void validate(Sector s) throws ConstraintViolationException {
     super.validate(s);
     // reject a broken regex on save: a merge would only log and skip a blocked name pattern
-    SectorProfileDao.validatePatterns(s);
+    SectorProfileDao.validatePatterns(s.getSettings());
   }
 
   @Override
@@ -551,7 +551,7 @@ public class SectorDao extends DatasetEntityDao<Integer, Sector, SectorMapper> {
             s.setDatasetKey(projectKey);
             s.setSubjectDatasetKey(sourceDatasetKey);
             s.setMode(Sector.Mode.MERGE);
-            s.setRanks(ranks);
+            s.getSettings().setRanks(ranks);
             s.applyUser(userKey);
             sm.create(s);
             counter++;
