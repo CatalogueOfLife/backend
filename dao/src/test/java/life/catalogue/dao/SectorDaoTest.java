@@ -79,7 +79,8 @@ public class SectorDaoTest extends DaoTestBase {
       var sectors = session.getMapper(SectorMapper.class).listByDataset(Datasets.COL, subjectDatasetKey, Sector.Mode.MERGE);
       assertEquals(1, sectors.size());
       s = sectors.get(0);
-      assertTrue(s.getSettings().getRanks().isEmpty());
+      // not set, so the profiles apply
+      assertNull(s.getSettings().getRanks());
     }
     // a project without the migrated profile gets one, so its publisher sectors keep merging genera and below
     var pdao = new SectorProfileDao(factory(), validator);

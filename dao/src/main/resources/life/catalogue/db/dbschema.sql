@@ -596,12 +596,6 @@ CREATE TYPE SEASON AS ENUM (
   'DRY'
 );
 
-CREATE TYPE SECTOR_AUTHORSHIPUPDATE AS ENUM (
-  'NONE',
-  'MISSING',
-  'ALWAYS'
-);
-
 CREATE TYPE SECTOR_MODE AS ENUM (
   'ATTACH',
   'UNION',
@@ -1233,8 +1227,6 @@ CREATE TABLE sector (
   target_code NOMCODE,
   mode SECTOR_MODE NOT NULL,
   use_x_release BOOLEAN NOT NULL DEFAULT TRUE,
-  authorship_update SECTOR_AUTHORSHIPUPDATE,
-  code NOMCODE,
   sync_attempt INTEGER,
   dataset_attempt INTEGER,
   priority INTEGER,
@@ -1251,19 +1243,8 @@ CREATE TABLE sector (
   target_name TEXT,
   target_authorship TEXT,
   placeholder_rank RANK,
-  ranks RANK[] DEFAULT '{}',
-  entities ENTITYTYPE[] DEFAULT NULL,
-  name_types NAMETYPE[] DEFAULT NULL,
-  name_status_exclusion NOMSTATUS[] DEFAULT NULL,
-  taxonomic_status_exclusion TAXONOMICSTATUS[] DEFAULT NULL,
-  extinct_filter BOOLEAN,
-  name_filter TEXT,
-  copy_according_to BOOLEAN,
-  remove_ordinals BOOLEAN,
-  create_implicit_names BOOLEAN,
-  issue_exclusion ISSUE[],
-  blocked_names TEXT[],
-  blocked_name_patterns TEXT[],
+  -- the sync settings of the sector itself, a SectorSettings object like sector_profile.settings
+  settings JSONB NOT NULL DEFAULT '{}',
   note TEXT,
   -- several sectors may share a subject, e.g. an attach and a vernacular only merge sector. See SectorSearchRequest.duplicates
   PRIMARY KEY (dataset_key, id)

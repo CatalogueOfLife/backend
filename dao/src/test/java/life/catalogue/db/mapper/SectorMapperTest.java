@@ -531,6 +531,31 @@ public class SectorMapperTest extends BaseDecisionMapperTest<Sector, SectorSearc
   }
 
   /**
+   * A release keeps the settings of its sectors, so their effective settings can be shown for the release.
+   */
+  @Test
+  public void copyDatasetCarriesSettings() throws Exception {
+    var dm = mapper(DatasetMapper.class);
+    Dataset target = DatasetMapperTest.create();
+    target.setOrigin(DatasetOrigin.RELEASE);
+    target.setSourceKey(Datasets.COL);
+    dm.create(target);
+
+    Sector s = createSyncedSector(subjectDatasetKey, null);
+    commit();
+    var stored = mapper().get(s.getKey()).getSettings();
+    assertEquals(s.getSettings(), stored);
+    assertNotNull(stored.getRanks());
+    assertNotNull(stored.getBlockedNames());
+
+    mapper().copyDataset(Datasets.COL, target.getKey(), false);
+    commit();
+
+    Sector copied = mapper().get(DSID.of(target.getKey(), s.getId()));
+    assertEquals(s.getSettings(), copied.getSettings());
+  }
+
+  /**
    * A merge sector that only adds vernacular names to usages of another sector owns no name at all, but it
    * does have data. Releases used to drop it while still copying its vernacular names, which then pointed at a
    * sector the release did not have: https://github.com/CatalogueOfLife/checklistbank/issues/1728
@@ -776,15 +801,18 @@ public class SectorMapperTest extends BaseDecisionMapperTest<Sector, SectorSearc
   }
   
   /**
-   * A null in a stored text array must not make every read of the sector throw.
+   * A null among the blocked names must not make every read of the sector throw.
+   * It is read back as it was stored, the NameBlocklist of a sync skips it.
    */
   @Test
-  public void nullBlockedNameIsSkipped() {
+  public void nullBlockedNameReads() {
     Sector s = create();
     s.getSettings().setBlockedNames(new java.util.HashSet<>(java.util.Arrays.asList("Aus", null)));
     mapper().create(s);
     commit();
-    assertEquals(Set.of("Aus"), mapper().get(s.getKey()).getSettings().getBlockedNames());
+    var names = mapper().get(s.getKey()).getSettings().getBlockedNames();
+    assertTrue(names.contains("Aus"));
+    assertEquals(2, names.size());
   }
 
   /**
