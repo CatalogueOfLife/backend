@@ -382,7 +382,7 @@ public class WsROServer<C extends WsServerConfig> extends Application<C> {
     j.register(new PublisherResource(pdao));
     j.register(new RobotsResource());
     j.register(new VernacularGlobalResource());
-    j.register(new VersionResource(cfg.versionString(), LocalDateTime.now()));
+    j.register(new VersionResource(cfg.versionString(), LocalDateTime.now(), new DeployDao(factory)));
     j.register(new VocabResource(cfg.gazetteerDir, areaLookup));
     j.register(new IdentifierScopeResource());
 

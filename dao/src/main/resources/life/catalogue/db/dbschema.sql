@@ -1214,6 +1214,18 @@ CREATE TABLE outbox (
 );
 CREATE INDEX ON outbox (due) WHERE status = 'PENDING';
 
+-- the versions this database was served with, one row per deploy, see docs/2026-12-04-deploy-history.md
+-- The rw server adds a row at the blue-green switch, its start-all of the components, when the commit changed.
+-- All times are UTC. Read it ordered by started, never by id: backfilled rows can come after the self recorded ones.
+CREATE TABLE deploy (
+  id SERIAL PRIMARY KEY,
+  started TIMESTAMP WITHOUT TIME ZONE NOT NULL DEFAULT (now() AT TIME ZONE 'UTC'),
+  commit_id TEXT NOT NULL,     -- git.commit.id, the full sha
+  commit_time TIMESTAMP WITHOUT TIME ZONE,
+  build_version TEXT           -- git.build.version, e.g. 1.7.4-SNAPSHOT: the jar never knows its snapshot timestamp
+);
+CREATE INDEX ON deploy (started);
+
 -- datasets ChecklistBank registered itself in the GBIF registry, see docs/GBIF-REGISTRATION.md
 CREATE TABLE gbif_registration (
   dataset_key INTEGER PRIMARY KEY REFERENCES dataset,
