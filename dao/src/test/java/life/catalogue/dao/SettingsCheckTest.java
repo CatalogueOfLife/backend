@@ -1,5 +1,6 @@
 package life.catalogue.dao;
 
+import life.catalogue.api.model.DSID;
 import life.catalogue.api.model.Sector;
 import life.catalogue.api.model.SectorProfile;
 import life.catalogue.api.vocab.Datasets;
@@ -7,6 +8,7 @@ import life.catalogue.api.vocab.Users;
 import life.catalogue.db.mapper.SectorMapper;
 import life.catalogue.db.mapper.SectorMapperTest;
 import life.catalogue.db.mapper.SectorProfileMapper;
+import life.catalogue.db.mapper.SettingsMapper;
 
 import java.sql.ResultSet;
 import java.sql.SQLException;
@@ -98,16 +100,37 @@ public class SettingsCheckTest extends DaoTestBase {
   }
 
   @Test
-  public void singleRows() throws Exception {
+  public void singleSector() throws Exception {
     Sector bad = SectorMapperTest.create();
     mapper(SectorMapper.class).create(bad);
+    // a profile of the sector's project with an empty selector matches it, one of another project does not
+    var matching = profile(bad.getDatasetKey(), "every sector");
+    var other = profile(bad.getSubjectDatasetKey(), "other dataset");
     commit();
-    execute("UPDATE sector SET settings = '{\"rank\":[\"species\"]}' WHERE dataset_key=" + bad.getDatasetKey() + " AND id=" + bad.getId());
+    assertNotEquals(bad.getDatasetKey(), other.getDatasetKey());
+    // values no reader can read
+    execute("UPDATE sector SET settings = '{\"ranks\":[\"specie\"]}' WHERE dataset_key=" + bad.getDatasetKey() + " AND id=" + bad.getId());
+    execute("UPDATE sector_profile SET settings = '{\"code\":\"botanic\"}' WHERE id IN (" + matching.getId() + "," + other.getId() + ")");
     try (var session = factory().openSession(true)) {
-      var sm = session.getMapper(life.catalogue.db.mapper.SettingsMapper.class);
-      assertEquals("{\"rank\": [\"species\"]}", sm.sectorSettings(bad.getKey()));
-      assertNull(sm.sectorSettings(life.catalogue.api.model.DSID.of(bad.getDatasetKey(), -1)));
-      assertNull(sm.profileSettings(Datasets.COL, -1));
+      var sm = session.getMapper(SettingsMapper.class);
+      assertEquals("{\"ranks\": [\"specie\"]}", sm.sectorSettings(bad.getKey()));
+      assertNull(sm.sectorSettings(DSID.of(bad.getDatasetKey(), -1)));
+
+      var rows = sm.matchingProfileSettings(bad.getKey());
+      assertEquals(1, rows.size());
+      assertEquals((int) matching.getDatasetKey(), rows.get(0).getDatasetKey());
+      assertEquals((int) matching.getId(), rows.get(0).getId());
+      assertEquals("{\"code\": \"botanic\"}", rows.get(0).getJson());
+      assertTrue(sm.matchingProfileSettings(DSID.of(bad.getDatasetKey(), -1)).isEmpty());
     }
+  }
+
+  private SectorProfile profile(int datasetKey, String title) {
+    var p = new SectorProfile();
+    p.setDatasetKey(datasetKey);
+    p.setTitle(title);
+    p.applyUser(Users.TESTER);
+    mapper(SectorProfileMapper.class).create(p);
+    return p;
   }
 }

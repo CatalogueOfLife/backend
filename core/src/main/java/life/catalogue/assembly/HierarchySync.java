@@ -246,6 +246,11 @@ public class HierarchySync extends SectorRunnable {
   }
 
   @Override
+  protected boolean requiresCompliantSettings() {
+    return true;
+  }
+
+  @Override
   void init() throws Exception {
     super.init(false);
     nameIndex.assertOnline();

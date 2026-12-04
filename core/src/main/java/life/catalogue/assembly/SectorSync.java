@@ -101,6 +101,11 @@ public class SectorSync extends SectorRunnable {
   }
 
   @Override
+  protected boolean requiresCompliantSettings() {
+    return true;
+  }
+
+  @Override
   protected Sector loadSectorAndUpdateDatasetImport(boolean validate) {
     var s = super.loadSectorAndUpdateDatasetImport(validate);
     // match the target to the target dataset of the sync

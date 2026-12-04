@@ -27,8 +27,14 @@
     SELECT settings::text FROM sector WHERE dataset_key = #{key.datasetKey} AND id = #{key.id}
   </select>
 
-  <select id="profileSettings" resultType="string">
-    SELECT settings::text FROM sector_profile WHERE dataset_key = #{datasetKey} AND id = #{id}
+  <select id="matchingProfileSettings" resultType="life.catalogue.db.mapper.SettingsRow">
+    SELECT p.dataset_key, p.id, p.settings::text AS json
+    FROM sector s
+      JOIN sector_profile p ON p.dataset_key = s.dataset_key
+      LEFT JOIN dataset d ON d.key = s.subject_dataset_key
+    WHERE s.dataset_key = #{key.datasetKey} AND s.id = #{key.id}
+      AND <include refid="life.catalogue.db.mapper.SectorProfileMapper.MATCHES"/>
+    ORDER BY p.position, p.id
   </select>
 
 </mapper>

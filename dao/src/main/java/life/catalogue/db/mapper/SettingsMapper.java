@@ -2,6 +2,8 @@ package life.catalogue.db.mapper;
 
 import life.catalogue.api.model.DSID;
 
+import java.util.List;
+
 import javax.annotation.Nullable;
 
 import org.apache.ibatis.annotations.Param;
@@ -31,6 +33,8 @@ public interface SettingsMapper {
   @Nullable
   String sectorSettings(@Param("key") DSID<Integer> key);
 
-  @Nullable
-  String profileSettings(@Param("datasetKey") int datasetKey, @Param("id") int id);
+  /**
+   * The profiles of the sector's own dataset whose selector matches the sector, like SectorProfileMapper.listMatching.
+   */
+  List<SettingsRow> matchingProfileSettings(@Param("key") DSID<Integer> sectorKey);
 }

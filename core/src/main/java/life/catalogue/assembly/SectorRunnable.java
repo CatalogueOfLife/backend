@@ -13,6 +13,7 @@ import life.catalogue.dao.JobDao;
 import life.catalogue.dao.SectorDao;
 import life.catalogue.dao.SectorImportDao;
 import life.catalogue.dao.SectorSettingsResolver;
+import life.catalogue.dao.SettingsCompliance;
 import life.catalogue.db.PgUtils;
 import life.catalogue.db.mapper.*;
 import life.catalogue.es.indexing.NameUsageIndexService;
@@ -322,8 +323,41 @@ abstract class SectorRunnable extends BackgroundJob {
     checkIfCancelled();
   }
 
+  /**
+   * @return true if the stored settings of the sector and its matching profiles must fit the current code,
+   * see SettingsCompliance. The readers skip unknown keys, so a renamed setting would otherwise be ignored silently.
+   * Deletions do not care about settings.
+   */
+  protected boolean requiresCompliantSettings() {
+    return false;
+  }
+
+  /**
+   * Checks the settings as stored, before any reader sees them: a reader skips an unknown key and fails on a value it
+   * cannot read with an error that does not say which setting it is about.
+   */
+  private void assertCompliantSettings(SqlSession session) {
+    var sm = session.getMapper(SettingsMapper.class);
+    List<String> problems = new ArrayList<>();
+    for (var p : SettingsCompliance.sectorSettings(sm.sectorSettings(sectorKey))) {
+      problems.add("sector: " + p);
+    }
+    for (var row : sm.matchingProfileSettings(sectorKey)) {
+      for (var p : SettingsCompliance.sectorSettings(row.getJson())) {
+        problems.add("profile " + row.getId() + ": " + p);
+      }
+    }
+    if (!problems.isEmpty()) {
+      throw new IllegalArgumentException("Sector " + sectorKey + " cannot be synced, its stored settings do not fit the current code: "
+        + String.join("; ", problems));
+    }
+  }
+
   protected Sector loadSectorAndUpdateDatasetImport(boolean validate) {
     try (SqlSession session = factory.openSession(true)) {
+      if (requiresCompliantSettings()) {
+        assertCompliantSettings(session);
+      }
       SectorMapper sm = session.getMapper(SectorMapper.class);
       Sector s = sm.get(sectorKey);
       if (s == null) {

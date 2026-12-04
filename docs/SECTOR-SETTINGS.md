@@ -141,3 +141,25 @@ The effective settings of a release sector are a close reconstruction, not a rec
 live from the source dataset. A hierarchy sector in a release points to the release it read, so a
 `subjectDatasetKeys` selector naming the project misses it. Releases made before profiles existed carry only the
 profiles the migration created, and their sectors keep the settings stored on them.
+
+## Compliance
+
+Settings are stored as jsonb: the `settings` of `sector` and `sector_profile` hold a settings object, keyed by the
+setting names above, with enum values in their written form (`"ranks": ["species"]`). The readers are lenient: they
+skip a key they do not know and accept enum values in other spellings, so stored settings can drift from the code
+unnoticed - a renamed setting would simply no longer apply.
+
+Stored settings are **compliant** when every key is a current setting, every value has the type of its setting and is
+stored the way the code writes it today, and every regular expression compiles. Null, an empty list and an empty
+string mean not set and are compliant.
+
+A sync, merge or hierarchy, refuses to run when the stored settings of its sector or of a profile matching it are not
+compliant. It checks them as stored, before any reader sees them, and the error names where each problem is and the
+key it is about:
+
+```
+Sector 3:42 cannot be synced, its stored settings do not fit the current code: profile 7: rank: unknown setting
+```
+
+Requesting the sync of such a sector answers 400, a sync of all sectors skips it and logs why. A sync already queued
+fails when it starts. Deleting a sector does not look at settings.
