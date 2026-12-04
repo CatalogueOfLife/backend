@@ -459,9 +459,10 @@ def read_names(zf, ranks, statuses, skipped, considered):
       skipped["same name counted already (pro parte, duplicate)"] += 1
       continue
     seen.add(key)
+    # NameUsage.tsv calls it namePublishedInYear, Name.tsv publishedInYear
     cands[uid] = (sys.intern(g(row, "code")), first_year(g(row, "combinationAuthorshipYear")),
-                  first_year(g(row, "publishedInYear")), g(row, "nameReferenceID") or None, sys.intern(rank),
-                  sys.intern(g(row, "taxGroup")) or None)
+                  first_year(g(row, "namePublishedInYear") or g(row, "publishedInYear")),
+                  g(row, "nameReferenceID") or None, sys.intern(rank), sys.intern(g(row, "taxGroup")) or None)
   return cands
 
 
@@ -477,6 +478,53 @@ def read_reference_years(zf, ref_ids):
     if rid in ref_ids:
       years[rid] = (first_year(g(row, "issued")), citation_year(g(row, "citation")))
   return years
+
+
+NAME_COLUMNS = ["ID", "scientificName", "authorship", "rank", "status", "nameStatus", "code", "taxGroup", "year",
+                "yearSource", "sourceID", "merged", "kingdom", "phylum", "class", "order", "family", "link",
+                "nameReferenceID"]
+REF_COLUMNS = ["citation", "containerTitle", "issn", "doi", "issued", "link"]
+
+
+def clean(s):
+  return s.replace("\t", " ").replace("\n", " ").replace("\r", " ")
+
+
+def write_names(zf, path, chosen, cands):
+  """
+  One row per counted name with its reference, in archive order. Two more passes over the archive, the
+  references first, so that the counting passes hold only what they need and the names are streamed out.
+  The usage columns come from NameUsage.tsv, the reference columns are prefixed with "reference".
+  """
+  ref_ids = {cands[uid][3] for uid in chosen if cands[uid][3]}
+  refs = {}
+  if ref_ids and "Reference.tsv" in zf.namelist():
+    ridx, rrows = tsv_rows(zf, "Reference.tsv")
+    rg = getter(ridx)
+    for row in rrows:
+      rid = rg(row, "ID")
+      if rid in ref_ids:
+        refs[rid] = [rg(row, c) for c in REF_COLUMNS]
+  header = NAME_COLUMNS + ["reference" + c[0].upper() + c[1:] for c in REF_COLUMNS]
+  idx, rows = tsv_rows(zf, "NameUsage.tsv")
+  g = getter(idx)
+  written = with_ref = 0
+  os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)
+  with open(path, "w", encoding="utf-8", newline="") as f:
+    f.write("\t".join(header) + "\n")
+    for row in rows:
+      uid = g(row, "ID")
+      if uid not in chosen:
+        continue
+      year, source = chosen[uid]
+      rec = {c: g(row, c) for c in NAME_COLUMNS}
+      rec["year"], rec["yearSource"] = str(year), source
+      ref = refs.get(rec["nameReferenceID"])
+      with_ref += ref is not None
+      vals = [rec[c] for c in NAME_COLUMNS] + (ref or [""] * len(REF_COLUMNS))
+      f.write("\t".join(clean(v) for v in vals) + "\n")
+      written += 1
+  return written, with_ref
 
 
 def botanical(code, group, vocab):
@@ -515,8 +563,11 @@ def ancestors(group, vocab):
   return out
 
 
-def count(cands, refs, vocab, year_range, skipped, sources, assigned, by_rank):
-  """An explicit year range replaces the default MIN_YEAR - THIS_YEAR window that drops bad data."""
+def count(cands, refs, vocab, year_range, skipped, sources, assigned, by_rank, chosen=None):
+  """
+  An explicit year range replaces the default MIN_YEAR - THIS_YEAR window that drops bad data.
+  With a chosen dict, every counted usage id is recorded there with its year and where the year came from.
+  """
   first = year_range[0] if year_range[0] is not None else MIN_YEAR
   last = year_range[1] if year_range[1] is not None else THIS_YEAR
   per_name = []
@@ -531,6 +582,8 @@ def count(cands, refs, vocab, year_range, skipped, sources, assigned, by_rank):
       continue
     per_name.append((year, group, cand[4]))
     sources[source] += 1
+    if chosen is not None:
+      chosen[uid] = (year, source)
   if not per_name:
     raise SystemExit("No original descriptions with a usable year found")
   # by default the table spans the years found, an explicit range is kept as given
@@ -877,6 +930,8 @@ def main():
   ap.add_argument("--work", default=os.path.expanduser("~/.cache/clb-exports"), help="download cache for export archives")
   ap.add_argument("--api", default=os.environ.get("CLB_API", "https://api.checklistbank.org"))
   ap.add_argument("--coldp-zip", help="use this local extended ColDP archive instead of downloading one")
+  ap.add_argument("--names", metavar="FILE", help="also write every counted name with its year, taxGroup, source "
+                                                  "and reference to this TSV")
   args = ap.parse_args()
   year_range = parse_years(args.years)
 
@@ -907,7 +962,13 @@ def main():
     refs = read_reference_years(zf, {c[3] for c in cands.values() if c[3]})
 
   assigned, by_rank = Counter(), Counter()
-  lo, hi, counts = count(cands, refs, vocab, year_range, skipped, sources, assigned, by_rank)
+  chosen = {} if args.names else None
+  n_names = n_with_ref = 0
+  lo, hi, counts = count(cands, refs, vocab, year_range, skipped, sources, assigned, by_rank, chosen)
+  if args.names:
+    log("Writing the names ...")
+    with zipfile.ZipFile(coldp) as zf:
+      n_names, n_with_ref = write_names(zf, args.names, chosen, cands)
   years = list(range(lo, hi + 1))
   ordered = [g for g in vocab if g in counts] + sorted(g for g in counts if g not in vocab and g not in ("total", "unknown"))
   columns = ["total"] + ordered + (["unknown"] if "unknown" in counts else [])
@@ -958,6 +1019,8 @@ def main():
   for source, n in sorted(sources.items(), key=lambda kv: -kv[1]):
     print(f"  {source:<55} {n:>10,}")
   print(f"\nTSV:    {tsv}\nReport: {report}\nSVGs:   {os.path.join(out, 'svg')}/")
+  if args.names:
+    print(f"Names:  {args.names} ({n_names:,} names, {n_with_ref:,} with a reference)")
 
 
 if __name__ == "__main__":
