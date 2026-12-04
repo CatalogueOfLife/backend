@@ -141,7 +141,10 @@ When the matched source usage is a synonym whose accepted taxon is ranked below 
 project usage, that **accepted taxon is imported as well**, together with its source ancestor chain.
 This applies to a project usage that is accepted (to be demoted) as much as to one that is a synonym
 already - which is what a demoted usage is on the next run, after `deleteOld` removed the accepted it
-pointed at.
+pointed at. An infraspecific accepted taxon brings the accepted taxa between it and its species, the
+species included, unless the project holds them. It used to go right into the genus: 45 of the 56
+`PARENT_SPECIES_MISSING` issues of the Archis release 317046 were such imports, *Argentina anserina*
+subsp. *anserina* among them. The species brings nothing else: its other infraspecific taxa are not imported.
 
 #### 2c. `insertAncestorsTopDown`
 

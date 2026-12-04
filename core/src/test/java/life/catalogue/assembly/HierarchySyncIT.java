@@ -1183,30 +1183,51 @@ public class HierarchySyncIT {
   }
 
   /**
-   * An infraspecific accepted whose species the project does not hold goes under the genus. Its direct source
-   * parent is never imported, so insertion order and parent have to follow the source chain.
+   * An infraspecific accepted whose species the project does not hold brings its species. It used to go right into
+   * the genus: 45 of the 56 PARENT_SPECIES_MISSING issues of Archis release 317046 were such imports. The species
+   * brings nothing else, its other infraspecific taxa stay in the source.
    */
   @Test
-  public void importedInfraspecificAcceptedNestsUnderGenus() throws Exception {
+  public void importedInfraspecificAcceptedNestsUnderImportedSpecies() throws Exception {
     final String T_Arm_crista_cristata = "T_Arm_crista_cristata";
+    final String T_Arm_crista_crista = "T_Arm_crista_crista";
     final String T_Gyr_crista_cristata = "T_Gyr_crista_cristata";
     final String P_Gyr_crista_cristata = "p_Gyr_crista_cristata";
     populateArmigerCrista(null);
     insertTaxon(targetKey, T_Arm_crista_cristata, T_Arm_crista, Rank.SUBSPECIES, "Armiger crista cristata");
+    insertTaxon(targetKey, T_Arm_crista_crista, T_Arm_crista, Rank.SUBSPECIES, "Armiger crista crista");
     insertSynonym(targetKey, T_Gyr_crista_cristata, T_Arm_crista_cristata, Rank.SUBSPECIES, "Gyraulus crista cristata");
     insertTaxonWithIdentifier(PROJECT_KEY, P_Gyr_crista_cristata, null, Rank.SUBSPECIES, "Gyraulus crista cristata", T_Gyr_crista_cristata);
 
     runHierarchySync();
+    final String speciesId = assertCristataUnderImportedSpecies(P_Gyr_crista_cristata);
+    final int taxa = countDataset(PROJECT_KEY, false);
 
+    runHierarchySync();
+    assertEquals("a re-run keeps the id of the imported species", speciesId, assertCristataUnderImportedSpecies(P_Gyr_crista_cristata));
+    assertEquals("a re-run must not duplicate taxa", taxa, countDataset(PROJECT_KEY, false));
+  }
+
+  /**
+   * @return the id of the imported species
+   */
+  private String assertCristataUnderImportedSpecies(String gyrId) {
     NameUsageBase armiger = getByName(PROJECT_KEY, Rank.GENUS, "Armiger");
     assertNotNull(armiger);
+    NameUsageBase species = getByName(PROJECT_KEY, Rank.SPECIES, "Armiger crista");
+    assertNotNull("the species of the missing infraspecific accepted should have been imported", species);
+    assertTrue(species.getStatus().isTaxon());
+    assertEquals(hierarchySector.getId(), species.getSectorKey());
+    assertEquals(armiger.getId(), species.getParentId());
     NameUsageBase accepted = getByName(PROJECT_KEY, Rank.SUBSPECIES, "Armiger crista cristata");
     assertNotNull("the missing infraspecific accepted should have been imported", accepted);
-    assertEquals("it nests under the genus, as its species is not in the project", armiger.getId(), accepted.getParentId());
-    assertNull("the species is not imported", getByName(PROJECT_KEY, Rank.SPECIES, "Armiger crista"));
-    NameUsageBase gyr = getByID(PROJECT_KEY, P_Gyr_crista_cristata);
+    assertEquals("it nests under its imported species", species.getId(), accepted.getParentId());
+    assertNull("the other infraspecific taxa of the species are not imported",
+      getByName(PROJECT_KEY, Rank.SUBSPECIES, "Armiger crista crista"));
+    NameUsageBase gyr = getByID(PROJECT_KEY, gyrId);
     assertTrue(gyr.getStatus().isSynonym());
     assertEquals(accepted.getId(), gyr.getParentId());
+    return species.getId();
   }
 
   /**
@@ -1870,6 +1891,11 @@ public class HierarchySyncIT {
     n.setCode(NomCode.ZOOLOGICAL);
     if (rank.isGenusOrSuprageneric()) {
       n.setUninomial(scientificName);
+    } else if (rank.isInfraspecific() && scientificName.split(" ").length == 3) {
+      String[] parts = scientificName.split(" ");
+      n.setGenus(parts[0]);
+      n.setSpecificEpithet(parts[1]);
+      n.setInfraspecificEpithet(parts[2]);
     } else {
       String[] parts = scientificName.split(" ", 2);
       n.setGenus(parts[0]);

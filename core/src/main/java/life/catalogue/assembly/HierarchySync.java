@@ -96,7 +96,8 @@ import org.slf4j.LoggerFactory;
  *       sit at the bottom regardless of tree position). Every inserted record is tagged with the
  *       sector's id and {@link Sector.Mode#HIERARCHY}, plus a source-dataset identifier so future
  *       runs can match by id. When a match is a source synonym whose accepted taxon below genus has no
- *       project equivalent, that accepted is imported too, so phase 2 can demote to it (backend#1582).
+ *       project equivalent, that accepted is imported too, so phase 2 can demote to it (backend#1582), together
+ *       with the accepted taxa up to its species.
  *       Finally each project usage accepted in both project and source is rewired to its closest
  *       project ancestor; synonyms and usages about to be demoted are intentionally not rewired
  *       (their {@code parent_id} must end up pointing at an accepted taxon, not a higher-rank
@@ -779,6 +780,10 @@ public class HierarchySync extends SectorRunnable {
    * so phase 2 has something to demote the project usage to, and records its source ancestors to place it under.
    * Accepted taxa of genus rank or higher are collected as ordinary ancestors already.
    *
+   * <p>An infraspecific accepted brings the accepted taxa above it up to its species, unless the project holds one of
+   * them, so it is not left directly in the genus without its species: 45 of the 56 PARENT_SPECIES_MISSING issues of
+   * the Archis release 317046 were such imports.
+   *
    * @param chain the source classification of the matched synonym, starting with the synonym itself
    */
   private void collectMissingAccepted(List<SimpleNameCached> chain, Map<String, SimpleNameCached> ancestors) {
@@ -786,9 +791,17 @@ public class HierarchySync extends SectorRunnable {
     if (acc.getStatus() == null || !acc.getStatus().isTaxon()) return;
     Rank rank = acc.getRank();
     if (rank == null || !rank.notOtherOrUnranked() || rank.higherOrEqualsTo(Rank.GENUS)) return;
-    if (matchReverse.containsKey(acc.getId())) return; // a project usage is matched to it, phase 2 resolves that one
-    ancestors.putIfAbsent(acc.getId(), acc);
-    acceptedChains.computeIfAbsent(acc.getId(), k -> chain.subList(2, chain.size()).stream().map(SimpleName::getId).toList());
+    // walk up from the accepted to its species, stopping at anything the project holds already
+    for (int i = 1; i < chain.size(); i++) {
+      SimpleNameCached t = chain.get(i);
+      if (i > 1 && (t.getRank() == null || !(t.getRank() == Rank.SPECIES || t.getRank().isInfraspecific()))) break;
+      if (t.getStatus() == null || !t.getStatus().isTaxon()) break;
+      if (matchReverse.containsKey(t.getId())) break; // a project usage is matched to it, phase 2 resolves that one
+      ancestors.putIfAbsent(t.getId(), t);
+      final int parentIdx = i + 1;
+      acceptedChains.computeIfAbsent(t.getId(), k -> chain.subList(parentIdx, chain.size()).stream().map(SimpleName::getId).toList());
+      if (t.getRank() == Rank.SPECIES) break;
+    }
   }
 
   /**
