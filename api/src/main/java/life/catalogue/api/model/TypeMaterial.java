@@ -77,7 +77,7 @@ public class TypeMaterial extends DatasetScopedEntity<String> implements Verbati
     final String concat = "; ";
     StringBuilder sb = new StringBuilder();
     if (tm.getCountry() != null) {
-      sb.append(tm.getCountry().getName().toUpperCase());
+      sb.append(tm.getCountry().getShortName().toUpperCase());
       sb.append(" • ");
     }
     if (tm.getSex() != null) {
