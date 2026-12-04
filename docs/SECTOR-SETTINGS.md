@@ -154,15 +154,16 @@ stored the way the code writes it today, and every regular expression compiles. 
 string mean not set and are compliant.
 
 A sync, merge or hierarchy, refuses to run when the stored settings of its sector or of a profile matching it are not
-compliant. It checks them as stored, before any reader sees them, and the error names where each problem is and the
-key it is about:
+compliant. It checks them when it starts, as stored, before any reader sees them, and fails with an error that names
+where each problem is and the key it is about:
 
 ```
 Sector 3:42 cannot be synced, its stored settings do not fit the current code: profile 7: rank: unknown setting
 ```
 
-Requesting the sync of such a sector answers 400, a sync of all sectors skips it and logs why. A sync already queued
-fails when it starts. Deleting a sector does not look at settings.
+The sync is requested and queued like any other and fails before it changed anything, so the sector keeps its content
+and the failed attempt with its error is in the sector's sync history. An extended release fails that one merge sector,
+or the whole release if it is configured to fail on sync errors. Deleting a sector does not look at settings.
 
 The rw server checks every stored settings object once when it starts, in the background: those of all sectors and
 sector profiles, of projects and releases alike, and the `settings` of all datasets, deleted ones included. For a

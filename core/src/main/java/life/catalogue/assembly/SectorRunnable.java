@@ -314,6 +314,11 @@ abstract class SectorRunnable extends BackgroundJob {
   }
 
   void init(boolean loadChildSectors) throws Exception {
+    if (requiresCompliantSettings()) {
+      try (SqlSession session = factory.openSession(true)) {
+        assertCompliantSettings(session);
+      }
+    }
     // load latest version of the sector again to get the latest target ids
     sector = loadSectorAndUpdateDatasetImport(validateSector);
     loadDecisions();
@@ -326,6 +331,8 @@ abstract class SectorRunnable extends BackgroundJob {
   /**
    * @return true if the stored settings of the sector and its matching profiles must fit the current code,
    * see SettingsCompliance. The readers skip unknown keys, so a renamed setting would otherwise be ignored silently.
+   * The settings are checked when the job starts, so a refused sync fails like any other, before it changed anything:
+   * it is recorded in the sector's sync history, and an XRelease fails that one sector.
    * Deletions do not care about settings.
    */
   protected boolean requiresCompliantSettings() {
@@ -348,16 +355,14 @@ abstract class SectorRunnable extends BackgroundJob {
       }
     }
     if (!problems.isEmpty()) {
-      throw new IllegalArgumentException("Sector " + sectorKey + " cannot be synced, its stored settings do not fit the current code: "
+      throw new IllegalArgumentException("Sector " + sectorKey.getDatasetKey() + ":" + sectorKey.getId()
+        + " cannot be synced, its stored settings do not fit the current code: "
         + String.join("; ", problems));
     }
   }
 
   protected Sector loadSectorAndUpdateDatasetImport(boolean validate) {
     try (SqlSession session = factory.openSession(true)) {
-      if (requiresCompliantSettings()) {
-        assertCompliantSettings(session);
-      }
       SectorMapper sm = session.getMapper(SectorMapper.class);
       Sector s = sm.get(sectorKey);
       if (s == null) {

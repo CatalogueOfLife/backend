@@ -223,9 +223,11 @@ Found on the way:
 - **Readers fail on values, not only skip keys.** An enum value no constant matches makes the jsonb type handlers
   throw, so a sync used to die in the mapper before it could check anything. The sync therefore checks the settings as
   stored, before any reader: the sector's raw jsonb and that of the profiles matching it, selected with the profile
-  mapper's own selector SQL. A sync is refused when it is built, so the request answers 400, and again when it starts.
-  Requests that read whole sectors first - all sectors of a project or of a source dataset - still fail on such a value
-  with a mapper error; only removing a constant without migrating leads there, and the startup check names the row.
+  mapper's own selector SQL. The check runs when the sync starts, not when it is built: a refusal at construction left
+  no trace in the sector's sync history, aborted a whole XRelease instead of failing its sector, and had the sync
+  scheduler retry the sector without pause. Building a sync and the requests that read whole sectors first - all
+  sectors of a project or of a source dataset, the scheduler's outdated sectors - still fail on an unreadable value with
+  a mapper error; only removing a constant without migrating leads there, and the startup check names the row.
 - **Unset reads differently.** The old `ranks` column defaulted to an empty array, the jsonb object leaves the key
   out, so an unset ranks setting reads as null. A null among the blocked names is kept by jsonb where the array
   handler dropped it; `NameBlocklist` skips it. Both mean the same to the sync.

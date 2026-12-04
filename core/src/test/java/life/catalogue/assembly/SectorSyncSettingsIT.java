@@ -4,11 +4,15 @@ import life.catalogue.TestDataRules;
 import life.catalogue.api.model.DSID;
 import life.catalogue.api.model.NameUsageBase;
 import life.catalogue.api.model.Sector;
+import life.catalogue.api.model.SectorImport;
 import life.catalogue.api.model.SectorProfile;
+import life.catalogue.api.model.SimpleNameLink;
 import life.catalogue.api.vocab.DataFormat;
 import life.catalogue.api.vocab.Datasets;
 import life.catalogue.api.vocab.JobStatus;
 import life.catalogue.api.vocab.Users;
+import life.catalogue.dao.JobDao;
+import life.catalogue.db.mapper.SectorImportMapper;
 import life.catalogue.db.mapper.SectorMapper;
 import life.catalogue.db.mapper.SectorProfileMapper;
 import life.catalogue.junit.*;
@@ -16,6 +20,7 @@ import life.catalogue.junit.*;
 import org.gbif.nameparser.api.Rank;
 
 import java.io.IOException;
+import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Statement;
 
@@ -107,65 +112,93 @@ public class SectorSyncSettingsIT extends SectorSyncTestBase {
     }
   }
 
-  @Test
-  public void staleProfileKeyRefusesSync() throws Exception {
-    var key = dipteraSector();
-    staleProfile();
-    var e = assertThrows(IllegalArgumentException.class,
-      () -> SyncFactoryRule.getFactory().project(key, null, TestDataRule.TEST_USER.getKey()));
-    assertTrue(e.getMessage(), e.getMessage().contains("profile " + everySector.getId() + ": rank:"));
-    // the readers skip the unknown key
-    assertNotNull(read(key));
-  }
-
-  @Test
-  public void staleSectorKeyRefusesSync() throws Exception {
-    var key = dipteraSector();
-    staleSector(key);
-    var e = assertThrows(IllegalArgumentException.class,
-      () -> SyncFactoryRule.getFactory().project(key, null, TestDataRule.TEST_USER.getKey()));
-    assertTrue(e.getMessage(), e.getMessage().contains("sector: rank:"));
-    assertNotNull(read(key));
-  }
-
-  @Test
-  public void unreadableProfileValueRefusesSync() throws Exception {
-    var key = dipteraSector();
-    execute("UPDATE sector_profile SET settings = '{\"ranks\":[\"specie\"]}' WHERE dataset_key=" + Datasets.COL + " AND id=" + everySector.getId());
-    var e = assertThrows(IllegalArgumentException.class,
-      () -> SyncFactoryRule.getFactory().project(key, null, TestDataRule.TEST_USER.getKey()));
-    assertTrue(e.getMessage(), e.getMessage().contains("profile " + everySector.getId() + ": ranks:"));
-  }
-
-  @Test
-  public void unreadableSectorValueRefusesSync() throws Exception {
-    var key = dipteraSector();
-    execute("UPDATE sector SET settings = '{\"code\":\"botanic\"}' WHERE dataset_key=" + key.getDatasetKey() + " AND id=" + key.getId());
-    var e = assertThrows(IllegalArgumentException.class,
-      () -> SyncFactoryRule.getFactory().project(key, null, TestDataRule.TEST_USER.getKey()));
-    assertTrue(e.getMessage(), e.getMessage().contains("sector: code:"));
+  private static SectorSync project(DSID<Integer> key) {
+    return SyncFactoryRule.getFactory().project(key, null, TestDataRule.TEST_USER.getKey());
   }
 
   /**
-   * Settings broken while the sync waits in the queue fail it when it runs.
+   * A refused sync is accepted and queued like any other, fails when it starts, before it changed anything,
+   * and is recorded in the sector's sync history with the message.
    */
-  @Test
-  public void settingsBrokenAfterSubmitFailSync() throws Exception {
-    var key = dipteraSector();
-    var sync = SyncFactoryRule.getFactory().project(key, null, TestDataRule.TEST_USER.getKey());
-    staleSector(key);
-    sync.run();
+  private static SectorImport assertRefused(DSID<Integer> key, SectorRunnable sync, String... expected) throws SQLException {
     assertEquals(JobStatus.FAILED, sync.getStatus());
-    assertTrue(sync.getState().getError(), sync.getState().getError().contains("sector: rank:"));
+    var error = sync.getState().getError();
+    assertTrue(error, error.contains("Sector " + key.getDatasetKey() + ":" + key.getId()
+      + " cannot be synced, its stored settings do not fit the current code: "));
+    for (var exp : expected) {
+      assertTrue(error, error.contains(exp));
+    }
+    try (SqlSession session = SqlSessionFactoryRule.getSqlSessionFactory().openSession(true)) {
+      var si = session.getMapper(SectorImportMapper.class).get(key, sync.getState().getAttempt());
+      assertNotNull("the refused attempt is in the sync history", si);
+      assertNull("a refused sync never touched the sector's content", si.getNameCount());
+      // read as stored, a value no reader can read fails SectorMapper.get
+      try (Statement st = session.getConnection().createStatement();
+           ResultSet rs = st.executeQuery("SELECT sync_attempt FROM sector WHERE dataset_key=" + key.getDatasetKey() + " AND id=" + key.getId())
+      ) {
+        assertTrue(rs.next());
+        rs.getInt(1);
+        assertTrue("the sector keeps pointing at its last successful attempt, none", rs.wasNull());
+      }
+      return si;
+    }
   }
 
   @Test
-  public void hierarchySyncRefusesToo() throws Exception {
+  public void staleProfileKeyFailsSync() throws Exception {
     var key = dipteraSector();
     staleProfile();
-    var e = assertThrows(IllegalArgumentException.class,
-      () -> SyncFactoryRule.getFactory().hierarchy(key, null, TestDataRule.TEST_USER.getKey()));
-    assertTrue(e.getMessage(), e.getMessage().contains("profile " + everySector.getId() + ": rank:"));
+    var sync = project(key);
+    sync.run();
+    assertRefused(key, sync, "profile " + everySector.getId() + ": rank:");
+  }
+
+  @Test
+  public void staleSectorKeyFailsSync() throws Exception {
+    var key = dipteraSector();
+    staleSector(key);
+    var sync = project(key);
+    sync.run();
+    assertRefused(key, sync, "sector: rank:");
+  }
+
+  /**
+   * Values no reader can read are named too, the settings are checked as stored before any reader sees them.
+   * Here they break while the sync waits in the queue.
+   */
+  @Test
+  public void unreadableValuesFailSync() throws Exception {
+    var key = dipteraSector();
+    var sync = project(key);
+    execute("UPDATE sector SET settings = '{\"code\":\"botanic\"}' WHERE dataset_key=" + key.getDatasetKey() + " AND id=" + key.getId());
+    execute("UPDATE sector_profile SET settings = '{\"ranks\":[\"specie\"]}' WHERE dataset_key=" + Datasets.COL + " AND id=" + everySector.getId());
+    sync.run();
+    assertRefused(key, sync, "sector: code:", "profile " + everySector.getId() + ": ranks:");
+  }
+
+  /**
+   * An XRelease merges its sectors with runEmbedded and fails a sector whose sync did not finish,
+   * so a refusal must end as a failed job, not as an exception. With its job persisted, as the executor and
+   * an XRelease do, the error is in the sector's sync history.
+   */
+  @Test
+  public void embeddedSyncFails() throws Exception {
+    var key = dipteraSector();
+    staleProfile();
+    var sync = project(key);
+    sync.runEmbedded(new JobDao(SqlSessionFactoryRule.getSqlSessionFactory()));
+    var si = assertRefused(key, sync, "profile " + everySector.getId() + ": rank:");
+    assertTrue(si.getError(), si.getError().contains("cannot be synced, its stored settings do not fit the current code: profile "
+      + everySector.getId() + ": rank: unknown setting"));
+  }
+
+  @Test
+  public void hierarchySyncFailsToo() throws Exception {
+    var key = createSector(Sector.Mode.HIERARCHY, dataRule.mapKey(DataFormat.COLDP, 14), (SimpleNameLink) null, null);
+    staleProfile();
+    var sync = SyncFactoryRule.getFactory().hierarchy(key, null, TestDataRule.TEST_USER.getKey());
+    sync.run();
+    assertRefused(key, sync, "profile " + everySector.getId() + ": rank:");
   }
 
   @Test
