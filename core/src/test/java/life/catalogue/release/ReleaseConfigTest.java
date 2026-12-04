@@ -35,8 +35,8 @@ public class ReleaseConfigTest {
 
     assertNotNull(cfg);
     assertNotNull(cfg.metadata.alias);
-    // we also allow the annual alias without the month
-    if (!cfg.metadata.alias.equals("COL{date,yy}")) {
+    // we also allow the annual alias without the month, optionally marked as the base release
+    if (!cfg.metadata.alias.equals("COL{date,yy}") && !cfg.metadata.alias.equals("COL{date,yy} BR")) {
       assertEquals("COL{date,yy.M}", cfg.metadata.alias);
     }
     assertNotNull(cfg.metadata.title);
