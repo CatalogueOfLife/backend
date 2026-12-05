@@ -235,6 +235,15 @@ DELETE FROM name_usage_archive_match m USING name_usage_archive a
   WHERE m.dataset_key = a.dataset_key AND m.usage_id = a.id AND a.n_type = 'FORMULA';
 ```
 then `POST /admin/rematch/missing` on the rw server.
+On prod that rematch failed on 2026-11-24 after 4 minutes (`temporary file size exceeds temp_file_limit`): it searched
+the whole `name` table for names without a match in one query and never reached the archive, so the next base release
+(667) skipped 12,154 archived formula ids. `/admin/rematch/missing` now goes dataset by dataset and carries on past a
+failing one. To repair the COL archive alone run `POST /admin/rematch?datasetKey=3&missingOnly=true`, which also
+matches the missing archived names of the project, then check that this is close to 0:
+```sql
+SELECT count(*) FROM name_usage_archive a WHERE a.dataset_key = 3 AND NOT EXISTS
+  (SELECT 1 FROM name_usage_archive_match m WHERE m.dataset_key = 3 AND m.usage_id = a.id);
+```
 
 #### 2026-11-17 leftovers of earlier migrations removed
 Building the release bundle of COL26.10 XR copies prod data into a database made from dbschema.sql, which found

@@ -36,13 +36,19 @@ public class DatasetMatcher extends BaseMatcher {
   /**
    * Matches all names of an entire dataset and updates its name index id and issues in postgres
    *
+   * DatasetDataChanged is published only if a match record was written or removed: it rebuilds the dataset's usage
+   * matcher and bans its pages in varnish, which a rematch of every dataset must not do for the many that had nothing
+   * to match. A failed match publishes too if it already committed changes.
+   *
    * @param allowInserts if true allows inserts into the names index
    * @param onlyMissingMatches if true only names without an existing matching record will be re-matched
+   * @return true if any name or archived name match was created, changed or removed
    */
-  public void match(int datasetKey, boolean allowInserts, boolean onlyMissingMatches, int userKey) throws RuntimeException {
+  public boolean match(int datasetKey, boolean allowInserts, boolean onlyMissingMatches, int userKey) throws RuntimeException {
+    final int updatedBefore = updated;
+    int orphans = 0;
     try {
       final int totalBefore = total;
-      final int updatedBefore = updated;
       final int nomatchBefore = nomatch;
       final int archivedBefore = archived;
 
@@ -91,19 +97,22 @@ public class DatasetMatcher extends BaseMatcher {
           if (del > 0) {
             LOG.info("Removed {} orphaned name matches for {}", del, datasetKey);
             session.commit();
+            orphans += del;
           }
           del = session.getMapper(ArchivedNameUsageMatchMapper.class).deleteOrphans(datasetKey);
           if (del > 0) {
             LOG.info("Removed {} orphaned name archive matches for {}", del, datasetKey);
+            orphans += del;
           }
           session.commit();
         }
       }
     } finally {
-      if (bus != null) {
+      if (bus != null && (updated > updatedBefore || orphans > 0)) {
         bus.publish(new DatasetDataChanged(datasetKey, userKey));
       }
     }
+    return updated > updatedBefore || orphans > 0;
   }
 
   public int getDatasets() {
