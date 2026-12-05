@@ -13,12 +13,15 @@ import life.catalogue.assembly.SectorSyncIT;
 import life.catalogue.assembly.SyncFactoryRule;
 import life.catalogue.common.io.Resources;
 import life.catalogue.concurrent.BackgroundJob;
+import life.catalogue.concurrent.DatasetBlockedException;
+import life.catalogue.concurrent.DatasetLock;
 import life.catalogue.concurrent.EmailNotificationTemplateTest;
 import life.catalogue.concurrent.JobExecutor;
 import life.catalogue.config.MatchingConfig;
 import life.catalogue.config.ReleaseConfig;
 import life.catalogue.dao.DatasetImportDao;
 import life.catalogue.dao.DatasetInfoCache;
+import life.catalogue.dao.NameUsageArchiver;
 import life.catalogue.dao.ReferenceDao;
 import life.catalogue.db.mapper.DatasetMapper;
 import life.catalogue.db.mapper.DatasetSourceMapper;
@@ -44,6 +47,7 @@ import java.sql.Connection;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.UUID;
 
 import org.apache.ibatis.session.SqlSession;
 import org.junit.Rule;
@@ -386,6 +390,52 @@ public class ProjectReleaseIT extends ProjectBaseIT {
     release.run();
     assertEquals(JobStatus.FAILED, release.getStatus());
     assertTrue(release.getError().getMessage(), release.getError().getMessage().contains("[13]"));
+  }
+
+  /**
+   * A release started while another one of the project is still being archived on publish waits for it instead of
+   * failing: the PublishReleaseJob locks the release it archives, and the release job blocks on that lock before it locks
+   * or creates anything, so the executor can park it and run it again once the archiving is done.
+   */
+  @Test
+  public void releaseWaitsForArchiving() throws Exception {
+    try (SqlSession session = SqlSessionFactoryRule.getSqlSessionFactory().openSession(true)) {
+      session.getConnection().createStatement().execute(
+        "UPDATE name_usage_archive SET release_keys = array_remove(release_keys, 13) WHERE dataset_key=" + projectKey);
+    }
+    final int releasesBefore = countReleases();
+    // a PublishReleaseJob archiving release 13
+    final UUID publishing = UUID.randomUUID();
+    assertNull(DatasetLock.tryLock(13, publishing, DatasetLock.Mode.SHARED));
+    ProjectRelease release = buildRelease();
+    try {
+      var e = assertThrows(DatasetBlockedException.class, release::run);
+      assertEquals(13, e.datasetKey);
+      assertEquals(publishing, e.blockedBy);
+      assertEquals(JobStatus.BLOCKED, release.getStatus());
+      // a blocked run gets no onFinish, so it must leave nothing behind
+      assertEquals(releasesBefore, countReleases());
+      assertTrue(DatasetLock.holders(release.datasetKey()).isEmpty());
+
+      new NameUsageArchiver(SqlSessionFactoryRule.getSqlSessionFactory()).archiveRelease(13);
+    } finally {
+      DatasetLock.unlock(13, publishing);
+    }
+
+    // the executor runs the parked job again once release 13 got unlocked
+    release.run();
+    assertEquals("release failed: " + release.getError(), JobStatus.FINISHED, release.getStatus());
+    assertEquals(releasesBefore + 1, countReleases());
+  }
+
+  private int countReleases() throws Exception {
+    try (SqlSession session = SqlSessionFactoryRule.getSqlSessionFactory().openSession(true);
+         var rs = session.getConnection().createStatement().executeQuery(
+           "SELECT count(*) FROM dataset WHERE deleted IS NULL AND source_key=" + projectKey)
+    ) {
+      rs.next();
+      return rs.getInt(1);
+    }
   }
 
 }

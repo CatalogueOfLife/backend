@@ -58,7 +58,14 @@ public class ReleasePublishedHandler implements OutboxHandler {
       throw new RetryLaterException("The job executor is not running");
     }
     var job = new PublishReleaseJob(key, entry.getCreatedBy(), rCfg, eCfg, dCfg, factory, matcherFactory, httpClient, executor);
-    executor.submit(job);
+    // locked already while it is queued, so a release of the project started meanwhile waits for the archiving
+    job.lockRelease();
+    try {
+      executor.submit(job);
+    } catch (RuntimeException e) {
+      job.unlockRelease();
+      throw e;
+    }
     LOG.info("Submitted job {} to publish release {}", job.getKey(), key);
   }
 }

@@ -45,9 +45,18 @@ public abstract class DatasetBlockingJob extends DatasetJob {
 
   protected abstract void runWithLock() throws Exception;
 
+  /**
+   * Called before the job locks its dataset. A job that must wait for another dataset first, e.g. a release for the
+   * archiving of a just published one, throws a DatasetBlockedException for it here and is parked like a job finding its
+   * own dataset locked. It holds no lock yet, so a blocked job leaves nothing behind: a blocked run gets no onFinish.
+   */
+  protected void beforeLock() throws Exception {
+  }
+
   @Override
   public final void execute() throws Exception {
     checkIfCancelled();
+    beforeLock();
     if (!skipLock) {
       UUID holder = DatasetLock.tryLock(datasetKey, getKey(), lockMode());
       if (holder != null) {

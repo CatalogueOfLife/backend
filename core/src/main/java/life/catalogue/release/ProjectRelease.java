@@ -13,6 +13,8 @@ import life.catalogue.common.io.HttpUtils;
 import life.catalogue.common.text.CitationUtils;
 import life.catalogue.common.util.LoggingUtils;
 import life.catalogue.common.util.YamlUtils;
+import life.catalogue.concurrent.DatasetBlockedException;
+import life.catalogue.concurrent.DatasetLock;
 import life.catalogue.config.ReleaseAction;
 import life.catalogue.config.ReleaseConfig;
 import life.catalogue.dao.*;
@@ -112,17 +114,36 @@ public class ProjectRelease extends AbstractProjectCopy {
   }
 
   /**
+   * A release started right after another one of the project was published waits for its archiving instead of failing
+   * on it in assertReleasesArchived(): the PublishReleaseJob holds a lock on the release from its submission until it is
+   * archived, and the executor parks this job, holding no worker, until that lock is released.
+   * It runs before this job locks or creates anything, as a blocked run gets no onFinish to clean up.
+   */
+  @Override
+  protected void beforeLock() {
+    for (int key : new NameUsageArchiver(factory).unarchivedReleases(projectKey)) {
+      var holders = DatasetLock.holders(key);
+      if (!holders.isEmpty()) {
+        LOG.info("Wait for published release {} of project {} to be archived by job {}", key, projectKey, holders);
+        setStep("waiting for release " + key + " to be archived");
+        throw new DatasetBlockedException(holders.iterator().next(), key);
+      }
+    }
+  }
+
+  /**
    * Every public release of the project has to be in the name usage archive before ids are mapped: the id sequence starts
    * above the highest archived id, so the ids only an unarchived release carries could be issued again to other names.
-   * Publishing archives a release; this catches the ones whose archiving failed or never happened.
-   * It runs once the release dataset and its import metrics exist, which the error handling of a failed job expects.
+   * Publishing archives a release, and beforeLock() waits while that happens; this catches the ones whose archiving
+   * failed or never happened. It runs once the release dataset and its import metrics exist, which the error handling
+   * of a failed job expects.
    */
   private void assertReleasesArchived() {
     var missing = new NameUsageArchiver(factory).unarchivedReleases(projectKey);
     if (!missing.isEmpty()) {
       throw new IllegalStateException(String.format("Public releases %s of project %s are missing from the name usage archive, "
-          + "so their identifiers could be issued again. If one was just published, wait for its archiving on publish to finish; "
-          + "otherwise archive them first with POST /admin/archive/refresh?projectKey=%s",
+          + "so their identifiers could be issued again. No job is archiving them, archive them first with "
+          + "POST /admin/archive/refresh?projectKey=%s",
         missing, projectKey, projectKey));
     }
   }

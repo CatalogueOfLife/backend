@@ -413,7 +413,10 @@ step `NameUsageArchiver.archiveRelease` from the `PublishReleaseJob` of the rele
 never deletes a row, is safe to run twice - a rerun after a failure, or the `ArchiveRefreshJob` - and writes the
 release key last, so a key's presence means the release was
 archived completely: base and extended release jobs refuse to start while a public release of their project lacks its
-key. `ArchiveRefreshJob` (`POST /admin/archive/refresh?projectKey=`) refreshes a whole project in place and rematches it
+key. The `PublishReleaseJob` holds a SHARED `DatasetLock` on its release from its submission until it is archived, and a
+release job finding such a locked release unarchived throws a `DatasetBlockedException` for it from
+`DatasetBlockingJob.beforeLock()`, before it locks or creates anything, so the executor parks it until the archiving is
+done instead of failing it. `ArchiveRefreshJob` (`POST /admin/archive/refresh?projectKey=`) refreshes a whole project in place and rematches it
 through the names index. An id a release drops can record which id took it over (`name_usage_archive.superseded_by`,
 staged per release in `usage_id_superseded`). Redirects are decided by the newest generation: on publish its highest
 ranked supplying base and extended release apply their pairs, skipping ids another supplying release of that

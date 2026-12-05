@@ -646,6 +646,40 @@ public class JobExecutorTest {
     }
   }
 
+  /**
+   * A job can block on another dataset than its own before it locks anything, like a release waiting for the archiving
+   * of a just published one. It is parked holding no lock and runs once that other dataset is unlocked.
+   */
+  @Test
+  public void blockedBeforeLock() throws Exception {
+    var ex = singleThreaded();
+    ex.start();
+    var holder = lockDataset7();
+    try {
+      var blocked = new BlockJob(1) {
+        @Override
+        protected void beforeLock() {
+          var holders = DatasetLock.holders(7);
+          if (!holders.isEmpty()) {
+            throw new DatasetBlockedException(holders.iterator().next(), 7);
+          }
+        }
+      };
+      ex.submit(blocked);
+      awaitStatus(blocked, JobStatus.BLOCKED);
+      awaitParked(ex, blocked);
+      assertTrue("a parked job holds no lock on its own dataset", DatasetLock.isLocked(1).isEmpty());
+
+      DatasetLock.unlock(7, holder);
+      awaitStatus(blocked, JobStatus.FINISHED);
+      await("the job finished", () -> finished.contains(blocked.getKey()));
+      await("the job released its own lock", () -> DatasetLock.isLocked(1).isEmpty());
+    } finally {
+      ex.stop();
+      DatasetLock.unlockAll(holder);
+    }
+  }
+
   @Test
   public void cancelLockParked() throws Exception {
     var ex = singleThreaded();

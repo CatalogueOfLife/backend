@@ -7,6 +7,7 @@ import life.catalogue.api.vocab.Datasets;
 import life.catalogue.api.vocab.Setting;
 import life.catalogue.common.io.PathUtils;
 import life.catalogue.concurrent.BackgroundJob;
+import life.catalogue.concurrent.DatasetLock;
 import life.catalogue.concurrent.JobExecutor;
 import life.catalogue.config.ReleaseAction;
 import life.catalogue.config.ReleaseConfig;
@@ -88,25 +89,53 @@ public class PublishReleaseJob extends BackgroundJob {
     return other instanceof PublishReleaseJob prj && prj.releaseKey == releaseKey;
   }
 
+  /**
+   * Takes a shared lock on the release that is held until the release is archived, from the submission of the job on:
+   * a release of the project waits for it in its ProjectRelease.beforeLock() instead of failing on the unarchived release.
+   * Shared, as the exports of the release only read it as well. A release locked exclusively, i.e. being deleted, is not
+   * waited for.
+   */
+  public void lockRelease() {
+    var holder = DatasetLock.tryLock(releaseKey, getKey(), DatasetLock.Mode.SHARED);
+    if (holder != null) {
+      LOG.warn("Release {} is locked by job {}. Releases of its project will not wait for it to be archived", releaseKey, holder);
+    }
+  }
+
+  public void unlockRelease() {
+    DatasetLock.unlock(releaseKey, getKey());
+  }
+
+  @Override
+  protected void onCancelBeforeStart() {
+    unlockRelease();
+  }
+
   @Override
   public void execute() throws Exception {
     final Dataset release;
-    try (SqlSession session = factory.openSession(true)) {
-      release = session.getMapper(DatasetMapper.class).get(releaseKey);
-    }
-    if (release == null || release.getDeleted() != null || release.isPrivat() || !release.getOrigin().isRelease()) {
-      LOG.warn("Dataset {} is no public release (anymore), nothing to publish", releaseKey);
-      return;
-    }
-    LOG.info("Publish {} {} {} from project {}", release.getOrigin(), releaseKey, release.getAliasOrTitle(), release.getSourceKey());
+    lockRelease(); // held already if submitted by the ReleasePublishedHandler
+    try {
+      try (SqlSession session = factory.openSession(true)) {
+        release = session.getMapper(DatasetMapper.class).get(releaseKey);
+      }
+      if (release == null || release.getDeleted() != null || release.isPrivat() || !release.getOrigin().isRelease()) {
+        LOG.warn("Dataset {} is no public release (anymore), nothing to publish", releaseKey);
+        return;
+      }
+      LOG.info("Publish {} {} {} from project {}", release.getOrigin(), releaseKey, release.getAliasOrTitle(), release.getSourceKey());
 
-    if (Datasets.COL == release.getSourceKey()) {
-      publishCOL(release);
-    }
+      if (Datasets.COL == release.getSourceKey()) {
+        publishCOL(release);
+      }
 
-    // the published release enters the project's name usage archive. It is safe to run twice
-    setStep("archiving names");
-    step("archive names", () -> new NameUsageArchiver(factory, new IgnoredReleases(factory)).archiveRelease(releaseKey));
+      // the published release enters the project's name usage archive. It is safe to run twice
+      setStep("archiving names");
+      step("archive names", () -> new NameUsageArchiver(factory, new IgnoredReleases(factory)).archiveRelease(releaseKey));
+    } finally {
+      // a release waiting for the archive can go ahead, the publish actions below need not hold it up
+      unlockRelease();
+    }
 
     // generic hooks for releases
     setStep("publish actions");
