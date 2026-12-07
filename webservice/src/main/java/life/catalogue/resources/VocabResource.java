@@ -60,6 +60,7 @@ public class VocabResource {
     Rank.class, Set.of("speciesOrBelow", "genusOrSuprageneric", "infrageneric", "infragenericStrictly", "infrasubspecific", "cultivarRank")
   );
   private static final String NAME_PROP = "name";
+  private static final String DESCRIPTION_PROP = "description";
   // other shapes of the areas of a gazetteer, each in a subdirectory of the gazetteer named like it
   private static final Set<String> GAZETTEER_VARIANTS = Set.of("eez");
   private final Map<String, Class<Enum>> vocabs;
@@ -557,6 +558,13 @@ public class VocabResource {
 
       if (ignoreFields.containsKey(entry.getClass())) {
         ignoreFields.get(entry.getClass()).forEach(map::remove);
+      }
+      // enums documented in javadoc only, like those of name-parser-api
+      if (map.get(DESCRIPTION_PROP) == null) {
+        String doc = EnumJavadoc.descriptions(entry.getDeclaringClass()).get(entry.name());
+        if (doc != null) {
+          map.put(DESCRIPTION_PROP, doc);
+        }
       }
     } catch (IllegalAccessException | InvocationTargetException e) {
       throw new RuntimeException(e);

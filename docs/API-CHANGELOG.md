@@ -41,6 +41,10 @@ of the first deploy and the commit of the last.
   `3LR` and `3LXR` are unchanged.
 
 ### Added
+- The vocabularies that come from the GBIF name parser, `/vocab/nametype`, `/vocab/rank` and `/vocab/rankgroup`, give
+  a `description` for every value documented in the parser's source code, e.g. what makes a name `informal` or which
+  ranks a rank group spans. It is plain text, with paragraphs, `- ` list items and markdown links. Values without
+  documentation, like most ranks, have no `description`.
 - Sources can declare a name type, so that informal labels like "Large mammal" are not parsed into the species *Large
   mammal*: ColDP `Name.type` and `NameUsage.nameType`, `col:nameType` in a DwC archive and `NT=other` in a TextTree.
   A name declared `other`, `identifier`, `formula` or `placeholder` keeps its name, authorship and rank exactly as

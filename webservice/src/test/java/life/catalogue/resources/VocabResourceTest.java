@@ -5,6 +5,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 
+import life.catalogue.api.vocab.IgnoreReason;
 import life.catalogue.api.vocab.area.Country;
 import life.catalogue.api.vocab.area.Gazetteer;
 import life.catalogue.api.vocab.area.GenericArea;
@@ -362,6 +363,26 @@ public class VocabResourceTest {
     var chordates = r.values("taxgroup").stream().filter(m -> "chordates".equals(m.get("name"))).findFirst().orElseThrow();
     assertEquals(java.util.List.of("Salmo trutta", "Turdus merula", "Rana temporaria"), chordates.get("iconTaxa"));
     assertEquals("https://api.checklistbank.org/vocab/taxgroup/Chordates/icon.svg", chordates.get("iconSVG").toString());
+  }
+
+  @Test
+  public void javadocDescriptions() throws Exception {
+    var r = new VocabResource((File) null, null);
+    var informal = r.value("nametype", "informal").orElseThrow();
+    assertTrue(informal.get("description").toString().startsWith("A variation of a scientific name"));
+    // every rank group is documented
+    for (var group : r.values("rankgroup")) {
+      assertTrue(group.get("name").toString(), group.containsKey("description"));
+    }
+    assertEquals("Used for any other unspecific rank above genera.",
+      r.value("rank", "SUPRAGENERIC_NAME").orElseThrow().get("description"));
+    assertFalse(r.value("rank", "GENUS").orElseThrow().containsKey("description"));
+    assertTrue(r.values("rank").stream().anyMatch(m -> m.containsKey("description")));
+    // an enum with its own description keeps it
+    var reasons = VocabResource.enumList(IgnoreReason.class);
+    for (var ir : IgnoreReason.values()) {
+      assertEquals(ir.getDescription(), reasons.get(ir.ordinal()).get("description"));
+    }
   }
 
   @Test

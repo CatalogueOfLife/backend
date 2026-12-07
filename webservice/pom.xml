@@ -426,6 +426,30 @@
         <!-- cfg is shared in motherpom -->
       </plugin>
       <plugin>
+        <!-- the enums of name-parser-api are documented in javadoc only. Their sources, of the very version on the
+             classpath, are bundled under javadoc/ so that EnumJavadoc can serve them as vocabulary descriptions -->
+        <groupId>org.apache.maven.plugins</groupId>
+        <artifactId>maven-dependency-plugin</artifactId>
+        <executions>
+          <execution>
+            <id>unpack-enum-javadoc</id>
+            <phase>generate-resources</phase>
+            <goals>
+              <goal>unpack-dependencies</goal>
+            </goals>
+            <configuration>
+              <classifier>sources</classifier>
+              <includeGroupIds>org.gbif</includeGroupIds>
+              <includeArtifactIds>name-parser-api</includeArtifactIds>
+              <includes>org/gbif/nameparser/api/*.java</includes>
+              <outputDirectory>${project.build.outputDirectory}/javadoc</outputDirectory>
+              <overWriteReleases>true</overWriteReleases>
+              <overWriteSnapshots>true</overWriteSnapshots>
+            </configuration>
+          </execution>
+        </executions>
+      </plugin>
+      <plugin>
         <groupId>org.apache.maven.plugins</groupId>
         <artifactId>maven-shade-plugin</artifactId>
         <!-- cfg is shared in motherpom -->
