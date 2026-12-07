@@ -448,6 +448,13 @@
 
     <p>The nomenclatural code the name falls under.</p>
 
+    <h4 id="type">type</h4>
+    <p>type: <a href="http://api.checklistbank.org/vocab/nameType">nameType enum</a></p>
+
+    <p>The type of the name, if known. Names are parsed by default, which only <code class="language-plaintext highlighter-rouge">scientific</code> and <code class="language-plaintext highlighter-rouge">informal</code> names can be.
+        A name declared to be <code class="language-plaintext highlighter-rouge">other</code>, <code class="language-plaintext highlighter-rouge">identifier</code>, <code class="language-plaintext highlighter-rouge">formula</code> or <code class="language-plaintext highlighter-rouge">placeholder</code> is not parsed, but kept as given,
+        e.g. an informal label like <em>Large mammal</em> that would otherwise be read as a species.</p>
+
     <h4 id="status">status</h4>
     <p>type: <a href="http://api.checklistbank.org/vocab/nomStatus">nomStatus enum</a></p>
 
@@ -1002,6 +1009,7 @@
             A provisional taxon should be listed as <code class="language-plaintext highlighter-rouge">provisionally accepted</code>.
             Unresolved names which are neither accepted nor synonyms can be listed with status=<code class="language-plaintext highlighter-rouge">bare name</code> in which case only the Name properties are relevant. This corresponds to a lone Name record without a Taxon or Synonym record.</li>
         <li><strong>nameStatus</strong>: corresponds to the nomenclatural name status otherwise given in Name.status.</li>
+        <li><strong>nameType</strong>: corresponds to the name type otherwise given in Name.type.</li>
         <li><strong>nameRemarks</strong>: corresponds to the nomenclatural name remarks otherwise given in Name.remarks.</li>
         <li><strong>genus</strong>: is the taxonomic classification of a name usage and corresponds to Taxon.genus. For synonyms it often is not the same as the genus part of the name</li>
         <li><strong>genericName</strong>: corresponds to the genus field of a name and represents the atomized genus of a scientificName.</li>

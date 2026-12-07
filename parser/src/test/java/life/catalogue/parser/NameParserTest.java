@@ -40,6 +40,39 @@ public class NameParserTest {
 
   NameParser parser = NameParser.PARSER;
 
+  /**
+   * https://github.com/CatalogueOfLife/checklistbank/issues/1769
+   */
+  @Test
+  public void declaredType() throws Exception {
+    var issues = IssueContainer.simple();
+    Name n = NameParser.PARSER.parse(" Large\tmammal", null, Rank.UNRANKED, null, NameType.OTHER, issues).get().getName();
+    assertEquals("Large mammal", n.getScientificName());
+    assertEquals(NameType.OTHER, n.getType());
+    assertEquals(Rank.UNRANKED, n.getRank());
+    assertNull(n.getAuthorship());
+    assertNull(n.getCode());
+    assertFalse(n.isParsed());
+    assertFalse(issues.hasIssues());
+
+    n = NameParser.PARSER.parse("Large mammal", "auct.", Rank.FAMILY, NomCode.ZOOLOGICAL, NameType.PLACEHOLDER, issues).get().getName();
+    assertEquals("Large mammal", n.getScientificName());
+    assertEquals("auct.", n.getAuthorship());
+    assertEquals(NameType.PLACEHOLDER, n.getType());
+    assertEquals(Rank.FAMILY, n.getRank());
+    assertEquals(NomCode.ZOOLOGICAL, n.getCode());
+
+    // parsable declared types change nothing
+    for (NameType t : new NameType[]{null, NameType.SCIENTIFIC, NameType.INFORMAL}) {
+      n = NameParser.PARSER.parse("Large mammal", null, Rank.UNRANKED, null, t, issues).get().getName();
+      assertEquals(NameType.SCIENTIFIC, n.getType());
+      assertEquals("Large", n.getGenus());
+      assertEquals(Rank.SPECIES, n.getRank());
+    }
+
+    assertTrue(NameParser.PARSER.parse("  ", null, Rank.UNRANKED, null, NameType.OTHER, issues).isEmpty());
+  }
+
   @Test
   public void parseAuthorship() throws Exception {
     assertAuthorship("L.f", null, "L.f");

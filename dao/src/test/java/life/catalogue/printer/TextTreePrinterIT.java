@@ -28,6 +28,7 @@ import org.junit.Rule;
 import org.junit.Test;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertTrue;
 
 public class TextTreePrinterIT {
   
@@ -80,6 +81,30 @@ public class TextTreePrinterIT {
       System.out.println(writer);
       assertEquals(extinct ? 0 : 5, count);
     }
+  }
+
+  /**
+   * Extended infos declare names of a type the parser would not read again as they are,
+   * https://github.com/CatalogueOfLife/checklistbank/issues/1769
+   */
+  @Test
+  public void printNameType() throws Exception {
+    final int key = testDataRule.testData.key;
+    try (SqlSession session = SqlSessionFactoryRule.getSqlSessionFactory().openSession(true);
+         var st = session.getConnection().createStatement()
+    ) {
+      st.execute("UPDATE name SET type='OTHER' WHERE dataset_key=" + key
+        + " AND id=(SELECT name_id FROM name_usage WHERE dataset_key=" + key + " AND id='t10')");
+    }
+    Writer writer = new StringWriter();
+    var p = PrinterFactory.dataset(TextTreePrinter.class, TreeTraversalParameter.datasetNoSynonyms(key),
+      Set.of(Rank.FAMILY, Rank.GENUS), null, null, null, SqlSessionFactoryRule.getSqlSessionFactory(), writer
+    );
+    p.showExtendedInfos();
+    p.print();
+    String tree = writer.toString();
+    assertTrue(tree, tree.contains("Lynx [genus] {NT=OTHER}"));
+    assertTrue(tree, tree.contains("Canis [genus]\n"));
   }
 
   /**

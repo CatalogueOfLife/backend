@@ -207,6 +207,8 @@ public class ColdpExtendedExport extends ArchiveExport {
     writer.set(ColdpTerm.namePublishedInPage, n.getPublishedInPage());
     writer.set(ColdpTerm.namePublishedInPageLink, n.getPublishedInPageLink());
     writer.set(ColdpTerm.code, n.getCode());
+    // only names the parser would not read again as they are, e.g. "Large mammal" of type other
+    writer.set(ColdpTerm.nameType, n.getType() == null || n.getType().isParsable() ? null : n.getType());
     writer.set(ColdpTerm.nameStatus, n.getNomStatus());
     writer.set(ColdpTerm.link, n.getLink());
     writer.set(ColdpTerm.remarks, n.getRemarks());

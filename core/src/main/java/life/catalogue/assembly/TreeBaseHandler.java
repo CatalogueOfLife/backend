@@ -703,13 +703,20 @@ public abstract class TreeBaseHandler implements TreeHandler {
             Name n2 = ed.getName();
 
             Optional<ParsedNameUsage> nat = Optional.empty();
-            if (n2.getScientificName() != null) {
+            // a decision declaring a type that is no parsable name, e.g. OTHER for "Large mammal", takes the name as it is
+            // and drops its atoms, so it must never be left with the genus "Large" of the parsed source name
+            final NameType unparsedType = n2.getType() != null && !n2.getType().isParsable() ? n2.getType() : null;
+            if (n2.getScientificName() != null || unparsedType != null) {
               // parse a new name, together with the decision's authorship
               NomCode code = coalesce(n2.getCode(), n.getCode());
               Rank rank = coalesce(n2.getRank(), n.getRank());
-              nat = NameParser.PARSER.parse(n2.getScientificName(), n2.getAuthorship(), rank, code, VerbatimRecord.VOID);
+              String sciname = coalesce(n2.getScientificName(), n.getScientificName());
+              String authorship = n2.getScientificName() != null ? n2.getAuthorship() : coalesce(n2.getAuthorship(), n.getAuthorship());
+              nat = NameParser.PARSER.parse(sciname, authorship, rank, code, unparsedType, VerbatimRecord.VOID);
               if (nat.isEmpty()) {
-                LOG.warn("Blank decision name {} ignored", n2.getScientificName());
+                LOG.warn("Blank decision name {} ignored", sciname);
+              } else if (unparsedType != null) {
+                n.setUnparsed(null);
               }
             }
             if (nat.isPresent()) {

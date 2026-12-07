@@ -25,6 +25,7 @@ public class Parsers {
     m.put("license", LicenseParser.PARSER);
     m.put("lifezone", EnvironmentParser.PARSER);
     m.put("mediatype", MediaTypeParser.PARSER);
+    m.put("nametype", NameTypeParser.PARSER);
     m.put("nomcode", NomCodeParser.PARSER);
     m.put("nomreltype", NomRelTypeParser.PARSER);
     m.put("nomstatus", NomStatusParser.PARSER);

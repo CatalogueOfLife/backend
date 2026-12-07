@@ -30,6 +30,7 @@ public enum TxtTreeTerm implements Term, AlternativeNames {
   CHRONO, // temporal range
   CODE,
   NOM, // nomenclatural status
+  NT, // name type, e.g. other for an informal name like Large_mammal that must not be parsed
   TYPE, // type species or genus
   TM, // type material as type status:specimen citations, concatenated by |
   EST, // species estimate. Can be just a number for living species estimate, prefixed with the dagger symbol for extinct estimates or both: 45000,†340

@@ -54,7 +54,7 @@ public class NameInterpreterTest {
       null, null, null, null, null, null,
       null,null,null,null,null,null,
       null, null, null, null,
-      null, null, null, v
+      null, null, null, null, v
       ).get();
   }
 
@@ -70,7 +70,7 @@ public class NameInterpreterTest {
       null, null, null, null, null, null,
       null,null,null,null,null,null,
       null, null, null, null,
-      ColdpTerm.link, ColdpTerm.remarks, ColdpTerm.alternativeID, v
+      null, ColdpTerm.link, ColdpTerm.remarks, ColdpTerm.alternativeID, v
     ).get();
   }
 
@@ -113,7 +113,7 @@ public class NameInterpreterTest {
       sciname, authorship,publishedInYear,
       uninomial, genus, infraGenus, species, infraspecies, cultivar,
       ColdpTerm.combinationAuthorship, ColdpTerm.combinationExAuthorship, ColdpTerm.combinationAuthorshipYear, ColdpTerm.basionymAuthorship, ColdpTerm.basionymExAuthorship, ColdpTerm.basionymAuthorshipYear,
-      ColdpTerm.notho, ColdpTerm.originalSpelling, ColdpTerm.code, ColdpTerm.status,
+      ColdpTerm.notho, ColdpTerm.originalSpelling, ColdpTerm.code, ColdpTerm.status, ColdpTerm.type,
       null, null, null, v
     ).get();
   }
@@ -1088,9 +1088,67 @@ public class NameInterpreterTest {
       null, null, null, null, null, null,
       null, null, null, null, null, null,
       null, null, null, null,
-      null, null, null, new VerbatimRecord()).get();
+      null, null, null, null, new VerbatimRecord()).get();
     assertEquals(NomCode.BOTANICAL, pnu.getName().getCode());
     assertEquals("Abies cilicica subsp. isaurica Coode & Cullen, 1965", pnu.getName().getLabel());
     assertTrue(pnu.isCodeGiven());
+  }
+
+  ParsedNameUsage interpretDeclared(String rank, String sciname, String authorship, String type, String genus, String species,
+                                    VerbatimRecord v) {
+    v.setTerms(vmap(ColdpTerm.type, type));
+    return ib.interpret("1", rank, null,
+      sciname, authorship, null,
+      null, genus, null, species, null, null,
+      null, null, null, null, null, null,
+      null, null, null, null,
+      ColdpTerm.type, null, null, null, v
+    ).get();
+  }
+
+  /**
+   * Informal labels a source declares not to be parsed, https://github.com/CatalogueOfLife/checklistbank/issues/1769
+   */
+  @Test
+  public void declaredNameType() throws Exception {
+    // parsed as the species Large mammal without a declared type
+    var v = new VerbatimRecord();
+    var pnu = interpretDeclared("unranked", "Large mammal", null, null, null, null, v);
+    assertEquals(NameType.SCIENTIFIC, pnu.getName().getType());
+    assertEquals("mammal", pnu.getName().getSpecificEpithet());
+
+    v = new VerbatimRecord();
+    pnu = interpretDeclared("unranked", "Large  mammal ", null, "other", null, null, v);
+    Name n = pnu.getName();
+    assertEquals(NameType.OTHER, n.getType());
+    assertEquals(Rank.UNRANKED, n.getRank());
+    assertEquals("Large mammal", n.getScientificName());
+    assertEquals("Large mammal", n.getLabel());
+    assertFalse(n.isParsed());
+    assertNull(n.getAuthorship());
+    assertTrue(v.getIssues().isEmpty());
+
+    // the given rank stays, the authorship is kept unparsed and so are atoms ignored
+    v = new VerbatimRecord();
+    pnu = interpretDeclared("species", "Large mammal", "sensu Smith", "unparsed", "Large", "mammal", v);
+    n = pnu.getName();
+    assertEquals(NameType.OTHER, n.getType());
+    assertEquals(Rank.SPECIES, n.getRank());
+    assertEquals("Large mammal", n.getScientificName());
+    assertEquals("sensu Smith", n.getAuthorship());
+    assertFalse(n.isParsed());
+
+    // a declared parsable type leaves it to the parser
+    v = new VerbatimRecord();
+    pnu = interpretDeclared(null, "Abies alba Mill.", null, "scientific", null, null, v);
+    assertEquals(NameType.SCIENTIFIC, pnu.getName().getType());
+    assertEquals("alba", pnu.getName().getSpecificEpithet());
+    assertEquals(Rank.SPECIES, pnu.getName().getRank());
+
+    // an unreadable type is flagged and ignored
+    v = new VerbatimRecord();
+    pnu = interpretDeclared(null, "Abies alba Mill.", null, "fancy", null, null, v);
+    assertEquals(NameType.SCIENTIFIC, pnu.getName().getType());
+    assertTrue(v.contains(Issue.NAME_TYPE_INVALID));
   }
 }

@@ -11,6 +11,14 @@ and done it manually. So we can as well log changes here.
 
 ### PROD changes
 
+#### 2026-12-05 declared name types
+Sources can declare a name type (COLDP `Name.type` / `NameUsage.nameType`, DwC-A `col:nameType`, TextTree `NT=`), and
+a name declared of a type that is no parsable name, e.g. OTHER for "Large mammal", is no longer parsed, see
+checklistbank#1769. An unreadable declared type is flagged. Run before the deploy.
+```sql
+ALTER TYPE ISSUE ADD VALUE 'NAME_TYPE_INVALID';
+```
+
 #### 2026-12-04 sector settings as one jsonb object
 The 15 sync settings of a sector move from their own columns into `sector.settings`, a jsonb object stored exactly like
 `sector_profile.settings`, so a new setting needs no DDL. The API serves them nested as `settings`. The app checks every

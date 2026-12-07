@@ -11,6 +11,7 @@ import life.catalogue.db.mapper.TaxonMapper;
 import life.catalogue.db.mapper.VerbatimRecordMapper;
 import life.catalogue.db.mapper.VerbatimSourceMapper;
 import life.catalogue.matching.nidx.NameIndex;
+import life.catalogue.parser.NameParser;
 import life.catalogue.release.UsageIdGen;
 
 import org.gbif.nameparser.api.NameType;
@@ -110,6 +111,34 @@ public class TreeBaseHandlerTest {
     n = h.applyDecision(new Taxon(Name.newBuilder().scientificName("Abies alba").authorship("Smith").build()), d).usage.getName();
     assertEquals("Abies alba", n.getScientificName());
     assertEquals("Mill.", n.getAuthorship());
+  }
+
+  /**
+   * A decision declaring a name not to be parsed drops the atoms of the parsed source name,
+   * https://github.com/CatalogueOfLife/checklistbank/issues/1769
+   */
+  @Test
+  public void applyDecisionUnparsedType() {
+    TreeBaseHandler h = new UselessHandler(1, null, factory, mock(NameIndex.class), 0, SECTOR, null, null, null, null);
+    EditorialDecision d = new EditorialDecision();
+    d.setMode(EditorialDecision.Mode.UPDATE);
+    d.setName(Name.newBuilder().type(NameType.OTHER).rank(Rank.UNRANKED).build());
+
+    Name src = NameParser.PARSER.parse("Large mammal", null, Rank.UNRANKED, null, IssueContainer.VOID).get().getName();
+    assertEquals("Large", src.getGenus());
+    Name n = h.applyDecision(new Taxon(src), d).usage.getName();
+    assertEquals(NameType.OTHER, n.getType());
+    assertEquals(Rank.UNRANKED, n.getRank());
+    assertEquals("Large mammal", n.getScientificName());
+    assertEquals("Large mammal", n.getLabel());
+    assertFalse(n.isParsed());
+
+    // a new name declared other is not parsed either
+    d.setName(Name.newBuilder().scientificName("Medium mammal").type(NameType.OTHER).build());
+    n = h.applyDecision(new Taxon(src), d).usage.getName();
+    assertEquals(NameType.OTHER, n.getType());
+    assertEquals("Medium mammal", n.getScientificName());
+    assertFalse(n.isParsed());
   }
 
   /**

@@ -179,6 +179,11 @@ public class TextTreePrinter extends AbstractTreePrinter {
           addInfos(TxtTreeTerm.MERGED, "true", infos.props);
         }
         addInfos(TxtTreeTerm.PUB, escape(nu.getName().getPublishedInId()), infos.props);
+        // only names the parser would not read again as they are, e.g. "Large mammal" of type other
+        var type = nu.getName().getType();
+        if (type != null && !type.isParsable()) {
+          addInfos(TxtTreeTerm.NT, type, infos.props);
+        }
         if (nu.isTaxon()) {
           Taxon t = nu.asTaxon();
           addInfos(TxtTreeTerm.REF, joinStr(t.getReferenceIds()), infos.props);

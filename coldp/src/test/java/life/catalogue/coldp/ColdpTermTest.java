@@ -62,6 +62,7 @@ public class ColdpTermTest {
         case publishedInYear -> namePublishedInYear;
         case publishedInPage -> namePublishedInPage;
         case publishedInPageLink -> namePublishedInPageLink;
+        case type -> nameType;
         default -> t;
       };
       assertTrue(t + " missing in NameUsage", RESOURCES.get(NameUsage).contains(t));

@@ -1,0 +1,4 @@
+id	parentNameUsageID	scientificName	taxonRank	nameType
+1		Mammalia	class
+2	1	Large mammal	unranked	other
+3	1	Large rodent	unranked

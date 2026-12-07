@@ -598,7 +598,10 @@ public enum Issue implements Described {
 
   GENUS_FROM_CLASSIFICATION(NAME, Level.INFO,
     "The genus of an infrageneric name was missing and has been taken from its classification, "
-      + "e.g. the subgenus Ctenobelba below the genus Ctenobelba became Ctenobelba (Ctenobelba).")
+      + "e.g. the subgenus Ctenobelba below the genus Ctenobelba became Ctenobelba (Ctenobelba)."),
+
+  NAME_TYPE_INVALID(NAME, Level.WARNING,
+    "The declared name type could not be interpreted and was ignored, so the name was parsed.")
   ;
 
   /**

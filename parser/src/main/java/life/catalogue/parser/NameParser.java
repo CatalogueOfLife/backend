@@ -451,12 +451,52 @@ public class NameParser implements Parser<ParsedNameUsage>, AutoCloseable {
    * into ParsedName objects with the scientific name, rank and name type given.
    */
   public Optional<ParsedNameUsage> parse(String name, String authorship, Rank rank, NomCode code, IssueContainer issues) {
+    return parse(name, authorship, rank, code, null, issues);
+  }
+
+  /**
+   * Parses a name like {@link #parse(String, String, Rank, NomCode, IssueContainer)} unless the publisher declared it
+   * to be of a type that is no parsable name, e.g. an informal label like "Large mammal" declared OTHER.
+   * Such a name is not parsed at all: it keeps its name and authorship as given, the given rank and code,
+   * and the declared type. A declared parsable type (SCIENTIFIC, INFORMAL) changes nothing, the parser decides then.
+   *
+   * @param declared the name type given by the source, null if none
+   * @return the parsed name usage, or empty for a blank scientific name
+   */
+  public Optional<ParsedNameUsage> parse(String name, String authorship, Rank rank, NomCode code, @Nullable NameType declared,
+                                         IssueContainer issues) {
+    if (declared != null && !declared.isParsable()) {
+      return unparsed(name, authorship, rank, code, declared);
+    }
     Name n = new Name();
     n.setScientificName(name);
     n.setAuthorship(authorship);
     n.setRank(rank);
     n.setCode(code);
     return parse(n, issues);
+  }
+
+  /**
+   * A name declared to be of a non parsable type, kept as given with only its whitespace normalised.
+   */
+  private static Optional<ParsedNameUsage> unparsed(String name, String authorship, Rank rank, NomCode code, NameType type) {
+    String sciname = normWhitespace(name);
+    if (sciname == null) {
+      return Optional.empty();
+    }
+    Name n = new Name();
+    n.setScientificName(sciname);
+    n.setAuthorship(normWhitespace(authorship));
+    n.setRank(rank);
+    n.setCode(code);
+    n.setType(type);
+    ParsedNameUsage pnu = new ParsedNameUsage();
+    pnu.setName(n);
+    return Optional.of(pnu);
+  }
+
+  private static String normWhitespace(String x) {
+    return x == null ? null : StringUtils.trimToNull(NORM_WHITESPACE.matcher(x).replaceAll(" "));
   }
 
   /**

@@ -40,6 +40,15 @@ of the first deploy and the commit of the last.
   release (`COL26.11Base`, `COL27.1Base`). Aliases are no longer case sensitive in query parameters either.
   `3LR` and `3LXR` are unchanged.
 
+### Added
+- Sources can declare a name type, so that informal labels like "Large mammal" are not parsed into the species *Large
+  mammal*: ColDP `Name.type` and `NameUsage.nameType`, `col:nameType` in a DwC archive and `NT=other` in a TextTree.
+  A name declared `other`, `identifier`, `formula` or `placeholder` keeps its name, authorship and rank exactly as
+  given; `scientific` and `informal` leave it to the parser as before. A value that cannot be read is flagged with the
+  new issue `NAME_TYPE_INVALID`. The ColDP export writes `nameType` for such names, the extended TextTree export
+  `NT=`, and an editorial decision setting one of these types takes the name as it is.
+  ([checklistbank#1769](https://github.com/CatalogueOfLife/checklistbank/issues/1769))
+
 ## 2026-12-04 · 8efac42
 Live since 2026-12-04 18:46 UTC (2 deploys folded together). Diff:
 [d8ef583…8efac42](https://github.com/CatalogueOfLife/backend/compare/d8ef58397b2f...8efac42c52ca).

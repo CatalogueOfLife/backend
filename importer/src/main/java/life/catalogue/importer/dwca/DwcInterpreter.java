@@ -377,7 +377,7 @@ public class DwcInterpreter extends InterpreterBase {
       null, v.getFirst(DwcTerm.genericName, DwcTerm.genus), v.getFirst(DwcTerm.infragenericEpithet),
       v.get(DwcTerm.specificEpithet), v.get(DwcTerm.infraspecificEpithet), v.get(DwcTerm.cultivarEpithet),
       null, null,null, null,null, null,
-      null, null, DwcTerm.nomenclaturalCode, DwcTerm.nomenclaturalStatus,
+      null, null, DwcTerm.nomenclaturalCode, DwcTerm.nomenclaturalStatus, ColdpTerm.nameType,
       DcTerm.references, null, DwcTerm.scientificNameID, v
     );
   }

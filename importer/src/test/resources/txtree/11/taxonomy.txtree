@@ -1,0 +1,6 @@
+Mammalia [class]
+  Large mammal [unranked] {NT=other}
+  Medium mammal {NT=OTHER}
+  Large rodent [unranked]
+  Rodentia [order] {NT=scientific}
+    Rattus rattus [species] {NT=fancy}

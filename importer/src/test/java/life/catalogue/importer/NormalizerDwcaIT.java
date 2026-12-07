@@ -12,6 +12,7 @@ import life.catalogue.importer.store.model.UsageData;
 import org.gbif.dwc.terms.DwcTerm;
 import org.gbif.dwc.terms.GbifTerm;
 import org.gbif.nameparser.api.Authorship;
+import org.gbif.nameparser.api.NameType;
 import org.gbif.nameparser.api.NomCode;
 import org.gbif.nameparser.api.Rank;
 
@@ -701,6 +702,23 @@ public class NormalizerDwcaIT extends NormalizerITBase {
     var n = store.names().objByID("2").getName();
     assertEquals(NomCode.BOTANICAL, n.getCode());
     assertEquals("Abies cilicica subsp. pindrow Coode & Cullen, 1965", n.getLabel());
+  }
+
+  /**
+   * https://github.com/CatalogueOfLife/checklistbank/issues/1769
+   */
+  @Test
+  public void declaredNameType() throws Exception {
+    normalize(66);
+    var n = store.names().objByID("2").getName();
+    assertEquals(NameType.OTHER, n.getType());
+    assertEquals(Rank.UNRANKED, n.getRank());
+    assertEquals("Large mammal", n.getLabel());
+    assertFalse(n.isParsed());
+
+    n = store.names().objByID("3").getName();
+    assertEquals(NameType.SCIENTIFIC, n.getType());
+    assertEquals("rodent", n.getSpecificEpithet());
   }
 
   @Test

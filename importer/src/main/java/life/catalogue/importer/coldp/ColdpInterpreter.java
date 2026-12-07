@@ -353,16 +353,16 @@ public class ColdpInterpreter extends InterpreterBase {
   /**
    * The terms a Name record and a NameUsage record keep their name properties in.
    */
-  private record NameTerms(Term nomStatus, Term genusName, Term remarks, Term refId, Term altId,
+  private record NameTerms(Term nomStatus, Term nameType, Term genusName, Term remarks, Term refId, Term altId,
                            Term pubInYear, Term pubInPage, Term pubInPageLink) {
     static NameTerms of(VerbatimRecord v) {
       if (ColdpTerm.NameUsage.equals(v.getType())) {
-        return new NameTerms(ColdpTerm.nameStatus, ColdpTerm.genericName, ColdpTerm.nameRemarks, ColdpTerm.nameReferenceID,
+        return new NameTerms(ColdpTerm.nameStatus, ColdpTerm.nameType, ColdpTerm.genericName, ColdpTerm.nameRemarks, ColdpTerm.nameReferenceID,
           ColdpTerm.nameAlternativeID, ColdpTerm.namePublishedInYear, ColdpTerm.namePublishedInPage, ColdpTerm.namePublishedInPageLink);
       }
       // against COolDP specs, but people do sometimes use genericName also in Name files and we dont wanna break these
       Term genusName = v.hasTerm(ColdpTerm.genericName) ? ColdpTerm.genericName : ColdpTerm.genus;
-      return new NameTerms(ColdpTerm.status, genusName, ColdpTerm.remarks, ColdpTerm.referenceID,
+      return new NameTerms(ColdpTerm.status, ColdpTerm.type, genusName, ColdpTerm.remarks, ColdpTerm.referenceID,
         ColdpTerm.alternativeID, ColdpTerm.publishedInYear, ColdpTerm.publishedInPage, ColdpTerm.publishedInPageLink);
     }
   }
@@ -388,7 +388,7 @@ public class ColdpInterpreter extends InterpreterBase {
         v.get(ColdpTerm.uninomial), v.get(t.genusName), v.get(ColdpTerm.infragenericEpithet), v.get(ColdpTerm.specificEpithet), v.get(ColdpTerm.infraspecificEpithet), v.get(ColdpTerm.cultivarEpithet),
         ColdpTerm.combinationAuthorship, ColdpTerm.combinationExAuthorship, ColdpTerm.combinationAuthorshipYear,
         ColdpTerm.basionymAuthorship, ColdpTerm.basionymExAuthorship,ColdpTerm.basionymAuthorshipYear,
-        ColdpTerm.notho, ColdpTerm.originalSpelling, ColdpTerm.code, t.nomStatus,
+        ColdpTerm.notho, ColdpTerm.originalSpelling, ColdpTerm.code, t.nomStatus, t.nameType,
         ColdpTerm.link, t.remarks, t.altId, v);
   }
 

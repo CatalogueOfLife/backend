@@ -1,0 +1,6 @@
+col:ID	col:parentID	col:status	col:rank	col:scientificName	col:authorship	col:genericName	col:specificEpithet	col:nameType
+1		accepted	class	Mammalia
+2	1	accepted	unranked	Large mammal				other
+3	1	accepted	unranked	Medium mammal		Medium	mammal	unparsed
+4	1	accepted	unranked	Large rodent
+5	1	accepted	order	Rodentia	Bowdich, 1821			fancy

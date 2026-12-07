@@ -28,6 +28,8 @@ import life.catalogue.img.ImageService;
 import life.catalogue.junit.SqlSessionFactoryRule;
 import life.catalogue.junit.TestDataRule;
 
+import org.gbif.nameparser.api.NameType;
+
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -105,6 +107,32 @@ public class ColdpExtendedExportIT extends ExportTest {
     assertNotNull("root-1 usage missing from export", row);
     assertEquals("tsn:12345,col:ABC", row.get(ColdpTerm.alternativeID));
     assertEquals("ipni:77-1", row.get(ColdpTerm.nameAlternativeID));
+  }
+
+  /**
+   * Names of a type the parser would not read again as they are declare it,
+   * see https://github.com/CatalogueOfLife/checklistbank/issues/1769
+   */
+  @Test
+  public void nameType() throws Exception {
+    try (SqlSession session = SqlSessionFactoryRule.getSqlSessionFactory().openSession(true);
+         var st = session.getConnection().createStatement()
+    ) {
+      st.execute("UPDATE name SET type='OTHER' WHERE dataset_key=" + TestDataRule.APPLE.key
+        + " AND id=(SELECT name_id FROM name_usage WHERE dataset_key=" + TestDataRule.APPLE.key + " AND id='root-1')");
+    }
+
+    ColdpExtendedExport exp = new ColdpExtendedExport(req, Users.TESTER, SqlSessionFactoryRule.getSqlSessionFactory(), cfg, ImageService.passThru());
+    exp.run();
+    assertExportExists(exp.getArchive());
+
+    final String file = ColdpTerm.NameUsage.simpleName() + ".tsv";
+    assertTrue(readArchiveHeader(exp.getArchive(), file).contains(ColdpTerm.nameType.prefixedName()));
+    var rows = readArchiveTsv(exp.getArchive(), file);
+    var row = rows.stream().filter(r -> "root-1".equals(r.get(ColdpTerm.ID))).findFirst().orElseThrow();
+    assertEquals(PermissiveEnumSerde.enumValueName(NameType.OTHER), row.get(ColdpTerm.nameType));
+    row = rows.stream().filter(r -> "root-2".equals(r.get(ColdpTerm.ID))).findFirst().orElseThrow();
+    assertTrue(StringUtils.isBlank(row.get(ColdpTerm.nameType)));
   }
 
   /**

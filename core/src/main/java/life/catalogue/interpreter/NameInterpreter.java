@@ -80,7 +80,7 @@ public class NameInterpreter {
       sn.getId(), sn.getCode(), sn.getRank(), sn.getName(), sn.getAuthorship(), null,
       null, null, null, null, null, null,
       null, null, null,null,null,null,
-      null,null, null,
+      null,null, null, null,
       null, null, null, issues
     );
   }
@@ -90,7 +90,7 @@ public class NameInterpreter {
                                              final String uninomial, final String genus, final String infraGenus, final String species, String infraspecies, final String cultivar,
                                              @Nullable Term combAuthors, @Nullable Term combExAuthors, @Nullable Term combAuthorsYear, @Nullable Term basAuthors, @Nullable Term basExAuthors, @Nullable Term basAuthorsYear,
                                              @Nullable Term notho, @Nullable Term originalSpelling, @Nullable Term nomCode, @Nullable Term nomStatus,
-                                             @Nullable Term link, @Nullable Term remarks, @Nullable Term identifiers, VerbatimRecord v) {
+                                             @Nullable Term nameType, @Nullable Term link, @Nullable Term remarks, @Nullable Term identifiers, VerbatimRecord v) {
     // parse rank & code as they improve name parsing
     final NomCode code = SafeParser.parse(NomCodeParser.PARSER, v.get(nomCode)).orNull(Issue.NOMENCLATURAL_CODE_INVALID, v);
 
@@ -123,6 +123,8 @@ public class NameInterpreter {
     // other enums
     NamePart nothoVal = parse(NamePartParser.PARSER, v.get(notho)).orNull(Issue.NOTHO_INVALID, v);
     Boolean originalSpellingVal = parse(BooleanParser.PARSER, v.get(originalSpelling)).orNull(Issue.ORIGINAL_SPELLING_INVALID, v);
+    // the name type a source declares, e.g. OTHER for an informal label like "Large mammal" that must not be parsed
+    NameType declaredType = parse(NameTypeParser.PARSER, v.get(nameType)).orNull(Issue.NAME_TYPE_INVALID, v);
 
     // a given unranked, no rank or clade says the source has no rank, not that the name has none,
     // so it allows to infer a rank just as no rank at all
@@ -133,7 +135,7 @@ public class NameInterpreter {
       id, code, rank, sciname, authorship, publishedInYear,
       uninomial, genus, infraGenus, species, infraspecies, cultivar,
       v.get(combAuthors), v.get(combExAuthors), v.get(combAuthorsYear), v.get(basAuthors), v.get(basExAuthors), v.get(basAuthorsYear),
-      nothoVal, originalSpellingVal, v.get(nomStatus),
+      nothoVal, originalSpellingVal, v.get(nomStatus), declaredType,
       v.getRaw(link), InterpreterUtils.replaceHtml(v.get(remarks),true), v.getRaw(identifiers), v
     );
     // keep the verbatim id
@@ -168,7 +170,7 @@ public class NameInterpreter {
                                               final String id, NomCode code, Rank rank, final String sciname, final String authorship, final String publishedInYear,
                                               final String uninomial, final String genus, final String infraGenus, final String species, String infraspecies, final String cultivar,
                                               final String combAuthors, final String combExAuthors, final String combAuthorsYear, final String basAuthors, final String basExAuthors, final String basAuthorsYear, 
-                                              NamePart notho, Boolean originalSpelling, String nomStatus,
+                                              NamePart notho, Boolean originalSpelling, String nomStatus, @Nullable NameType declaredType,
                                               String link, String remarks, String identifiers, IssueContainer issues) {
       // default code & rank
       code = ObjectUtils.coalesce(code, settings.getEnum(Setting.NOMENCLATURAL_CODE));
@@ -177,9 +179,14 @@ public class NameInterpreter {
       // author atoms (separate comb/bas columns) take precedence over any authorship string
       final boolean useAuthorAtoms = ObjectUtils.anyNonBlank(combAuthors, combExAuthors, combAuthorsYear, basAuthors, basExAuthors, basAuthorsYear);
 
+      // a name the source declares to be of a non parsable type is taken as given, without parsing and without atoms
+      final boolean unparsed = declaredType != null && !declaredType.isParsable() && StringUtils.isNotBlank(sciname);
+
       // this can be wrong in some cases, e.g. in DwC records often scientificName and just a genus is given
       final boolean useAtoms;
-      if (preferAtoms || StringUtils.isBlank(sciname)) {
+      if (unparsed) {
+        useAtoms = false;
+      } else if (preferAtoms || StringUtils.isBlank(sciname)) {
         if (rank.isInfragenericStrictly()) {
           // require uninomial or infragenus
           useAtoms = ObjectUtils.anyNonBlank(uninomial, infraGenus);
@@ -311,8 +318,8 @@ public class NameInterpreter {
         }
 
       } else if (StringUtils.isNotBlank(sciname)) {
-        // be careful, this infers ranks from the name!
-        pnu = NameParser.PARSER.parse(sciname, authorshipToParse, rank, code, issues).get();
+        // be careful, this infers ranks from the name - unless the declared type keeps it from being parsed
+        pnu = NameParser.PARSER.parse(sciname, authorshipToParse, rank, code, unparsed ? declaredType : null, issues).get();
 
       } else {
         LOG.info("No name given for {}", id);

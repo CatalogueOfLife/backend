@@ -857,6 +857,31 @@ public class NormalizerColdpIT extends NormalizerITBase {
    * A type specimen typifying several names through comma concatenated nameID and status values
    * https://github.com/CatalogueOfLife/backend/issues/1645
    */
+  /**
+   * https://github.com/CatalogueOfLife/checklistbank/issues/1769
+   */
+  @Test
+  public void declaredNameType() throws Exception {
+    normalize(51);
+    for (String id : List.of("2", "3")) {
+      var n = store.names().objByID(id).getName();
+      assertEquals(NameType.OTHER, n.getType());
+      assertEquals(Rank.UNRANKED, n.getRank());
+      assertFalse(n.isParsed());
+    }
+    assertEquals("Large mammal", store.names().objByID("2").getName().getLabel());
+    assertEquals("Medium mammal", store.names().objByID("3").getName().getLabel());
+
+    var n = store.names().objByID("4").getName();
+    assertEquals(NameType.SCIENTIFIC, n.getType());
+    assertEquals(Rank.SPECIES, n.getRank());
+
+    n = store.names().objByID("5").getName();
+    assertEquals(NameType.SCIENTIFIC, n.getType());
+    assertEquals("Rodentia", n.getUninomial());
+    assertTrue(vByNameID("5").contains(Issue.NAME_TYPE_INVALID));
+  }
+
   @Test
   public void typeMaterialNames() throws Exception {
     normalize(47);

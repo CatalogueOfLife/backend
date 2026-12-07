@@ -12,6 +12,7 @@ import life.catalogue.common.text.StringUtils;
 
 import org.apache.commons.lang3.Strings;
 import org.gbif.nameparser.api.NamePart;
+import org.gbif.nameparser.api.NameType;
 import org.gbif.nameparser.api.NomCode;
 import org.gbif.nameparser.util.UnicodeUtils;
 
@@ -88,8 +89,10 @@ public class DataPackageBuilder {
         ColdpTerm.TaxonConceptRelation, TaxonConceptRelType.class,
         ColdpTerm.SpeciesInteraction, SpeciesInteractionType.class,
         ColdpTerm.Media, NoEnum.class,
-        ColdpTerm.SpeciesEstimate, EstimateType.class
+        ColdpTerm.SpeciesEstimate, EstimateType.class,
+        ColdpTerm.Name, NameType.class
     ));
+    map.put(ColdpTerm.nameType, Map.of(ColdpTerm.ID, NameType.class));
     map.put(ColdpTerm.status, Map.of(
         ColdpTerm.Name, NomStatus.class,
         ColdpTerm.TypeMaterial, TypeStatus.class,

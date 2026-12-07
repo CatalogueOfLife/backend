@@ -7,6 +7,7 @@ import life.catalogue.api.vocab.terms.TxtTreeTerm;
 import life.catalogue.dao.TxtTreeDao;
 import life.catalogue.parser.*;
 
+import org.gbif.nameparser.api.NameType;
 import org.gbif.nameparser.api.NomCode;
 import org.gbif.nameparser.api.Rank;
 import org.gbif.txtree.SimpleTreeNode;
@@ -45,8 +46,9 @@ public class TxtTreeInterpreter implements TxtTreeDao.TxTreeNodeInterpreter {
       rank = Rank.OTHER;
     }
 
-    // NAME
-    ParsedNameUsage pnu = NameParser.PARSER.parse(tn.name, rank, code, u.issues).get();
+    // NAME, not parsed at all if declared to be of a non parsable type, e.g. NT=other for "Large mammal"
+    NameType declaredType = parse(NameTypeParser.PARSER, decode(rmSingleDataItem(NT, tn))).orNull(Issue.NAME_TYPE_INVALID, u.issues);
+    ParsedNameUsage pnu = NameParser.PARSER.parse(tn.name, null, rank, code, declaredType, u.issues).get();
     pnu.getName().setId(String.valueOf(tn.id));
     // PUB REF
     if (hasDataItem(PUB, tn)) {

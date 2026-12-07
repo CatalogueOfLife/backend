@@ -163,6 +163,7 @@ public enum ColdpTerm implements Term, AlternativeNames {
   namePublishedInPage,
   namePublishedInPageLink,
   nameStatus(Enum.class), // alternative term to Name.status
+  nameType(Enum.class), // alternative term to Name.type
   nameRemarks, // alternative term to Name.remarks
 
   Author((Class) null),
@@ -424,6 +425,7 @@ public enum ColdpTerm implements Term, AlternativeNames {
       basionymExAuthorshipID,
       basionymAuthorshipYear,
       code,
+      type,
       status,
       referenceID,
       publishedInYear,
@@ -589,6 +591,7 @@ public enum ColdpTerm implements Term, AlternativeNames {
       genderAgreement,
       etymology,
       code,
+      nameType,
       nameStatus,
       accordingToID,
       accordingToPage,
