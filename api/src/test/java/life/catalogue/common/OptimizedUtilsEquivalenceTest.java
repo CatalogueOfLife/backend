@@ -8,6 +8,7 @@ import life.catalogue.common.id.IdConverter;
 import life.catalogue.common.id.ShortUUID;
 import life.catalogue.common.io.TabWriter;
 import life.catalogue.common.tax.AuthorshipNormalizer;
+import life.catalogue.common.tax.LatinNumerals;
 import life.catalogue.common.tax.SciNameNormalizer;
 import life.catalogue.common.text.CSVUtils;
 import life.catalogue.common.text.StringUtils;
@@ -279,13 +280,13 @@ public class OptimizedUtilsEquivalenceTest {
       String[] parts = s.split(" +");
       StringBuilder sb = new StringBuilder();
       if (normMonomials) {
-        sb.append(SciNameNormalizer.normalizeEpithet(parts[0]));
+        sb.append(oldNormStrongly(parts[0]));
       } else {
         sb.append(parts[0]);
       }
       for (int i = 1; i < parts.length; i++) {
         sb.append(" ");
-        if (Character.isLowerCase(parts[i].charAt(0))) {
+        if (Character.isLowerCase(parts[i].charAt(0)) || LatinNumerals.isNumeralEpithet(parts[i])) {
           sb.append(SciNameNormalizer.normalizeEpithet(parts[i]));
         } else {
           sb.append(parts[i]);
@@ -293,16 +294,32 @@ public class OptimizedUtilsEquivalenceTest {
       }
       s = sb.toString();
     } else if (normMonomials) {
-      s = SciNameNormalizer.normalizeEpithet(s);
+      s = oldNormStrongly(s);
     }
     return s.trim();
+  }
+
+  private static final Pattern oldI = Pattern.compile("(?<!\\b)[jyi]+");
+  private static final Pattern oldTrh = Pattern.compile("([gtr])h", Pattern.CASE_INSENSITIVE);
+  private static final Pattern oldRepeatedLetter = Pattern.compile("(\\p{L})\\1+");
+
+  /**
+   * Genus names and monomials are stemmed and their letters normalized, but they get none of the numeral or umlaut
+   * handling of an epithet (data#1916), so normalizeEpithet is no reference for them.
+   */
+  private static String oldNormStrongly(String s) {
+    s = SciNameNormalizer.stemEpithet(s);
+    s = oldI.matcher(s).replaceAll("i");
+    s = oldRepeatedLetter.matcher(s).replaceAll("$1");
+    return oldTrh.matcher(s).replaceAll("$1");
   }
 
   private static final String NAME_CHARS = "Aaxeéiuo ×X?!\"'`_-,.:;\t\n\u000B\f\r  æ";
 
   @Test
   public void sciNameNormalizer() {
-    String[] edge = {"Abies alba", "Abies  ×  Alba", "Abies \talba", "a\tb", " a - b ", "Ab., ;c", "Linnæus, 1758", "×Abies", "x Abies alba"};
+    String[] edge = {"Abies alba", "Abies  ×  Alba", "Abies \talba", "a\tb", " a - b ", "Ab., ;c", "Linnæus, 1758", "×Abies", "x Abies alba",
+      "A.uu o_e_æ", "Boea muelleri", "Muelleriae", "Boea Muelleri 4-maculata"};
     assertSame(OptimizedUtilsEquivalenceTest::oldNormalizeWhitespaceAndPunctuation, SciNameNormalizer::normalizeWhitespaceAndPunctuation, NAME_CHARS, 12, edge);
     assertSame(OptimizedUtilsEquivalenceTest::oldNormalizedAscii, SciNameNormalizer::normalizedAscii, NAME_CHARS, 12, edge);
     assertSame(x -> oldNormalize(x, false), SciNameNormalizer::normalize, NAME_CHARS, 16, edge);
