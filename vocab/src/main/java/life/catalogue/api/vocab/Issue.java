@@ -601,7 +601,11 @@ public enum Issue implements Described {
       + "e.g. the subgenus Ctenobelba below the genus Ctenobelba became Ctenobelba (Ctenobelba)."),
 
   NAME_TYPE_INVALID(NAME, Level.WARNING,
-    "The declared name type could not be interpreted and was ignored, so the name was parsed.")
+    "The declared name type could not be interpreted and was ignored, so the name was parsed."),
+
+  NUMERAL_EPITHET_CORRECTED(NAME, Level.INFO,
+    "A numeral in the epithet of a zoological name was written out in Latin as ICZN Art. 32.5.2 requires, "
+      + "e.g. 4-maculata became quadrimaculata. Authorship and year stay the same.")
   ;
 
   /**

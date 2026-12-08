@@ -11,6 +11,39 @@ and done it manually. So we can as well log changes here.
 
 ### PROD changes
 
+#### 2026-12-07 numeral and umlaut spelling variants
+Extended releases write out numerals in the epithets of merged zoological names, e.g. Libellula 4-maculata becomes
+Libellula quadrimaculata, and flag them with a new issue, see data#1916. Run before the deploy:
+```sql
+ALTER TYPE ISSUE ADD VALUE 'NUMERAL_EPITHET_CORRECTED';
+```
+The names index key of an epithet now writes out a numeral (`4maculat` = `quadrimaculat`) and folds `ue`/`oe` to `u`/`o`
+in epithets ending like a personal or place name (`muelleri` = `mulleri`, `groenlandicus` = `gronlandicus`). Names
+matched before keep their old entry until rematched, so after the deploy drop their matches and let the missing-only
+rematch give them the new ones, as for the hybrid formulas of 2026-11-17 below. The regex is wider than the rule (any
+`ue`, `oe`, `œ` or digit after the first word): the extra names just rematch to the entry they had. The archive of COL
+(dataset 3) has to be rematched before the next base or extended release, or the re-keyed archived names cannot hand
+their ids on. Count first:
+```sql
+SELECT count(*) FROM names_index WHERE scientific_name ~ ' .*(ue|oe|œ|[0-9])';
+SELECT count(*) FROM name_match nm JOIN names_index ni ON ni.id = nm.index_id WHERE ni.scientific_name ~ ' .*(ue|oe|œ|[0-9])';
+SELECT count(*) FROM name_usage_archive_match m JOIN names_index ni ON ni.id = m.index_id WHERE ni.scientific_name ~ ' .*(ue|oe|œ|[0-9])';
+```
+then
+```sql
+DELETE FROM name_usage_archive_match m USING names_index ni
+  WHERE ni.id = m.index_id AND ni.scientific_name ~ ' .*(ue|oe|œ|[0-9])';
+DELETE FROM name_match nm USING names_index ni
+  WHERE ni.id = nm.index_id AND ni.scientific_name ~ ' .*(ue|oe|œ|[0-9])';
+```
+then `POST /admin/rematch?datasetKey=3&missingOnly=true` for the COL archive first, then `POST /admin/rematch/missing`
+on the rw server for all other datasets. Both publish DatasetDataChanged for the datasets they touched, which rebuilds
+their matchers. Afterwards this should be close to 0:
+```sql
+SELECT count(*) FROM name_usage_archive a WHERE a.dataset_key = 3 AND NOT EXISTS
+  (SELECT 1 FROM name_usage_archive_match m WHERE m.dataset_key = 3 AND m.usage_id = a.id);
+```
+
 #### 2026-12-05 declared name types
 Sources can declare a name type (COLDP `Name.type` / `NameUsage.nameType`, DwC-A `col:nameType`, TextTree `NT=`), and
 a name declared of a type that is no parsable name, e.g. OTHER for "Large mammal", is no longer parsed, see

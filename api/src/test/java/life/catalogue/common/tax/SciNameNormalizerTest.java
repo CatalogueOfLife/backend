@@ -3,6 +3,7 @@ package life.catalogue.common.tax;
 import org.junit.Test;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertNotEquals;
 
 
 public class SciNameNormalizerTest {
@@ -39,7 +40,7 @@ public class SciNameNormalizerTest {
     assertEquals("Isolona perier", SciNameNormalizer.normalize("Isolona perrieri"));
     assertEquals("Isolona perier", SciNameNormalizer.normalize("Isolona perrierii"));
 
-    assertEquals("Carex caiouet", SciNameNormalizer.normalize("Carex ×cayouettei"));
+    assertEquals("Carex caiout", SciNameNormalizer.normalize("Carex ×cayouettei"));
     assertEquals("Platanus hispanic", SciNameNormalizer.normalize("Platanus x hispanica"));
     // https://github.com/gbif/checklistbank/issues/7
     assertEquals(SciNameNormalizer.normalize("Eragrostis brownii"), SciNameNormalizer.normalize("Eragrostis brownei"));
@@ -92,7 +93,7 @@ public class SciNameNormalizerTest {
     assertEquals("Isolon perier", SciNameNormalizer.normalizeAll("Isolona perrieri"));
     assertEquals("Isolon perier", SciNameNormalizer.normalizeAll("Isolona perrierii"));
 
-    assertEquals("Carex caiouet", SciNameNormalizer.normalizeAll("Carex ×cayouettei"));
+    assertEquals("Carex caiout", SciNameNormalizer.normalizeAll("Carex ×cayouettei"));
     assertEquals("Platan hispanic", SciNameNormalizer.normalizeAll("Platanus x hispanica"));
     // https://github.com/gbif/checklistbank/issues/7
     assertEquals("Eragrost brown", SciNameNormalizer.normalizeAll("Eragrostis brownii"));
@@ -104,13 +105,13 @@ public class SciNameNormalizerTest {
     assertEquals("xcayouettei", SciNameNormalizer.normalize("xcayouettei"));
     assertEquals("cayouettei", SciNameNormalizer.normalize("×cayouettei"));
 
-    assertEquals("Carex xcaiouet", SciNameNormalizer.normalize("Carex xcayouettei"));
-    assertEquals("Carex caiouet", SciNameNormalizer.normalize("Carex ×cayouettei"));
-    assertEquals("Carex caiouet", SciNameNormalizer.normalize("×Carex cayouettei"));
-    assertEquals("Carex xcaiouet", SciNameNormalizer.normalize("xCarex xcayouettei"));
-    assertEquals("Carex caiouet", SciNameNormalizer.normalize("XCarex cayouettei"));
-    assertEquals("Carex caiouet", SciNameNormalizer.normalize("xCarex ×cayouettei"));
-    assertEquals("Carex caiouet", SciNameNormalizer.normalize("xCarex ×caiouettei"));
+    assertEquals("Carex xcaiout", SciNameNormalizer.normalize("Carex xcayouettei"));
+    assertEquals("Carex caiout", SciNameNormalizer.normalize("Carex ×cayouettei"));
+    assertEquals("Carex caiout", SciNameNormalizer.normalize("×Carex cayouettei"));
+    assertEquals("Carex xcaiout", SciNameNormalizer.normalize("xCarex xcayouettei"));
+    assertEquals("Carex caiout", SciNameNormalizer.normalize("XCarex cayouettei"));
+    assertEquals("Carex caiout", SciNameNormalizer.normalize("xCarex ×cayouettei"));
+    assertEquals("Carex caiout", SciNameNormalizer.normalize("xCarex ×caiouettei"));
 
     assertEquals("Platanus hispanic", SciNameNormalizer.normalize("Platanus x hispanica"));
 
@@ -240,5 +241,56 @@ public class SciNameNormalizerTest {
     assertEquals("pubescens", SciNameNormalizer.stemEpithet("pubescens"));
     // greek names stay as they are
     assertEquals("albon", SciNameNormalizer.stemEpithet("albon"));
+  }
+
+  private static void assertSame(String... names) {
+    String first = SciNameNormalizer.normalize(names[0]);
+    for (String n : names) {
+      assertEquals(n, first, SciNameNormalizer.normalize(n));
+    }
+  }
+
+  private static void assertDifferent(String n1, String n2) {
+    assertNotEquals(SciNameNormalizer.normalize(n1), SciNameNormalizer.normalize(n2));
+  }
+
+  /**
+   * https://github.com/CatalogueOfLife/data/issues/1916
+   */
+  @Test
+  public void numerals() {
+    assertSame("Libellula 4-maculata", "Libellula 4maculata", "Libellula quadrimaculata", "Libellula quadri-maculata");
+    assertSame("Propylea 14-punctata", "Propylea quatuordecimpunctata", "Propylea quattuordecimpunctata");
+    assertSame("Hippodamia variegata 13-punctata", "Hippodamia variegata tredecimpunctata");
+    assertSame("Psyllobora 22-punctata", "Psyllobora vigintiduopunctata");
+    // no Latin prefix, no compound epithet
+    assertDifferent("Coccinella 45-maculata", "Coccinella maculata");
+    assertEquals("Coccinella 11 maculat", SciNameNormalizer.normalize("Coccinella 11 maculata"));
+    assertDifferent("Aus 2a", "Aus 2");
+  }
+
+  /**
+   * https://github.com/CatalogueOfLife/data/issues/1916
+   */
+  @Test
+  public void umlautTranscriptions() {
+    assertSame("Helix muelleri", "Helix mülleri", "Helix mulleri", "Helix müllerii");
+    assertSame("Entomobrya schoetti", "Entomobrya schötti", "Entomobrya schotti");
+    assertSame("Trichodium muehlenbergianum", "Trichodium muhlenbergianum");
+    assertSame("Nannoglottis yuennanensis", "Nannoglottis yunnanensis");
+    assertSame("Serripes groenlandicum", "Serripes grönlandicus");
+    assertSame("Fusus holboelli", "Fusus holböllii");
+    // latin words keep their diphthongs
+    assertDifferent("Musca puella", "Musca pulla");
+    assertDifferent("Carabus amoenus", "Carabus ammon");
+    assertDifferent("Papilio phoebe", "Papilio phobos");
+    // ae is too often latin, even in genitives
+    assertDifferent("Carabus laetus", "Carabus latus");
+    assertDifferent("Phalanger kraemeri", "Phalanger krameri");
+    // genus names are not epithets
+    assertDifferent("Boea", "Boa");
+    assertDifferent("Bothus maximus", "Boethus maximus");
+    assertEquals("muler", SciNameNormalizer.normalizeEpithet("muelleri"));
+    assertEquals("", SciNameNormalizer.normalizeEpithet(null));
   }
 }

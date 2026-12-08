@@ -31,6 +31,12 @@ public class SciNameNormalizer {
   private static final Pattern i = Pattern.compile("(?<!\\b)[jyi]+");
   private static final Pattern trh = Pattern.compile("([gtr])h", Pattern.CASE_INSENSITIVE);
   private static final Pattern removeRepeatedLetter = Pattern.compile("(\\p{L})\\1+");
+  // An epithet formed from a personal name (ICZN Art. 31.1.2, ICN Art. 60.8: -i, -ii, -ae, -orum, -arum, adjectival
+  // -(i)anus) or from a place name (ICN Rec. 60D.1: -ensis, -anus, -inus, -icus). Only these get their umlaut
+  // transcriptions folded, see https://github.com/CatalogueOfLife/data/issues/1916
+  private static final Pattern EPONYM_OR_PLACE = Pattern.compile("(?:i|ae|orum|arum|an(?:us|a|um)|ens(?:is|e)|ic(?:us|a|um)|in(?:us|a|um))$",
+    Pattern.CASE_INSENSITIVE);
+  private static final Pattern UMLAUT_TRANSCRIPTION = Pattern.compile("([uo])e", Pattern.CASE_INSENSITIVE);
   public static final Pattern removeHybridSignGenus = Pattern.compile("^\\s*[×xX]\\s*([A-Z])");
   public static final Pattern removeHybridSignEpithet = Pattern.compile("(?:^|\\s)(?:×\\s*|[xX]\\s+)([^A-Z])");
   // the cross between the parents of a hybrid formula: "Corvus corone x cornix", "Acer nigrum × Acer saccharum".
@@ -196,8 +202,8 @@ public class SciNameNormalizer {
       }
       for (int i = 1; i < parts.length; i++) {
         sb.append(" ");
-        if (Character.isLowerCase(parts[i].charAt(0))) {
-          sb.append(normStrongly(parts[i], stemming));
+        if (Character.isLowerCase(parts[i].charAt(0)) || LatinNumerals.isNumeralEpithet(parts[i])) {
+          sb.append(normEpithet(parts[i], stemming));
         } else {
           sb.append(parts[i]);
         }
@@ -214,6 +220,35 @@ public class SciNameNormalizer {
     if (stemming) {
       s = stemEpithet(s);
     }
+    return normLetters(s);
+  }
+
+  /**
+   * Normalizes an epithet like {@link #normStrongly(String, boolean)} does with any other word, and on top of that
+   * <ul>
+   *   <li>writes out a leading numeral in Latin, as ICZN Art. 32.5.2.6 corrects it: 4-maculata = quadrimaculata</li>
+   *   <li>reads ue and oe as u and o in epithets formed from a personal or place name, so that the transcription of a
+   *   German umlaut (ICZN Art. 32.5.2.1 before 1985, ICN Art. 60.7) and its plain vowel give the same key:
+   *   muelleri = mülleri = mulleri, groenlandicus = grönlandicus. Only these endings are folded: in a COL sample of
+   *   5.7 million names nearly every other ue or oe that merged two names was a Latin word, puella and pullus or
+   *   amoenus and ammon. The ae of ä is never folded, it is a Latin diphthong far too often: laetus and latus.</li>
+   * </ul>
+   * Genus names are no epithets and are not folded: Boea and Boa, Bothus and Boethus are different genera.
+   */
+  private static String normEpithet(String s, boolean stemming) {
+    if (!hasContent(s)) return "";
+    s = LatinNumerals.latinize(s).orElse(s);
+    final boolean eponym = EPONYM_OR_PLACE.matcher(s).find();
+    if (stemming) {
+      s = stemEpithet(s);
+    }
+    if (eponym) {
+      s = UMLAUT_TRANSCRIPTION.matcher(s).replaceAll("$1");
+    }
+    return normLetters(s);
+  }
+
+  private static String normLetters(String s) {
     // normalize frequent variations of i
     s = i.matcher(s).replaceAll("i");
     // remove repeated letters→leters in binomials
@@ -226,7 +261,7 @@ public class SciNameNormalizer {
    * Stems and normalizes some few, but frequent misspellings
    */
   public static String normalizeEpithet(String epithet) {
-    return normStrongly(epithet, true);
+    return normEpithet(epithet, true);
   }
 
   /**

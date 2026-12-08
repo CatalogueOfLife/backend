@@ -128,7 +128,9 @@ public class SectorSyncMergeIT extends SectorSyncTestBase {
       {"profiles", List.of("src")}, // sector profiles cascade and their blocklists reach the merge, see readme.md
       {"nametypes", List.of("src")}, // a name type filter drops parsed and unparsable names alike, see readme.md
       {"placeholder-anchor", List.of("src")}, // placeholders snap to the taxon they are anchored on, see readme.md
-      {"suffixrank", List.of("zoobank", "src", "insects")} // uninomials with the suffix of another rank snap to that name, see readme.md
+      {"suffixrank", List.of("zoobank", "src", "insects")}, // uninomials with the suffix of another rank snap to that name, see readme.md
+      {"numerals", List.of("src", "src2")}, // numerals in zoological epithets written out in Latin, see readme.md
+      {"numerals-off", List.of("src", "src2")} // the same with the correction switched off in the XRelease config
     });
   }
 
@@ -963,6 +965,28 @@ public class SectorSyncMergeIT extends SectorSyncTestBase {
         var u = getByName(Datasets.COL, Rank.SPECIES, name);
         var vs2 = vsm.getIssues(DSID.of(Datasets.COL, u.getVerbatimSourceKey()));
         assertFalse(name, vs2 != null && vs2.getIssues().contains(Issue.POTENTIALLY_EXTINCT));
+      }
+    }
+  }
+
+  /**
+   * Only the names created with their numerals written out carry the issue, every other spelling stays as it came in.
+   * See https://github.com/CatalogueOfLife/data/issues/1916
+   */
+  public void numeralsValidate() {
+    try (SqlSession session = SqlSessionFactoryRule.getSqlSessionFactory().openSession(true)) {
+      var vsm = session.getMapper(VerbatimSourceMapper.class);
+      for (var name : List.of("Hister quadrimaculatus", "Hister quadripunctatus")) {
+        var u = getByName(Datasets.COL, Rank.SPECIES, name);
+        assertNotNull(name, u);
+        var vs = vsm.getIssues(DSID.of(Datasets.COL, u.getVerbatimSourceKey()));
+        assertTrue(name, vs.getIssues().contains(Issue.NUMERAL_EPITHET_CORRECTED));
+      }
+      for (var name : List.of("Helix 45-maculata", "Helix mülleri", "Pecten striato-radiatus", "Polygonia c-album", "Capsella bursa-pastoris")) {
+        var u = getByName(Datasets.COL, Rank.SPECIES, name);
+        assertNotNull(name, u);
+        var vs = vsm.getIssues(DSID.of(Datasets.COL, u.getVerbatimSourceKey()));
+        assertFalse(name, vs != null && vs.getIssues().contains(Issue.NUMERAL_EPITHET_CORRECTED));
       }
     }
   }
