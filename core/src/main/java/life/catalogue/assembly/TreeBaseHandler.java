@@ -4,6 +4,7 @@ import life.catalogue.api.model.*;
 import life.catalogue.api.vocab.*;
 import life.catalogue.common.collection.CollectionUtils;
 import life.catalogue.common.lang.InterruptedRuntimeException;
+import life.catalogue.common.tax.LatinNumerals;
 import life.catalogue.dao.CopyUtil;
 import life.catalogue.dao.ReferenceDao;
 import life.catalogue.dao.TypeMaterialIds;
@@ -269,6 +270,9 @@ public abstract class TreeBaseHandler implements TreeHandler {
       SyncNameUsageRules.applyAlways(nu);
       mod = new ModifiedUsage(nu, false, false, null);
     }
+    if (correctNumerals() && NomCode.ZOOLOGICAL == nu.getName().getCode()) {
+      latinizeNumerals(nu.getName(), mod);
+    }
     // match to nidx if not matched yet
     if (nu.getName().getNamesIndexId() == null) {
       var match = nameIndex.match(nu.getName(), true, false);
@@ -277,6 +281,49 @@ public abstract class TreeBaseHandler implements TreeHandler {
     // validation
     NameValidator.flagIssues(nu.getName(), nu.getName().getType(), mod);
     return mod;
+  }
+
+  /**
+   * @return true if numerals in the epithets of zoological names should be written out in Latin.
+   */
+  protected boolean correctNumerals() {
+    return false;
+  }
+
+  /**
+   * Writes out the numerals of the species-group epithets in Latin as ICZN Art. 32.5.2.6 requires: 4-maculata becomes
+   * quadrimaculata. A name with a numeral that cannot be written out is left as it is. Any other spelling of the name
+   * is kept as it came in. The names index gives both spellings the same id, so the name matches the same usages.
+   * See https://github.com/CatalogueOfLife/data/issues/1916
+   */
+  private static void latinizeNumerals(Name n, IssueContainer issues) {
+    if (!n.isParsed() || n.getType() == null || !n.getType().isParsable()) {
+      return;
+    }
+    String sp = n.getSpecificEpithet();
+    String isp = n.getInfraspecificEpithet();
+    boolean changed = false;
+    if (LatinNumerals.isNumeralEpithet(sp)) {
+      var l = LatinNumerals.latinize(sp);
+      if (l.isEmpty()) return;
+      sp = l.get();
+      changed = true;
+    }
+    if (LatinNumerals.isNumeralEpithet(isp)) {
+      var l = LatinNumerals.latinize(isp);
+      if (l.isEmpty()) return;
+      isp = l.get();
+      changed = true;
+    }
+    if (changed) {
+      String orig = n.getLabel();
+      n.setSpecificEpithet(sp);
+      n.setInfraspecificEpithet(isp);
+      n.rebuildScientificName();
+      n.setNamesIndexId(null);
+      issues.add(Issue.NUMERAL_EPITHET_CORRECTED);
+      LOG.debug("Numerals of {} written out: {}", orig, n.getLabel());
+    }
   }
 
   /**

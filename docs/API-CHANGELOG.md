@@ -31,6 +31,21 @@ of the first deploy and the commit of the last.
 
 ## Not yet in production
 
+### Added
+- Matching (`/match`, OpenRefine reconciliation, the fuzzy name search, and the merges of releases) treats a numeral
+  epithet and its Latin spelling as the same name, `Libellula 4-maculata` = `Libellula quadrimaculata`, and so too `ue`
+  and `oe` and their plain vowel in epithets formed from a personal or place name, `muelleri` = `mülleri` = `mulleri`,
+  `groenlandicus` = `grönlandicus`. Genus names and `ae` are not folded.
+  ([data#1916](https://github.com/CatalogueOfLife/data/issues/1916))
+- Extended releases write out numerals in the epithets of the zoological names they merge from their sources, as ICZN
+  Art. 32.5.2 requires: `Hister 4-maculatus` becomes `Hister quadrimaculatus`, flagged with the new issue
+  `NUMERAL_EPITHET_CORRECTED`. Other spellings stay as they came in.
+  ([data#1916](https://github.com/CatalogueOfLife/data/issues/1916))
+
+## 2026-12-07 · 218a129
+Live since 2026-12-07 17:22 UTC. Diff:
+[8efac42…218a129](https://github.com/CatalogueOfLife/backend/compare/8efac42c52ca...218a129ae33c).
+
 ### Breaking
 - COL aliases like `/dataset/COL26.5` follow the swapped naming of COL from the annual release 2026: the extended
   release carries the bare alias (`COL26`, `COL27.1`, version `2026`, `2027-01-23`) and the base release the suffix

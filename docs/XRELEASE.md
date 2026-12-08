@@ -64,6 +64,15 @@ the release dataset and the completion email.
 
 The single `UsageMatcher` instance is shared across all sector syncs for efficiency.
 
+Before a zoological source name is matched, numerals in its epithets are written out in Latin as ICZN Art. 32.5.2
+requires (`numeralEpithetCorrection`, `LatinNumerals` in the api module): `4-maculata` becomes `quadrimaculata`, for 1
+to 39, authorship and year stay, and the name is flagged `NUMERAL_EPITHET_CORRECTED`. A name with a numeral there is no
+Latin prefix for is left alone as a whole. Any other spelling is kept as it came in. The names index gives both
+spellings the same id, so the correction changes no match: `Libellula 4-maculata Linnæus, 1758` merges into
+`Libellula quadrimaculata Linnaeus, 1758` either way and leaves it as it is, and a source `Helix muelleri` merges into a
+`Helix mülleri` an earlier sector created. Names of the base release are never corrected. See
+[2026-12-07-spelling-variants-in-names-index.md](2026-12-07-spelling-variants-in-names-index.md).
+
 An existing name only takes over the publishedIn reference of a source name if it has none. If it cites a different
 reference, `PublishedInIdentity` compares both on DOI, year and page and the name gets only what is missing - page and
 page link, e.g. from BHL - when they cite the same page or work; the DOI of an article goes onto the existing
@@ -299,6 +308,7 @@ Key options loaded from the project's `XRELEASE_CONFIG` setting URI:
 | `homotypicConsolidation` | true | Enable basionym grouping |
 | `homotypicConsolidationThreads` | 4 | Thread count for consolidation |
 | `misspellingConsolidation` | true | Detect/fix misspellings per family, or family-less subfamily, tribe or genus |
+| `numeralEpithetCorrection` | true | Write out numerals in the epithets of merged zoological names in Latin (ICZN Art. 32.5.2) |
 | `flagDuplicatesAsProvisional` | true | Mark lower-priority homonyms as provisional |
 | `removeEmptyGenera` | true | Remove genera with no species after merge |
 | `sourceDatasetExclusion` | null | Dataset keys to exclude from publisher sectors |

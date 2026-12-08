@@ -58,6 +58,15 @@ public class XReleaseConfig extends ProjectReleaseConfig {
   public boolean misspellingConsolidation = true;
 
   /**
+   * If true the merge writes out numerals in the epithets of zoological names in Latin as ICZN Art. 32.5.2 requires:
+   * 4-maculata becomes quadrimaculata. Any other spelling is kept as the name came in, and names of the base release
+   * are kept as they are. The names index gives both spellings the same id, so they match anyway.
+   * See https://github.com/CatalogueOfLife/data/issues/1916
+   */
+  @Valid
+  public boolean numeralEpithetCorrection = true;
+
+  /**
    * Flag exact same, accepted names but with different authors as provisionally accepted.
    */
   @Valid

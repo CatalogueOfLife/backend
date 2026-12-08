@@ -782,6 +782,11 @@ public class TreeMergeHandler extends TreeBaseHandler {
   }
 
   @Override
+  protected boolean correctNumerals() {
+    return cfg != null && cfg.xCfg != null && cfg.xCfg.numeralEpithetCorrection;
+  }
+
+  @Override
   protected boolean acceptedNameExists(Name name) {
     // resolve the exact names index entry which encodes rank + authorship
     var m = nameIndex.match(name, false, false);
