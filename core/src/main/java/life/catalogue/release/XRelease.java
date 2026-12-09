@@ -70,6 +70,9 @@ public class XRelease extends ProjectRelease {
   // source datasets we hold a shared lock on while merging them
   private final Set<Integer> lockedSources = new HashSet<>();
   private int tmpProjectKey;
+  // distinct source datasets of the base release and of the merge sectors, only known once all sectors are merged
+  private int baseSourceCount;
+  private int mergeSourceCount;
 
   /**
    * A merge sector that did not make it into the release and why. A failed sector does not fail the release, so this is
@@ -152,9 +155,9 @@ public class XRelease extends ProjectRelease {
 
   @Override
   protected CitationUtils.ReleaseWrapper metadataTemplateData(CitationUtils.ReleaseWrapper data) {
-    // we can only calculate the real numbers later, when we know about all sectors
-    // we will update the description at that point - the rest of the metadata should not use the source number variables !!!
-    return new XReleaseWrapper(data, 1, 1);
+    // we only know the real numbers once all sectors are merged, see updateMetadata().
+    // The description is rendered again after that - the rest of the metadata should not use the source number variables !!!
+    return new XReleaseWrapper(data, baseSourceCount, mergeSourceCount);
   }
 
   @Override
@@ -405,9 +408,9 @@ public class XRelease extends ProjectRelease {
           baseSources.add(s.getSubjectDatasetKey());
         });
       }
-      int numMerge = (int) sectors.stream().map(Sector::getSubjectDatasetKey).distinct().count();
-      var data = new XReleaseWrapper(new CitationUtils.ReleaseWrapper(newDataset, base, dataset), baseSources.size(), numMerge);
-      newDataset.setDescription( CitationUtils.fromTemplate(data, prCfg.metadata.description) );
+      // the description itself is rendered once the metrics exist, see ProjectRelease.postMetrics()
+      baseSourceCount = baseSources.size();
+      mergeSourceCount = (int) sectors.stream().map(Sector::getSubjectDatasetKey).distinct().count();
     }
 
     newDataset.appendNotes(String.format("Base release %s.", baseReleaseKey));

@@ -1,7 +1,9 @@
 package life.catalogue.common.text;
 
 import life.catalogue.api.model.Dataset;
+import life.catalogue.api.model.DatasetImport;
 import life.catalogue.api.vocab.DatasetType;
+import life.catalogue.api.vocab.TaxonomicStatus;
 import life.catalogue.common.date.FuzzyDate;
 
 import java.text.SimpleDateFormat;
@@ -12,6 +14,8 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
+import org.gbif.nameparser.api.NameType;
+import org.gbif.nameparser.api.Rank;
 import org.junit.Test;
 
 import static org.junit.Assert.assertEquals;
@@ -155,5 +159,50 @@ public class SimpleTemplateTest {
   public void renderBadProp() {
     Puppet clair = new Puppet("Clair", null, null);
     assertEquals("Clair 2020-10-09", SimpleTemplate.render("{namy} {borny, Y}", clair));
+  }
+
+  @Test
+  public void renderNumbers() {
+    Map<String, Object> data = Map.of("cnt", 13729, "big", 2506191L);
+    assertEquals("13729", SimpleTemplate.render("{cnt}", data));
+    assertEquals("13,729 and 2,506,191", SimpleTemplate.render("{cnt,#,##0} and {big,#,##0}", data));
+  }
+
+  @Test
+  public void renderMetrics() {
+    DatasetImport di = new DatasetImport();
+    di.setTaxonCount(5238272);
+    di.getTaxaByRankCount().put(Rank.SPECIES, 2506191);
+    di.getNamesByTypeCount().put(NameType.IDENTIFIER, 2167729);
+    di.getUsagesByStatusCount().put(TaxonomicStatus.PROVISIONALLY_ACCEPTED, 162132);
+    di.getMergedTaxaByRankCount().put(Rank.SPECIES, 10);
+    di.getMergedSynonymsByRankCount().put(Rank.GENUS, 5);
+    var data = new MetricsHolder(di);
+
+    assertEquals("5238272", SimpleTemplate.render("{metrics.taxonCount}", data));
+    assertEquals("2,506,191 species", SimpleTemplate.render("{metrics.taxaByRankCount.species,#,##0} species", data));
+    assertEquals("2167729 BINs + SHs", SimpleTemplate.render("{metrics.namesByTypeCount.identifier} BINs + SHs", data));
+    // constants with an underscore
+    assertEquals("162132", SimpleTemplate.render("{metrics.usagesByStatusCount.provisionally_accepted}", data));
+    // a constant without an entry is counted as 0
+    assertEquals("0 genera", SimpleTemplate.render("{metrics.taxaByRankCount.genus} genera", data));
+    assertEquals("15", SimpleTemplate.render("{metrics.mergedUsagesCount}", data));
+  }
+
+  @Test(expected = IllegalArgumentException.class)
+  public void renderBadEnumKey() {
+    SimpleTemplate.render("{metrics.taxaByRankCount.specis}", new MetricsHolder(new DatasetImport()));
+  }
+
+  public static class MetricsHolder {
+    final DatasetImport metrics;
+
+    public MetricsHolder(DatasetImport metrics) {
+      this.metrics = metrics;
+    }
+
+    public DatasetImport getMetrics() {
+      return metrics;
+    }
   }
 }

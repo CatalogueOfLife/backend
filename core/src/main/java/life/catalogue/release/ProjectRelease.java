@@ -422,8 +422,26 @@ public class ProjectRelease extends AbstractProjectCopy {
     }
   }
 
+  /**
+   * Renders the configured description template a second time, now that the import metrics of the release exist,
+   * so it can quote them as {metrics.*}. The first rendering when the release dataset is created only sees empty metrics.
+   */
+  private void updateDescription() {
+    if (prCfg.metadata.description != null) {
+      try (SqlSession session = factory.openSession(true)) {
+        DatasetMapper dm = session.getMapper(DatasetMapper.class);
+        Dataset d = dm.get(newDatasetKey);
+        var data = metadataTemplateData(new CitationUtils.ReleaseWrapper(d, base, dataset, metrics));
+        d.setDescription( CitationUtils.fromTemplate(data, prCfg.metadata.description) );
+        dm.update(d);
+        newDataset.setDescription(d.getDescription());
+      }
+    }
+  }
+
   @Override
   protected void postMetrics() {
+    updateDescription();
     // generic hooks
     if (prCfg.actions != null) {
       LOG.info("{} post release actions to execute on release {}", prCfg.actions.size(), newDatasetKey);

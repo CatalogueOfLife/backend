@@ -534,6 +534,15 @@ public class ImportMetrics implements ImportAttempt {
     this.mergedSynonymsByRankCount = mergedSynonymsByRankCount;
   }
 
+  /**
+   * @return count of all usages an extended release merged from its merge sectors, taxa and synonyms
+   */
+  @JsonProperty(access = JsonProperty.Access.READ_ONLY)
+  public Integer getMergedUsagesCount() {
+    if (mergedTaxaByRankCount == null && mergedSynonymsByRankCount == null) return null;
+    return coalesce(sum(mergedTaxaByRankCount), 0) + coalesce(sum(mergedSynonymsByRankCount), 0);
+  }
+
   public Map<Issue, Integer> getIssuesCount() {
     return issuesCount;
   }

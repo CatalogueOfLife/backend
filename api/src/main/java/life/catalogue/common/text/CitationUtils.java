@@ -240,20 +240,32 @@ public class CitationUtils {
     }
   }
 
+  /**
+   * Template data of a new release: the release itself, its base release, its project and the import metrics of the
+   * release. The metrics only exist once the release data is complete, so until then they are empty and every count
+   * renders as 0 or an empty string.
+   */
   public static class ReleaseWrapper extends DatasetWrapper {
     final DatasetWrapper base;
     final DatasetWrapper proj;
+    final DatasetImport metrics;
 
     public ReleaseWrapper(ReleaseWrapper other) {
       super(other.d);
       this.base = other.base;
       this.proj = other.proj;
+      this.metrics = other.metrics;
     }
 
     public ReleaseWrapper(Dataset dataset, Dataset base, Dataset project) {
+      this(dataset, base, project, null);
+    }
+
+    public ReleaseWrapper(Dataset dataset, Dataset base, Dataset project, DatasetImport metrics) {
       super(dataset);
       this.base = new DatasetWrapper(base);
       this.proj = new DatasetWrapper(project);
+      this.metrics = metrics == null ? new DatasetImport() : metrics;
     }
 
     public DatasetWrapper getBase() {
@@ -262,6 +274,10 @@ public class CitationUtils {
 
     public DatasetWrapper getProj() {
       return proj;
+    }
+
+    public DatasetImport getMetrics() {
+      return metrics;
     }
   }
 

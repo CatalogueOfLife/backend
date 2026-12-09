@@ -2,6 +2,7 @@ package life.catalogue.common.text;
 
 import life.catalogue.api.model.Agent;
 import life.catalogue.api.model.Dataset;
+import life.catalogue.api.model.DatasetImport;
 import life.catalogue.api.vocab.Datasets;
 import life.catalogue.common.date.FuzzyDate;
 
@@ -10,6 +11,7 @@ import java.util.Arrays;
 import java.util.Iterator;
 import java.util.List;
 
+import org.gbif.nameparser.api.Rank;
 import org.junit.Test;
 
 import static org.junit.Assert.assertEquals;
@@ -92,5 +94,19 @@ public class CitationUtilsTest {
     assertEquals("Froese R., Pauly D. (eds.) (2019-04-21). fish: FishBase (version v2.0). In: Species 2000 & ITIS Catalogue of Life, 2019-04-21.",
       CitationUtils.fromTemplate(data, "{editorsOrAuthors} ({proj.issued}). {alias}: {title} (version {version}). In: {proj.title}, {proj.issued}.")
     );
+  }
+
+  @Test
+  public void releaseMetrics() {
+    Dataset d = new Dataset();
+    d.setTitle("COL XR");
+    DatasetImport di = new DatasetImport();
+    di.getTaxaByRankCount().put(Rank.SPECIES, 2506191);
+
+    var data = new CitationUtils.ReleaseWrapper(d, d, d, di);
+    assertEquals("COL XR has 2,506,191 species", CitationUtils.fromTemplate(data, "{title} has {metrics.taxaByRankCount.species,#,##0} species"));
+    // before the release has metrics
+    data = new CitationUtils.ReleaseWrapper(d, d, d);
+    assertEquals("COL XR has 0 species and  taxa", CitationUtils.fromTemplate(data, "{title} has {metrics.taxaByRankCount.species} species and {metrics.taxonCount} taxa"));
   }
 }

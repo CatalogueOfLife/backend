@@ -32,6 +32,11 @@ of the first deploy and the commit of the last.
 ## Not yet in production
 
 ### Added
+- Import metrics (`/dataset/{key}/import`, `/dataset/{key}/import/{attempt}`) have a read only `mergedUsagesCount`: all
+  taxa and synonyms an extended release merged from its sources, the sum of `mergedTaxaByRankCount` and
+  `mergedSynonymsByRankCount`. *(editors)* The description template of a release config can quote the import metrics of
+  the new release as `{metrics.*}`, e.g. `{metrics.taxaByRankCount.species,#,##0}`.
+  ([#1725](https://github.com/CatalogueOfLife/backend/issues/1725))
 - Matching (`/match`, OpenRefine reconciliation, the fuzzy name search, and the merges of releases) treats a numeral
   epithet and its Latin spelling as the same name, `Libellula 4-maculata` = `Libellula quadrimaculata`, and so too `ue`
   and `oe` and their plain vowel in epithets formed from a personal or place name, `muelleri` = `mülleri` = `mulleri`,

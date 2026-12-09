@@ -33,6 +33,7 @@ import life.catalogue.junit.*;
 import life.catalogue.matching.UsageMatcherFactory;
 
 import org.gbif.nameparser.api.NameType;
+import org.gbif.nameparser.api.Rank;
 
 import java.io.File;
 import java.io.IOException;
@@ -127,7 +128,8 @@ public class XReleaseBasicIT {
     var xrel = projectCopyFactory.buildExtendedRelease(13, Users.TESTER);
     var cfg = new ProjectReleaseConfig();
     cfg.metadata.alias = "COL{date,yy}";
-    cfg.metadata.description = "The XR addresses {mergeSources} gaps of the base release.";
+    cfg.metadata.description = "The XR addresses {mergeSources} gaps of the base release with {metrics.mergedUsagesCount} merged names, "
+      + "{metrics.taxaByRankCount.species} species and {metrics.namesByTypeCount.identifier} BINs.";
     cfg.metadata.confidence=5;
     cfg.stableNameIds = true;
     xrel.setPrCfg(cfg);
@@ -177,7 +179,11 @@ public class XReleaseBasicIT {
       var dm = session.getMapper(DatasetMapper.class);
       var d = dm.get(xrel.newDatasetKey);
       assertEquals("COL26", d.getAlias());
-      assertEquals("The XR addresses 3 gaps of the base release.", d.getDescription());
+      // the description is rendered with the final metrics of the release
+      var m = xrel.getMetrics();
+      assertEquals(9, (int) m.getMergedUsagesCount());
+      assertEquals(10, (int) m.getTaxaByRankCount().get(Rank.SPECIES));
+      assertEquals("The XR addresses 3 gaps of the base release with 9 merged names, 10 species and 0 BINs.", d.getDescription());
       assertEquals((Integer)5, d.getConfidence());
 
       // every name takes the id of one of its own usages, so no merged name keeps its temporary merge id
