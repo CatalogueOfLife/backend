@@ -10,8 +10,10 @@ import org.gbif.nameparser.api.NomCode;
 import org.gbif.nameparser.api.Rank;
 
 import java.time.LocalDateTime;
+import java.util.Collections;
 import java.util.Objects;
 import java.util.Set;
+import java.util.TreeSet;
 
 import javax.annotation.Nullable;
 import jakarta.validation.Valid;
@@ -19,6 +21,7 @@ import jakarta.validation.constraints.NotNull;
 
 import org.apache.commons.lang3.StringUtils;
 
+import com.fasterxml.jackson.annotation.JsonAnySetter;
 import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.fasterxml.jackson.annotation.JsonProperty;
 
@@ -34,6 +37,14 @@ import com.fasterxml.jackson.annotation.JsonProperty;
  * A sector can be really small and the subject even be a species, but usually it is some higher taxon.
  */
 public class Sector extends DatasetScopedEntity<Integer> {
+  /**
+   * The names the sync settings had as top level properties of the sector JSON before they were nested in settings.
+   */
+  public static final Set<String> FLAT_SETTINGS = Set.of(
+    "ranks", "entities", "nameTypes", "nameFilter", "extinctFilter", "copyAccordingTo", "removeOrdinals",
+    "createImplicitNames", "code", "authorshipUpdate", "nameStatusExclusion", "taxonomicStatusExclusion",
+    "issueExclusion", "blockedNames", "blockedNamePatterns"
+  );
   private SimpleNameLink target;
   private Integer subjectDatasetKey; // the datasetKey the subject belongs to, not the catalogue!
   private SimpleNameLink subject;
@@ -53,6 +64,9 @@ public class Sector extends DatasetScopedEntity<Integer> {
   private String note;
   @JsonProperty(access = JsonProperty.Access.READ_ONLY)
   private Integer size;
+  // flat settings found in the JSON this sector was read from, never stored, copied or serialized
+  @JsonIgnore
+  private transient Set<String> flatSettings;
 
   public static enum Mode {
     /**
@@ -264,6 +278,29 @@ public class Sector extends DatasetScopedEntity<Integer> {
 
   public Integer getSize() {
     return size;
+  }
+
+  /**
+   * Records a sync setting given at the top level of the sector JSON, the shape before settings were nested.
+   * Unknown properties are ignored by the API, so a client still sending the old shape would otherwise silently
+   * store empty settings. Any other unknown property stays ignored.
+   */
+  @JsonAnySetter
+  void unknownProperty(String name, Object value) {
+    if (FLAT_SETTINGS.contains(name)) {
+      if (flatSettings == null) {
+        flatSettings = new TreeSet<>();
+      }
+      flatSettings.add(name);
+    }
+  }
+
+  /**
+   * @return the sync settings the JSON of this sector gave at the top level instead of nested in settings, never null
+   */
+  @JsonIgnore
+  public Set<String> getFlatSettings() {
+    return flatSettings == null ? Collections.emptySet() : Collections.unmodifiableSet(flatSettings);
   }
 
   @Override

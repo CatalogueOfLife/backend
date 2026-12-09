@@ -142,12 +142,30 @@ public class SectorTest {
   }
 
   @Test
-  public void flatSettingsAreIgnored() throws Exception {
+  public void flatSettingsAreNotApplied() throws Exception {
     var s = ApiModule.MAPPER.readValue("{\"id\":1,\"ranks\":[\"species\"],\"code\":\"botanical\"}", Sector.class);
     assertEquals(1, (int) s.getId());
     assertNotNull(s.getSettings());
     assertNull(s.getSettings().getRanks());
     assertNull(s.getSettings().getCode());
+    // but they are recorded, so saving the sector can refuse them
+    assertEquals(Set.of("ranks", "code"), s.getFlatSettings());
+  }
+
+  @Test
+  public void flatSettingsAreRecordedOnly() throws Exception {
+    // the nested shape and other unknown properties record nothing
+    var s = ApiModule.MAPPER.readValue("{\"id\":1,\"settings\":{\"ranks\":[\"species\"]},\"someFutureProperty\":2}", Sector.class);
+    assertTrue(s.getFlatSettings().isEmpty());
+    assertEquals(EnumSet.of(Rank.SPECIES), s.getSettings().getRanks());
+    // the record is never serialized nor copied
+    s = ApiModule.MAPPER.readValue("{\"id\":1,\"nameTypes\":[\"scientific\"]}", Sector.class);
+    assertEquals(Set.of("nameTypes"), s.getFlatSettings());
+    var tree = ApiModule.MAPPER.readTree(ApiModule.MAPPER.writeValueAsString(s));
+    assertFalse(tree.has("flatSettings"));
+    assertFalse(tree.has("nameTypes"));
+    assertTrue(new Sector(s).getFlatSettings().isEmpty());
+    assertEquals(s, new Sector(s));
   }
 
   @Test

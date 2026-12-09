@@ -1,6 +1,8 @@
 package life.catalogue.dao;
 
 import life.catalogue.api.TestEntityGenerator;
+import life.catalogue.api.jackson.ApiModule;
+import life.catalogue.api.model.DSID;
 import life.catalogue.api.model.Dataset;
 import life.catalogue.api.model.Page;
 import life.catalogue.api.model.Sector;
@@ -32,6 +34,8 @@ import java.util.UUID;
 import javax.annotation.Nullable;
 
 import org.apache.ibatis.session.SqlSession;
+
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import org.junit.Before;
 import org.junit.Test;
 
@@ -120,6 +124,48 @@ public class SectorDaoTest extends DaoTestBase {
     badFilter.getTarget().setId("t4");
     badFilter.getSettings().setNameFilter("[A-Z");
     assertThrows(IllegalArgumentException.class, () -> dao.create(badFilter, user));
+  }
+
+  /**
+   * A client still sending the sync settings at the top level of the sector, the shape before they were nested, must be
+   * refused instead of storing empty settings.
+   */
+  @Test
+  public void flatSettingsAreRejected() throws Exception {
+    try (SqlSession session = factory().openSession(true)) {
+      MybatisTestUtils.populateDraftTree(session);
+      MybatisTestUtils.populateTestTree(12, session);
+    }
+    Sector s = SectorMapperTest.create();
+    s.getSubject().setId("root-1");
+    s.getTarget().setId("t4");
+    s.getSettings().setRanks(EnumSet.of(Rank.GENUS, Rank.SPECIES));
+    dao.create(s, user);
+    final int id = s.getId();
+
+    // the old flat shape on create
+    var flat = ApiModule.MAPPER.readValue("{\"subjectDatasetKey\":" + s.getSubjectDatasetKey()
+      + ",\"mode\":\"" + s.getMode().name().toLowerCase() + "\",\"ranks\":[\"family\"]}", Sector.class);
+    flat.setDatasetKey(s.getDatasetKey());
+    var e = assertThrows(IllegalArgumentException.class, () -> dao.create(flat, user));
+    assertTrue(e.getMessage(), e.getMessage().contains("ranks"));
+
+    // the old flat shape on update keeps the stored settings
+    String json = ApiModule.MAPPER.writeValueAsString(dao.get(s));
+    var tree = (ObjectNode) ApiModule.MAPPER.readTree(json);
+    tree.remove("settings");
+    tree.putArray("ranks").add("species");
+    tree.put("code", "zoological");
+    var old = ApiModule.MAPPER.treeToValue(tree, Sector.class);
+    e = assertThrows(IllegalArgumentException.class, () -> dao.update(old, user));
+    assertTrue(e.getMessage(), e.getMessage().contains("code, ranks"));
+    assertEquals(EnumSet.of(Rank.GENUS, Rank.SPECIES), dao.get(DSID.of(s.getDatasetKey(), id)).getSettings().getRanks());
+
+    // the nested shape updates
+    tree = (ObjectNode) ApiModule.MAPPER.readTree(json);
+    ((ObjectNode) tree.get("settings")).putArray("ranks").add("species");
+    dao.update(ApiModule.MAPPER.treeToValue(tree, Sector.class), user);
+    assertEquals(EnumSet.of(Rank.SPECIES), dao.get(DSID.of(s.getDatasetKey(), id)).getSettings().getRanks());
   }
 
   /**

@@ -47,6 +47,11 @@ of the first deploy and the commit of the last.
   `NUMERAL_EPITHET_CORRECTED`. Other spellings stay as they came in.
   ([data#1916](https://github.com/CatalogueOfLife/data/issues/1916))
 
+### Changed
+- *(editors)* Creating or updating a sector (`POST /dataset/{key}/sector`, `PUT /dataset/{key}/sector/{id}`) with sync
+  settings at the top level of the sector, the shape before they were nested in `settings`, answers `400` and changes
+  nothing. Before, these properties were ignored and the sector was stored with empty settings.
+
 ## 2026-12-07 · 218a129
 Live since 2026-12-07 17:22 UTC. Diff:
 [8efac42…218a129](https://github.com/CatalogueOfLife/backend/compare/8efac42c52ca...218a129ae33c).

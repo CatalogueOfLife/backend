@@ -333,6 +333,11 @@ public class SectorDao extends DatasetEntityDao<Integer, Sector, SectorMapper> {
 
   @Override
   protected void validate(Sector s) throws ConstraintViolationException {
+    // a client still sending the flat sector shape would store empty settings, as ZooBank's sector 2278 got on 2026-12-04
+    if (!s.getFlatSettings().isEmpty()) {
+      throw new IllegalArgumentException("Sync settings must be nested in settings, found them at the top level of the sector: "
+        + String.join(", ", s.getFlatSettings()) + ". Reload the page or update the client.");
+    }
     super.validate(s);
     // reject a broken regex on save: a merge would only log and skip a blocked name pattern
     SectorProfileDao.validatePatterns(s.getSettings());
