@@ -204,6 +204,8 @@ public class HierarchySync extends SectorRunnable {
   private final Map<String, List<String>> acceptedChains = new HashMap<>();
   /** accepted project usages matched to a source synonym. Phase 2 demotes them, so phase 1 neither moves nor reuses them. */
   private final Set<String> pendingDemotes = new HashSet<>();
+  // source ids of accepted taxa collected for insertion only because a project synonym is matched to them
+  private final Set<String> promotionOnly = new HashSet<>();
   // accepted project usages sharing a source id with their own synonym, which keeps the id -> that synonym.
   // One taxon in the project already, so they follow it in phase 2, see resolveSharedIds
   private final Map<String, String> sharedIdFollowers = new LinkedHashMap<>();
@@ -815,6 +817,8 @@ public class HierarchySync extends SectorRunnable {
    */
   private Map<String, SimpleNameCached> collectAncestors(Map<String, List<String>> sourceChainForAccepted) {
     Map<String, SimpleNameCached> ancestors = new LinkedHashMap<>();
+    // accepted source taxa a project synonym is matched to, with their source chain
+    Map<SimpleNameCached, List<String>> promotions = new LinkedHashMap<>();
     for (Map.Entry<String, String> e : projectMatches.entrySet()) {
       // getClassification yields the parent chain including the start node, ordered start-then-parents-up-to-root
       List<SimpleNameCached> chain;
@@ -849,6 +853,22 @@ public class HierarchySync extends SectorRunnable {
         } else {
           sourceChainForAccepted.put(e.getKey(), chainIds);
         }
+      }
+      if (ps != null && ps.isSynonym() && !chain.isEmpty() && chain.get(0).getStatus() != null && chain.get(0).getStatus().isTaxon()) {
+        promotions.put(chain.get(0), chainIds);
+      }
+    }
+
+    // A project synonym the source has as an accepted taxon is promoted, and whatever resolves to that taxon before -
+    // the parent of an import, a rewire, a placement - has to get the synonym and not its current accepted name, which
+    // is often the very usage that becomes its synonym or a synonym of a taxon below it. So the taxon is inserted like
+    // an ancestor, top down, and promoteInPlace promotes the synonym then.
+    for (Map.Entry<SimpleNameCached, List<String>> p : promotions.entrySet()) {
+      final String sourceId = p.getKey().getId();
+      if (ancestors.putIfAbsent(sourceId, p.getKey()) == null) {
+        promotionOnly.add(sourceId);
+        // below genus the direct parent - a species or subgenus - is usually not collected
+        acceptedChains.putIfAbsent(sourceId, p.getValue());
       }
     }
 
@@ -1043,6 +1063,12 @@ public class HierarchySync extends SectorRunnable {
             promoted++;
             continue;
           }
+          if (promotionOnly.contains(origSourceId)) {
+            // nothing needs this taxon but the synonym matched to it, which could not be promoted here.
+            // Phase 2 tries again and reports it
+            remaining.remove(origSourceId);
+            continue;
+          }
 
           // project-side dedup: reuse an existing equivalent project node instead of importing a copy.
           // Never a usage phase 2 is about to demote - it would become a synonym of itself.
@@ -1120,6 +1146,10 @@ public class HierarchySync extends SectorRunnable {
     if (pid == null) return null;
     TaxonomicStatus ps = projectStatuses.get(pid);
     if (ps == null || !ps.isSynonym()) return null;
+    if (parentId == null && source.getParent() != null && promotionOnly.contains(source.getId())) {
+      // none of its source ancestors has a project equivalent. Leave it a synonym instead of making it a root
+      return null;
+    }
     if (wouldCreateCycle(projectKey, pid, parentId, readNum)) {
       LOG.warn("Hierarchy sector {}: cannot promote project synonym {} for source taxon {} - new parent {} would create a cycle",
         sectorKey, pid, source.getId(), parentId);

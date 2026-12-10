@@ -1426,6 +1426,93 @@ public class HierarchySyncIT {
     assertEquals(corallorhizaId, cladorhiza.get(0).getParentId());
   }
 
+  /**
+   * A project synonym the source has as an accepted species, while its project accepted name is a synonym of a
+   * subspecies of that species in the source: Archis has Clausilia parvula with the synonym Clausilia rugosa, COL has
+   * Clausilia rugosa with the subspecies Clausilia rugosa parvula and Clausilia parvula as its synonym. The subspecies
+   * has to be imported, below its species. That species resolved to the accepted name of the project synonym, so the
+   * subspecies was imported below the very name to demote to it, the demotion closed a cycle and was skipped, and
+   * Clausilia parvula stayed accepted at the root with a COL subspecies below it (release 317057, Oxychilus
+   * helveticus alike). The synonym is promoted first now.
+   */
+  @Test
+  public void synonymIsPromotedBeforeTaxaAreImportedBelowIt() throws Exception {
+    final String T_Clausilia = "T_Clausilia";
+    final String T_rugosa = "T_rugosa";
+    final String T_rugosa_parvula = "T_rugosa_parvula";
+    final String T_parvula = "T_parvula";
+    final String P_parvula = "p_parvula";
+    final String P_rugosa = "p_rugosa";
+    insertTaxon(targetKey, T_Clausilia, T_Animalia, Rank.GENUS, "Clausilia");
+    insertTaxon(targetKey, T_rugosa, T_Clausilia, Rank.SPECIES, "Clausilia rugosa");
+    insertTaxon(targetKey, T_rugosa_parvula, T_rugosa, Rank.SUBSPECIES, "Clausilia rugosa parvula");
+    insertSynonym(targetKey, T_parvula, T_rugosa_parvula, Rank.SPECIES, "Clausilia parvula");
+
+    insertTaxonWithIdentifier(PROJECT_KEY, P_parvula, null, Rank.SPECIES, "Clausilia parvula", T_parvula);
+    insertSynonymWithIdentifier(PROJECT_KEY, P_rugosa, P_parvula, Rank.SPECIES, "Clausilia rugosa", T_rugosa);
+    rematchNames();
+
+    for (int run = 1; run <= 2; run++) {
+      runHierarchySync();
+
+      NameUsageBase genus = getByName(PROJECT_KEY, Rank.GENUS, "Clausilia");
+      assertNotNull("the genus should have been imported", genus);
+      NameUsageBase rugosa = getByID(PROJECT_KEY, P_rugosa);
+      assertTrue("run " + run + ": the project synonym is accepted in the source and must be promoted", rugosa.getStatus().isTaxon());
+      assertEquals(genus.getId(), rugosa.getParentId());
+      assertEquals("the species must not be imported next to the promoted synonym", 1,
+        listByName(PROJECT_KEY, Rank.SPECIES, "Clausilia rugosa").size());
+      NameUsageBase subspecies = getByName(PROJECT_KEY, Rank.SUBSPECIES, "Clausilia rugosa parvula");
+      assertNotNull("the accepted subspecies should have been imported", subspecies);
+      assertEquals("run " + run + ": the subspecies belongs below its species", P_rugosa, subspecies.getParentId());
+      NameUsageBase parvula = getByID(PROJECT_KEY, P_parvula);
+      assertTrue("run " + run + ": the former accepted name is a synonym in the source", parvula.getStatus().isSynonym());
+      assertEquals(subspecies.getId(), parvula.getParentId());
+    }
+  }
+
+  /**
+   * A project synonym carries the identifier of a higher source taxon that has nothing to do with its accepted name:
+   * the Archis source lists Arvicolinae as a synonym of the skua Stercorarius pomarinus, with the id of COL's vole
+   * subfamily. That subfamily resolved to the accepted name of the synonym, and the vole genera Myodes, Microtus and
+   * Arvicola were imported below the bird (release 317057). The synonym is the source taxon and is promoted.
+   */
+  @Test
+  public void higherTaxonListedAsSynonymDoesNotAdoptItsAccepted() throws Exception {
+    final String T_Cricetidae = "T_Cricetidae";
+    final String T_Arvicolinae = "T_Arvicolinae";
+    final String T_Microtus = "T_Microtus";
+    final String T_arvalis = "T_Microtus_arvalis";
+    final String T_Stercorarius = "T_Stercorarius";
+    final String T_pomarinus = "T_Stercorarius_pomarinus";
+    final String P_pomarinus = "p_pomarinus";
+    final String P_Arvicolinae = "p_Arvicolinae";
+    final String P_arvalis = "p_arvalis";
+    insertTaxon(targetKey, T_Cricetidae, T_Animalia, Rank.FAMILY, "Cricetidae");
+    insertTaxon(targetKey, T_Arvicolinae, T_Cricetidae, Rank.SUBFAMILY, "Arvicolinae");
+    insertTaxon(targetKey, T_Microtus, T_Arvicolinae, Rank.GENUS, "Microtus");
+    insertTaxon(targetKey, T_arvalis, T_Microtus, Rank.SPECIES, "Microtus arvalis");
+    insertTaxon(targetKey, T_Stercorarius, T_Animalia, Rank.GENUS, "Stercorarius");
+    insertTaxon(targetKey, T_pomarinus, T_Stercorarius, Rank.SPECIES, "Stercorarius pomarinus");
+
+    insertTaxonWithIdentifier(PROJECT_KEY, P_pomarinus, null, Rank.SPECIES, "Stercorarius pomarinus", T_pomarinus);
+    insertSynonymWithIdentifier(PROJECT_KEY, P_Arvicolinae, P_pomarinus, Rank.UNRANKED, "Arvicolinae", T_Arvicolinae);
+    insertTaxonWithIdentifier(PROJECT_KEY, P_arvalis, null, Rank.SPECIES, "Microtus arvalis", T_arvalis);
+    rematchNames();
+
+    runHierarchySync();
+
+    NameUsageBase pomarinus = getByID(PROJECT_KEY, P_pomarinus);
+    assertEquals(getByName(PROJECT_KEY, Rank.GENUS, "Stercorarius").getId(), pomarinus.getParentId());
+    NameUsageBase arvicolinae = getByID(PROJECT_KEY, P_Arvicolinae);
+    assertTrue("the synonym is an accepted taxon in the source", arvicolinae.getStatus().isTaxon());
+    assertEquals(getByName(PROJECT_KEY, Rank.FAMILY, "Cricetidae").getId(), arvicolinae.getParentId());
+    NameUsageBase microtus = getByName(PROJECT_KEY, Rank.GENUS, "Microtus");
+    assertNotNull("the vole genus should have been imported", microtus);
+    assertEquals("the vole genus must not end up below the skua", P_Arvicolinae, microtus.getParentId());
+    assertEquals(microtus.getId(), getByID(PROJECT_KEY, P_arvalis).getParentId());
+  }
+
   // ---------- a synonym whose source id went stale ----------
 
   /**
