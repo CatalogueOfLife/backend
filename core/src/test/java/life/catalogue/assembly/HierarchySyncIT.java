@@ -932,6 +932,70 @@ public class HierarchySyncIT {
   }
 
   /**
+   * The name match places a usage that has no place yet. A usage without identifier inside the project's own
+   * classification stays there: its parent is already as specific as the genus the match could offer. Archis has
+   * sections of Carex below a subgenus and the subspecies of Lamiastrum luteum below their species, none of them
+   * identified, and release 317057 had all of them directly in the genus.
+   */
+  @Test
+  public void nameMatchLeavesUsageBelowLowerRankedParent() throws Exception {
+    final String T_Cyperaceae = "T_Cyperaceae";
+    final String T_Carex = "T_Carex";
+    final String P_Carex = "p_Carex";
+    final String P_nova = "p_Carex_nova";
+    final String P_minor = "p_Carex_nova_minor";
+    insertTaxon(targetKey, T_Cyperaceae, T_Animalia, Rank.FAMILY, "Cyperaceae");
+    insertTaxon(targetKey, T_Carex, T_Cyperaceae, Rank.GENUS, "Carex");
+
+    insertTaxonWithIdentifier(PROJECT_KEY, P_Carex, null, Rank.GENUS, "Carex", T_Carex);
+    insertTaxon(PROJECT_KEY, P_nova, P_Carex, Rank.SPECIES, "Carex nova");
+    insertTaxon(PROJECT_KEY, P_minor, P_nova, Rank.SUBSPECIES, "Carex nova minor");
+    rematchNames();
+
+    runHierarchySync();
+
+    assertEquals(getByName(PROJECT_KEY, Rank.FAMILY, "Cyperaceae").getId(), getByID(PROJECT_KEY, P_Carex).getParentId());
+    assertEquals(P_Carex, getByID(PROJECT_KEY, P_nova).getParentId());
+    assertEquals("a subspecies below its species must not be moved into the genus", P_nova, getByID(PROJECT_KEY, P_minor).getParentId());
+    assertEquals("a usage that was not placed is not flagged", 0, verbatimIssueCount(PROJECT_KEY, P_minor, Issue.MATCHING_HIGHERRANK));
+    assertEquals("a usage that was not placed is not flagged", 0, verbatimIssueCount(PROJECT_KEY, P_nova, Issue.MATCHING_HIGHERRANK));
+  }
+
+  /**
+   * A placement anchor is ranked above the usage it places. A genus matching a source synonym was placed below the
+   * accepted genus of that synonym: Hierochloë below Anthoxanthum and Calammophila below Calamagrostis in release
+   * 317057. It goes below the family now.
+   */
+  @Test
+  public void nameMatchAnchorsAboveTheRankOfTheUsage() throws Exception {
+    final String T_Poaceae = "T_Poaceae";
+    final String T_Anthoxanthum = "T_Anthoxanthum";
+    final String T_Hierochloe = "T_Hierochloe";
+    final String P_Anthoxanthum = "p_Anthoxanthum";
+    final String P_Hierochloe_syn = "p_Hierochloe_syn";
+    final String P_Hierochloe = "p_Hierochloe";
+    insertTaxon(targetKey, T_Poaceae, T_Animalia, Rank.FAMILY, "Poaceae");
+    insertTaxon(targetKey, T_Anthoxanthum, T_Poaceae, Rank.GENUS, "Anthoxanthum");
+    insertSynonym(targetKey, T_Hierochloe, T_Anthoxanthum, Rank.GENUS, "Hierochloe");
+
+    insertTaxonWithIdentifier(PROJECT_KEY, P_Anthoxanthum, null, Rank.GENUS, "Anthoxanthum", T_Anthoxanthum);
+    insertSynonymWithIdentifier(PROJECT_KEY, P_Hierochloe_syn, P_Anthoxanthum, Rank.GENUS, "Hierochloe", T_Hierochloe);
+    // the same genus once more, accepted and without identifier. The source synonym is taken, so it is only placed
+    insertTaxon(PROJECT_KEY, P_Hierochloe, null, Rank.GENUS, "Hierochloe");
+    rematchNames();
+
+    runHierarchySync();
+
+    NameUsageBase family = getByName(PROJECT_KEY, Rank.FAMILY, "Poaceae");
+    assertNotNull("the family should have been imported", family);
+    assertEquals(family.getId(), getByID(PROJECT_KEY, P_Anthoxanthum).getParentId());
+    NameUsageBase hierochloe = getByID(PROJECT_KEY, P_Hierochloe);
+    assertTrue(hierochloe.getStatus().isTaxon());
+    assertEquals("a genus must not be placed below a genus", family.getId(), hierochloe.getParentId());
+    assertHasVerbatimIssue(PROJECT_KEY, P_Hierochloe, Issue.MATCHING_HIGHERRANK);
+  }
+
+  /**
    * Full name match: a species that exists in the source but was never id-matched is placed under its genus
    * (imported) and treated like an identifier match - it gains the source identifier and is no higher rank
    * placement. See backend#1582.

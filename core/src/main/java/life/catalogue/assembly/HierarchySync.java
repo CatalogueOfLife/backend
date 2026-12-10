@@ -543,8 +543,8 @@ public class HierarchySync extends SectorRunnable {
           nameMatched.add(usageId);
           continue;
         }
-        String anchor = anchorFor(m);
-        if (anchor == null) continue;
+        String anchor = anchorFor(m, sn.getRank());
+        if (anchor == null || !needsPlacement(sn, anchor, projectUsages)) continue;
         namePlacements.put(usageId, anchor);
         projectParents.put(usageId, sn.getParent());                      // for cycle guard + skip-if-unchanged
       }
@@ -789,22 +789,53 @@ public class HierarchySync extends SectorRunnable {
   /**
    * Picks the genus-or-higher source anchor for a match. For a HIGHERRANK match the matched usage is
    * already the higher taxon, so it is the anchor. For a full match (the same taxon) the anchor is the
-   * nearest classification ancestor at or above genus (the genus, for a species). Returns null when no
+   * nearest classification ancestor at or above genus (the genus, for a species) that is ranked above the usage
+   * to place: the classification of a matched synonym starts with its accepted name, and a genus matching a
+   * synonym was placed below the accepted genus, Hierochloë below Anthoxanthum. Returns null when no
    * suitable anchor exists (e.g. a full match with no genus-or-higher ancestor).
+   *
+   * @param rank the rank of the project usage to place
    */
-  private @Nullable String anchorFor(UsageMatch m) {
+  private @Nullable String anchorFor(UsageMatch m, @Nullable Rank rank) {
     if (m.type == MatchType.HIGHERRANK) {
       return m.usage.getId();
     }
     // EXACT / VARIANT / CANONICAL: walk the matched usage's classification (parent-first) to its genus-or-higher
     if (m.usage.getClassification() != null) {
       for (SimpleNameCached a : m.usage.getClassification()) {
-        if (a.getRank() != null && a.getRank().higherOrEqualsTo(Rank.GENUS)) {
+        if (a.getRank() != null && a.getRank().higherOrEqualsTo(Rank.GENUS) && (rank == null || a.getRank().higherThan(rank))) {
           return a.getId();
         }
       }
     }
     return null;
+  }
+
+  /**
+   * Does a name matched usage need to be placed below the given source anchor? Only if that is a more specific place
+   * than the one it has: at the root, below a container without a rank, or below a parent ranked above the anchor,
+   * like a species sitting right in a kingdom or in the target of its sector. A usage whose parent is ranked like
+   * the anchor or below it has a place in the project's own classification and keeps it. Release 317057 had 14
+   * sections of Carex, Ranunculus and Juncus taken out of their subgenus and the subspecies of Lamiastrum luteum
+   * taken from their species, each placed directly in the genus.
+   *
+   * <p>A parent this sync does not know is an import of the previous run, deleted by now: the usage was placed there
+   * and its anchor has to be imported again.
+   */
+  private boolean needsPlacement(SimpleName u, String anchorId, Map<String, SimpleName> projectUsages) {
+    if (u.getParent() == null) return true;
+    SimpleName parent = projectUsages.get(u.getParent());
+    if (parent == null) return true;
+    Rank parentRank = parent.getRank();
+    if (parentRank == null || !parentRank.notOtherOrUnranked()) return true;
+    SimpleNameCached anchor;
+    try {
+      anchor = sourceCache.getOrLoad(anchorId, sourceLoader);
+    } catch (NotFoundException e) {
+      return false;
+    }
+    if (anchor == null || anchor.getRank() == null || !anchor.getRank().notOtherOrUnranked()) return true;
+    return parentRank.higherThan(anchor.getRank());
   }
 
   /**
