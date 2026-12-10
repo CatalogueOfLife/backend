@@ -168,6 +168,8 @@ import org.slf4j.LoggerFactory;
  */
 public class HierarchySync extends SectorRunnable {
   private static final Logger LOG = LoggerFactory.getLogger(HierarchySync.class);
+  // shared identifiers listed in the sync warning, Archis has 22
+  private static final int MAX_SHARED_IDS_LISTED = 250;
 
   private final SectorImportDao sid;
   /** Builds a matcher against the project dataset; used to dedup ancestors before importing them. */
@@ -202,6 +204,9 @@ public class HierarchySync extends SectorRunnable {
   private final Map<String, List<String>> acceptedChains = new HashMap<>();
   /** accepted project usages matched to a source synonym. Phase 2 demotes them, so phase 1 neither moves nor reuses them. */
   private final Set<String> pendingDemotes = new HashSet<>();
+  // accepted project usages sharing a source id with their own synonym, which keeps the id -> that synonym.
+  // One taxon in the project already, so they follow it in phase 2, see resolveSharedIds
+  private final Map<String, String> sharedIdFollowers = new LinkedHashMap<>();
   /**
    * source id -> project id of the usages the previous run imported, read before they are deleted. A usage imported
    * again for the same source id gets its old id back, so references to it stay valid. Each id is handed out once.
@@ -509,7 +514,7 @@ public class HierarchySync extends SectorRunnable {
       LOG.warn("Hierarchy sector {}: {} project usages carry a {} identifier that no longer exists in source dataset {}. Placing them by name instead",
         sectorKey, staleIds, sourceScope, sourceDatasetKey);
     }
-    resolveSharedIds(idClaims, sourceScope, sectorTargets, floating);
+    resolveSharedIds(idClaims, sourceScope);
 
     // now that the project tree is in memory, name match the floating usages with their own classification.
     // A source usage that is already matched by id, or by an earlier name, is only good for placement.
@@ -617,12 +622,20 @@ public class HierarchySync extends SectorRunnable {
    * https://github.com/CatalogueOfLife/backend/issues/1593
    *
    * <p>The winner is the usage carrying the source's own name, then the one agreeing with its status, then an accepted
-   * one, then the smallest id so the outcome does not depend on the order of the stream. The others are left as they
-   * are: they are not rewired, realigned or enriched, and an accepted one is name matched like a usage without an id.
+   * one, then the smallest id so the outcome does not depend on the order of the stream. The others are left exactly
+   * as they are: not rewired, realigned or enriched, and not placed by name either. They are identified, only not
+   * uniquely, and matching them by name took the informal groups of Prunus domestica subsp. insititia, which carry the
+   * id of their subspecies, out of it and into the genus.
+   *
+   * <p>The one exception is the accepted name of a winning synonym. The two are one taxon in the project already, so
+   * once phase 2 has realigned the synonym its former accepted name follows it, see {@link #sharedIdFollowers}.
+   * Leaving it accepted gave Holostaspella ornata and Holostaspella ornatus as two accepted names,
+   * https://github.com/CatalogueOfLife/checklistbank/issues/1770
    */
-  private void resolveSharedIds(Map<String, List<SimpleName>> idClaims, String sourceScope, Set<String> sectorTargets,
-                                List<String> floating) {
-    final List<String> losers = new ArrayList<>();
+  private void resolveSharedIds(Map<String, List<SimpleName>> idClaims, String sourceScope) {
+    int losers = 0;
+    // one entry per shared id for the sync warning, the only place an editor can look them up
+    final List<String> shared = new ArrayList<>();
     for (Map.Entry<String, List<SimpleName>> e : idClaims.entrySet()) {
       List<SimpleName> claims = e.getValue();
       SimpleName winner = claims.get(0);
@@ -634,13 +647,19 @@ public class HierarchySync extends SectorRunnable {
           .thenComparing(sn -> sn.getStatus() == null || !sn.getStatus().isTaxon())
           .thenComparing(SimpleName::getId)
         ).orElseThrow();
+        final List<String> others = new ArrayList<>();
         for (SimpleName sn : claims) {
           if (sn == winner) continue;
-          losers.add(sn.getLabel());
-          if (nameMatchCandidate(sn, sectorTargets)) {
-            floating.add(sn.getId());
+          losers++;
+          others.add(sn.getLabel());
+          if (sn.getStatus() != null && sn.getStatus().isTaxon()
+              && winner.getStatus() != null && winner.getStatus().isSynonym() && sn.getId().equals(winner.getParent())) {
+            sharedIdFollowers.put(sn.getId(), winner.getId());
+            projectStatuses.put(sn.getId(), sn.getStatus());
+            projectParents.put(sn.getId(), sn.getParent());
           }
         }
+        shared.add(e.getKey() + " " + winner.getLabel() + " + " + String.join(" + ", others));
       }
       projectMatches.put(winner.getId(), e.getKey());
       if (winner.getStatus() != null) {
@@ -648,11 +667,14 @@ public class HierarchySync extends SectorRunnable {
       }
       projectParents.put(winner.getId(), winner.getParent());
     }
-    if (!losers.isEmpty()) {
-      LOG.warn("Hierarchy sector {}: {} project usages share a {} identifier with another project usage and were left untouched, e.g. {}",
-        sectorKey, losers.size(), sourceScope, losers.subList(0, Math.min(5, losers.size())));
-      state.addWarning(String.format("%d project usages share a %s identifier with another project usage and were left untouched, e.g. %s",
-        losers.size(), sourceScope, String.join("; ", losers.subList(0, Math.min(5, losers.size())))));
+    if (!shared.isEmpty()) {
+      LOG.warn("Hierarchy sector {}: {} project usages share a {} identifier with another project usage. {} follow it as its former accepted name, " +
+        "the others are left untouched", sectorKey, losers, sourceScope, sharedIdFollowers.size());
+      shared.forEach(sh -> LOG.info("Hierarchy sector {}: shared {} identifier {}", sectorKey, sourceScope, sh));
+      String more = shared.size() > MAX_SHARED_IDS_LISTED ? " and " + (shared.size() - MAX_SHARED_IDS_LISTED) + " more" : "";
+      state.addWarning(String.format("%d project usages share a %s identifier with another project usage. The first name of each identifier stands for " +
+          "the source taxon, its former accepted name becomes its synonym and any other is left untouched: %s%s",
+        losers, sourceScope, String.join("; ", shared.subList(0, Math.min(MAX_SHARED_IDS_LISTED, shared.size()))), more));
     }
   }
 
@@ -1283,7 +1305,7 @@ public class HierarchySync extends SectorRunnable {
       return;
     }
     final int projectKey = sectorKey.getDatasetKey();
-    int demoted = 0, promoted = 0, synonymRetargeted = 0, unchanged = 0, unresolved = 0, cycleBlocked = 0, moved = 0;
+    int demoted = 0, promoted = 0, synonymRetargeted = 0, unchanged = 0, unresolved = 0, cycleBlocked = 0, moved = 0, followed = 0;
     // accepted usages moved to a demoted usage's accepted name whose name belongs to another genus or species
     final List<String> parentNameMismatches = new ArrayList<>();
     // source labels of the usages that could not be demoted or promoted, for the sync warnings
@@ -1408,6 +1430,27 @@ public class HierarchySync extends SectorRunnable {
           }
         }
       }
+      // the former accepted name of a synonym it shares the source id with is the same taxon: it follows the synonym,
+      // promoted or retargeted by now, and hands its synonyms and children to the accepted name
+      for (Map.Entry<String, String> e : sharedIdFollowers.entrySet()) {
+        final String projectId = e.getKey();
+        final String accepted = resolveToAccepted(e.getValue());
+        if (accepted == null || accepted.equals(projectId)) {
+          continue; // the usage keeping the id is still its synonym
+        }
+        if (wouldCreateCycle(projectKey, projectId, accepted, readNum)) {
+          LOG.warn("Hierarchy sector {}: skipping demote of {}, which shares its source id with {} - new parent {} would create a cycle",
+            sectorKey, projectId, e.getValue(), accepted);
+          cycleBlocked++;
+          continue;
+        }
+        moved += moveDependents(projectKey, projectId, accepted, accepted, writeNum, parentNameMismatches);
+        writeNum.updateParentAndStatus(DSID.of(projectKey, projectId), accepted, TaxonomicStatus.SYNONYM, user);
+        projectStatuses.put(projectId, TaxonomicStatus.SYNONYM);
+        projectParents.put(projectId, accepted);
+        followed++;
+        if (++written % 1000 == 0) batch.commit();
+      }
       batch.commit();
     }
     // flag in a separate autocommit session (read-then-write per usage); idempotent
@@ -1421,9 +1464,10 @@ public class HierarchySync extends SectorRunnable {
     warnUnresolved("demoted to a synonym", undemoted);
     warnUnresolved("promoted to accepted", unpromoted);
     LOG.info("Hierarchy sector {}: phase 2 done - demoted={}, promoted={}, synonyms retargeted/realigned={}, unchanged={}, unresolved={}, " +
-        "not demoted={}, not promoted={}, cycle-blocked={}, moved with a demoted usage={}, of which parent name mismatches={}",
+        "not demoted={}, not promoted={}, cycle-blocked={}, demoted with the synonym sharing their source id={}, moved with a demoted usage={}, " +
+        "of which parent name mismatches={}",
       sectorKey, demoted, promoted, synonymRetargeted, unchanged, unresolved, undemoted.size(), unpromoted.size(), cycleBlocked,
-      moved, parentNameMismatches.size());
+      followed, moved, parentNameMismatches.size());
   }
 
   /**

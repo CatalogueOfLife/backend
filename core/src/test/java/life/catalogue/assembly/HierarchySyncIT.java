@@ -434,6 +434,153 @@ public class HierarchySyncIT {
   }
 
   /**
+   * An accepted name and its own synonym carry the same source identifier, and the source spells its accepted name like
+   * the synonym: Archis has Holostaspella ornatus with the synonym Holostaspella ornata, both identified as COL's
+   * accepted Holostaspella ornata. The synonym has the source's name and was promoted, while the accepted name was
+   * placed by name next to it, so three Archis releases held both as accepted names. The two are one taxon: the former
+   * accepted name becomes a synonym of the promoted one and hands it its synonyms and children.
+   * https://github.com/CatalogueOfLife/checklistbank/issues/1770
+   */
+  @Test
+  public void sharedIdentifierOfPromotedSynonymDemotesItsAccepted() throws Exception {
+    final String T_Holostaspella = "T_Holostaspella";
+    final String T_ornata = "T_ornata";
+    final String P_ornatus = "p_ornatus";
+    final String P_ornata = "p_ornata";
+    final String P_holostaspis = "p_holostaspis";
+    final String P_minor = "p_minor";
+    insertTaxon(targetKey, T_Holostaspella, T_Animalia, Rank.GENUS, "Holostaspella");
+    insertTaxon(targetKey, T_ornata, T_Holostaspella, Rank.SPECIES, "Holostaspella ornata");
+
+    insertTaxonWithIdentifier(PROJECT_KEY, P_ornatus, null, Rank.SPECIES, "Holostaspella ornatus", T_ornata);
+    insertSynonymWithIdentifier(PROJECT_KEY, P_ornata, P_ornatus, Rank.SPECIES, "Holostaspella ornata", T_ornata);
+    insertSynonym(PROJECT_KEY, P_holostaspis, P_ornatus, Rank.SPECIES, "Holostaspis ornatus");
+    insertTaxon(PROJECT_KEY, P_minor, P_ornatus, Rank.SUBSPECIES, "Holostaspella ornatus minor");
+    rematchNames();
+
+    for (int run = 1; run <= 2; run++) {
+      HierarchySync sync = runHierarchySync();
+
+      NameUsageBase genus = getByName(PROJECT_KEY, Rank.GENUS, "Holostaspella");
+      assertNotNull("the genus should have been imported", genus);
+      NameUsageBase ornata = getByID(PROJECT_KEY, P_ornata);
+      assertTrue("run " + run + ": the synonym with the source name is promoted", ornata.getStatus().isTaxon());
+      assertEquals(genus.getId(), ornata.getParentId());
+      NameUsageBase ornatus = getByID(PROJECT_KEY, P_ornatus);
+      assertEquals("run " + run + ": the former accepted name is the same taxon and becomes a synonym",
+        TaxonomicStatus.SYNONYM, ornatus.getStatus());
+      assertEquals(P_ornata, ornatus.getParentId());
+      assertEquals("its synonyms move along", P_ornata, getByID(PROJECT_KEY, P_holostaspis).getParentId());
+      assertEquals("its children move along", P_ornata, getByID(PROJECT_KEY, P_minor).getParentId());
+      assertTrue("the sync should warn about the shared identifier: " + sync.getState().getWarnings(),
+        sync.getState().getWarnings().stream().anyMatch(w -> w.contains("Holostaspella ornatus")));
+    }
+  }
+
+  /**
+   * As above, but the source has the shared identifier as a synonym of another taxon: Archis has Phaulodinychus
+   * repletus with the synonym Phaulodinychus repleta, both identified as COL's Phaulodinychus repleta, a synonym of
+   * Uropoda repleta. The project synonym was retargeted, but the accepted name stayed accepted and was placed in the
+   * genus Uropoda by name. Both are synonyms of the source's accepted name now.
+   */
+  @Test
+  public void sharedIdentifierOfSourceSynonymDemotesTheAcceptedToo() throws Exception {
+    final String T_Uropoda = "T_Uropoda";
+    final String T_Uropoda_repleta = "T_Uropoda_repleta";
+    final String T_Phaulodinychus_repleta = "T_Phaulodinychus_repleta";
+    final String P_repletus = "p_repletus";
+    final String P_repleta = "p_repleta";
+    insertTaxon(targetKey, T_Uropoda, T_Animalia, Rank.GENUS, "Uropoda");
+    insertTaxon(targetKey, T_Uropoda_repleta, T_Uropoda, Rank.SPECIES, "Uropoda repleta");
+    insertSynonym(targetKey, T_Phaulodinychus_repleta, T_Uropoda_repleta, Rank.SPECIES, "Phaulodinychus repleta");
+
+    insertTaxonWithIdentifier(PROJECT_KEY, P_repletus, null, Rank.SPECIES, "Phaulodinychus repletus", T_Phaulodinychus_repleta);
+    insertSynonymWithIdentifier(PROJECT_KEY, P_repleta, P_repletus, Rank.SPECIES, "Phaulodinychus repleta", T_Phaulodinychus_repleta);
+    rematchNames();
+
+    for (int run = 1; run <= 2; run++) {
+      runHierarchySync();
+
+      NameUsageBase accepted = getByName(PROJECT_KEY, Rank.SPECIES, "Uropoda repleta");
+      assertNotNull("the accepted name of the source synonym should have been imported", accepted);
+      assertTrue(accepted.getStatus().isTaxon());
+      assertEquals(getByName(PROJECT_KEY, Rank.GENUS, "Uropoda").getId(), accepted.getParentId());
+      NameUsageBase repleta = getByID(PROJECT_KEY, P_repleta);
+      assertTrue(repleta.getStatus().isSynonym());
+      assertEquals(accepted.getId(), repleta.getParentId());
+      NameUsageBase repletus = getByID(PROJECT_KEY, P_repletus);
+      assertTrue("run " + run + ": the accepted name sharing the identifier is a synonym in the source too",
+        repletus.getStatus().isSynonym());
+      assertEquals(accepted.getId(), repletus.getParentId());
+    }
+  }
+
+  /**
+   * A child carries the source identifier of its parent: Archis has informal groups below Prunus domestica subsp.
+   * insititia, each identified as that subspecies. They lost the identifier to the subspecies and were then placed by
+   * name, which took 12 of them out of their subspecies and into the genus. A usage below the one that keeps the
+   * identifier stays where it is.
+   */
+  @Test
+  public void sharedIdentifierOfChildStaysBelowItsParent() throws Exception {
+    final String T_Prunus = "T_Prunus";
+    final String T_domestica = "T_domestica";
+    final String T_insititia = "T_insititia";
+    final String P_domestica = "p_domestica";
+    final String P_insititia = "p_insititia";
+    final String P_group = "p_insititia_group";
+    insertTaxon(targetKey, T_Prunus, T_Animalia, Rank.GENUS, "Prunus");
+    insertTaxon(targetKey, T_domestica, T_Prunus, Rank.SPECIES, "Prunus domestica");
+    insertTaxon(targetKey, T_insititia, T_domestica, Rank.SUBSPECIES, "Prunus domestica insititia");
+
+    insertTaxonWithIdentifier(PROJECT_KEY, P_domestica, null, Rank.SPECIES, "Prunus domestica", T_domestica);
+    insertTaxonWithIdentifier(PROJECT_KEY, P_insititia, P_domestica, Rank.SUBSPECIES, "Prunus domestica insititia", T_insititia);
+    // an informal group of the subspecies, named like it
+    insertTaxonWithIdentifier(PROJECT_KEY, P_group, P_insititia, Rank.SUBSPECIES, "Prunus domestica insititia", T_insititia);
+    rematchNames();
+
+    runHierarchySync();
+
+    NameUsageBase genus = getByName(PROJECT_KEY, Rank.GENUS, "Prunus");
+    assertNotNull("the genus should have been imported", genus);
+    assertEquals(genus.getId(), getByID(PROJECT_KEY, P_domestica).getParentId());
+    assertEquals(P_domestica, getByID(PROJECT_KEY, P_insititia).getParentId());
+    NameUsageBase group = getByID(PROJECT_KEY, P_group);
+    assertTrue(group.getStatus().isTaxon());
+    assertEquals("the child sharing the identifier of its parent must stay below it", P_insititia, group.getParentId());
+  }
+
+  /**
+   * Two unrelated accepted names carry the same source identifier. Only one can stand for the source taxon, and the
+   * other is left exactly as it is: it used to be placed by name, although it is not an unidentified name.
+   */
+  @Test
+  public void sharedIdentifierOfUnrelatedAcceptedIsLeftUntouched() throws Exception {
+    final String T_Hordeum = "T_Hordeum";
+    final String T_vulgare = "T_vulgare";
+    final String P_vulgare1 = "p_vulgare1";
+    final String P_vulgare2 = "p_vulgare2";
+    insertTaxon(targetKey, T_Hordeum, T_Animalia, Rank.GENUS, "Hordeum");
+    insertTaxon(targetKey, T_vulgare, T_Hordeum, Rank.SPECIES, "Hordeum vulgare");
+
+    insertTaxonWithIdentifier(PROJECT_KEY, P_vulgare1, null, Rank.SPECIES, "Hordeum vulgare", T_vulgare);
+    insertTaxonWithIdentifier(PROJECT_KEY, P_vulgare2, null, Rank.SPECIES, "Hordeum vulgare", T_vulgare);
+    rematchNames();
+
+    HierarchySync sync = runHierarchySync();
+
+    NameUsageBase genus = getByName(PROJECT_KEY, Rank.GENUS, "Hordeum");
+    assertNotNull("the genus should have been imported", genus);
+    assertEquals("the smaller id stands for the source taxon", genus.getId(), getByID(PROJECT_KEY, P_vulgare1).getParentId());
+    NameUsageBase other = getByID(PROJECT_KEY, P_vulgare2);
+    assertTrue(other.getStatus().isTaxon());
+    assertNull("the other accepted name must be left untouched", other.getParentId());
+    assertEquals(0, verbatimIssueCount(PROJECT_KEY, P_vulgare2, Issue.MATCHING_HIGHERRANK));
+    assertTrue("the sync should list every usage sharing an identifier: " + sync.getState().getWarnings(),
+      sync.getState().getWarnings().stream().anyMatch(w -> w.contains(T_vulgare) && w.contains("Hordeum vulgare")));
+  }
+
+  /**
    * Inverted synonymy where the demoted project name has the same name as another synonym of the source accepted:
    * the project matches Chlamys opercularis to the source synonym Chlamys (Aequipecten) opercularis, and the source
    * also has a synonym Chlamys opercularis. Copying that one next to the demoted project name duplicated it.
