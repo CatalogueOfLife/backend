@@ -259,6 +259,8 @@ public class HierarchySync extends SectorRunnable {
     this.sourceMatcherProvider = sourceMatcherProvider;
     this.latestKeyCache = latestKeyCache;
     this.scopeResolver = scopeResolver;
+    // one job that changes the whole project: its phase counters and the shared identifiers are worth a job log
+    this.logToFile = true;
   }
 
   @Override
@@ -370,8 +372,11 @@ public class HierarchySync extends SectorRunnable {
 
   @Override
   void updateSearchIndex() throws Exception {
-    indexService.indexSector(sector);
-    LOG.info("Reindexed hierarchy sector {} from search index", sectorKey);
+    // Not the sector alone: the sync rewires, promotes, demotes, enriches and flags usages of every other sector, and
+    // a moved taxon changes the classification of its whole subtree. The search index of the Archis project still
+    // had the parents the attach syncs wrote, while the database had the hierarchy.
+    indexService.indexDataset(sectorKey.getDatasetKey());
+    LOG.info("Reindexed project {} after the sync of hierarchy sector {}", sectorKey.getDatasetKey(), sectorKey);
   }
 
   /**

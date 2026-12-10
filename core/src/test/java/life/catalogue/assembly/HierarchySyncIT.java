@@ -123,6 +123,7 @@ public class HierarchySyncIT {
     .around(matchingRule);
 
   Sector hierarchySector;
+  NameUsageIndexService indexService = NameUsageIndexService.passThru();
   IdentifierScopeResolver scopeResolver;
 
   @BeforeClass
@@ -929,6 +930,20 @@ public class HierarchySyncIT {
     runHierarchySync();
     assertEquals(1, listByName(PROJECT_KEY, Rank.GENUS, "Alchemilla").size());
     assertEquals(1, verbatimIssueCount(PROJECT_KEY, P_floating, Issue.MATCHING_HIGHERRANK));
+  }
+
+  /**
+   * The sync rewires, promotes, demotes and enriches usages of every other sector, and a moved taxon changes the
+   * classification of its whole subtree. Reindexing its own imports only left the search index of the Archis project
+   * with the parents and status the attach syncs had written, so the whole project is indexed.
+   */
+  @Test
+  public void reindexesTheWholeProject() throws Exception {
+    indexService = org.mockito.Mockito.mock(NameUsageIndexService.class);
+
+    runHierarchySync();
+
+    org.mockito.Mockito.verify(indexService).indexDataset(PROJECT_KEY);
   }
 
   /**
@@ -2120,7 +2135,7 @@ public class HierarchySyncIT {
       sourceMatcherProvider != null ? sourceMatcherProvider : (dk, session) -> matcherFactory.postgres(dk, session),
       LatestDatasetKeyCache.passThru(),
       bus,
-      NameUsageIndexService.passThru(),
+      indexService,
       sdao,
       siDao,
       null,
