@@ -115,8 +115,20 @@ in this order:
 3. an accepted one;
 4. the smallest id.
 
-The others are left as they are: they are not rewired, realigned or enriched. An accepted one falls through to the
-name match below, like a usage without an id. The sync reports them in a single warning.
+The others are left as they are: they are not rewired, realigned or enriched, and they are not matched by name
+either. Such a usage is identified, only not uniquely, and the name match took 12 informal groups of *Prunus
+domestica* subsp. *insititia*, which carry the id of their subspecies, out of it and into the genus.
+
+The one exception is an **accepted name whose own synonym wins the id**. The Archis source gives *Holostaspella
+ornatus* and its synonym *Holostaspella ornata* the id of COL's accepted *Holostaspella ornata*. The synonym carries
+the source's name, wins and is promoted, and the accepted name stayed accepted next to it
+([checklistbank#1770](https://github.com/CatalogueOfLife/checklistbank/issues/1770)). The two are one taxon in the
+project already, so the former accepted name follows its synonym (`sharedIdFollowers`): once phase 2 has promoted or
+retargeted the synonym, the accepted name becomes a synonym of the same accepted name and hands it its synonyms and
+children.
+
+The sync reports all shared identifiers in one warning that lists every id with the names carrying it, the winner
+first. There is no other place for an editor to look them up.
 
 > Identifiers on `Name` are intentionally **not** consulted — only `NameUsageBase.identifier`.
 
@@ -127,6 +139,18 @@ claimed, is **as good as an identifier**: it joins `projectMatches` and therefor
 2 to 4, and phase 1 adds the source identifier to the usage once the rewiring is done. Without that
 identifier a usage demoted to a synonym would be lost on the next run. All other accepted name matches
 are used for placement only.
+
+A placement moves a usage below an **anchor**: the usage a `HIGHERRANK` match returned, otherwise the closest
+taxon of the match's classification that is a genus or higher and ranked above the usage itself. The
+classification of a matched synonym starts with its accepted name, so a genus matching a source synonym was
+placed below the accepted genus, *Hierochloë* below *Anthoxanthum*; it goes below the family now.
+
+Only a usage that **has no place yet** is placed (`needsPlacement`): one at the root, below a container without
+a rank, below a parent ranked above the anchor, or below an import of the previous run, which has to come back.
+A parent ranked like the anchor or below it is the project's own classification and stays. Every name matched
+usage used to be moved below the genus the match offered, wherever it sat: the Archis release 317057 had 14
+sections of *Carex*, *Ranunculus* and *Juncus* taken out of their subgenus and the subspecies of *Lamiastrum
+luteum* taken from their species. A usage that is not moved is not flagged either.
 
 Synonyms are name matched only when every source identifier they carry went stale. That is what a name
 the sync demoted looks like once the source reissues the synonym it was identified as: the accepted it
@@ -155,6 +179,16 @@ pointed at. An infraspecific accepted taxon brings the accepted taxa between it 
 species included, unless the project holds them. It used to go right into the genus: 45 of the 56
 `PARENT_SPECIES_MISSING` issues of the Archis release 317046 were such imports, *Argentina anserina*
 subsp. *anserina* among them. The species brings nothing else: its other infraspecific taxa are not imported.
+
+An accepted source taxon of **any rank** that a project synonym is matched to is collected too, for one purpose:
+to promote that synonym in 2c, before anything is placed below the taxon. Phase 2 would promote it anyway, but
+until then phase 1 resolved the source taxon to the accepted name the synonym still had, which is often the very
+name that becomes its synonym. Archis has *Clausilia parvula* with the synonym *Clausilia rugosa*, COL has
+*Clausilia rugosa* with the subspecies *Clausilia rugosa parvula* and *Clausilia parvula* as a synonym of that
+subspecies. The subspecies was imported below *Clausilia parvula*, the demotion to it then closed a cycle and was
+skipped, and release 317057 kept *Clausilia parvula* accepted at the root with a COL subspecies below it. A taxon
+collected for nothing but such a promotion (`promotionOnly`) is never imported as a copy and never made a root:
+if the synonym cannot be promoted in 2c, phase 2 tries again and reports it.
 
 #### 2c. `insertAncestorsTopDown`
 
@@ -260,6 +294,11 @@ taxa the name covers, so only its synonyms move there and its accepted children 
 usage's old parent. COL has the class Entognatha as an ambiguous synonym attached to Protura, and the
 order Collembola does not belong into the class Protura.
 
+After both passes the accepted names that lost a shared identifier to their own synonym follow it (see 2a):
+each becomes a synonym of the accepted name its former synonym resolves to now, with its synonyms and
+children moved there first. It is skipped while that synonym still points at it or the move would close a
+cycle. The phase log counts them as `followed`.
+
 Each successful update writes back into the in-memory `projectStatuses` so phase 3 can read the
 post-realignment status without a re-query.
 
@@ -315,8 +354,14 @@ is left sector-less and the `AUTHORSHIP` secondary source is simply re-pointed o
 
 ### 5. `doMetrics()` + `updateSearchIndex()`
 
-Standard `SectorImport` metrics update via `SectorImportDao.updateMetrics(...)` and project
-re-index via `NameUsageIndexService.indexSector(...)` — same as `SectorSync`.
+Standard `SectorImport` metrics update via `SectorImportDao.updateMetrics(...)`, then the **whole project**
+is indexed again with `NameUsageIndexService.indexDataset(...)`. A `SectorSync` indexes its sector only, but
+this sync rewires, promotes, demotes, enriches and flags usages of every other sector, and a moved taxon
+changes the classification of its whole subtree. Indexing its own imports left the search index of the Archis
+project with the parents and status the attach syncs had written, while the database held the COL hierarchy.
+
+The sync writes a job log (`logToFile`), downloadable like that of a release: its phase counters and the list
+of shared identifiers are found nowhere else. Other sector syncs write none.
 
 ## Triggering
 
@@ -342,6 +387,11 @@ end state regardless of how many times it has run. Concretely:
   keeps `source id -> project id`; the copy hands each previous id out again (at most once) for the same
   source id, and a new random one otherwise. Everything pointing at an import - children, demoted
   synonyms, a curator's edits, sector targets, estimates - is valid again once the run is done.
+- the other sectors of the project keep their ids the same way: a `SectorSync` into a project gives the copy
+  of a source usage the id of its previous copy (`PreviousUsageIds`), implicit names included, and puts the
+  usages of other sectors back below the usage with the id of their former parent. An attach sync still
+  resets its own usages to the parents and status of its source, so the hierarchy sync has to run after it,
+  but the imports it left behind are below the right parents and nothing has to be found by name.
 - entities other sectors or editors attached to an import - vernacular names of a merge sector, any
   extension or relation an editor adds - do not carry this sector's key, and their foreign keys to
   `name_usage` *are* enforced, so they would make `deleteOld` fail. `ForeignSectorEntities`, shared with
@@ -371,8 +421,8 @@ Phase 1 runs a name-match sub-pass after the same `discoverMatches` scan: accept
 with no usable source identifier are matched against the source dataset. Full matches are promoted to
 identifier matches (since 2026-09-11, see
 [`2026-09-11-hierarchy-sync-demote-to-missing-accepted.md`](2026-09-11-hierarchy-sync-demote-to-missing-accepted.md));
-the others are placed under their closest genus-or-higher anchor, flagged `Issue.MATCHING_HIGHERRANK`. No `TODO(hierarchy-sync)`
-markers remain in the source.
+the others are placed under their closest genus-or-higher anchor if they have no place yet (see 2a), flagged
+`Issue.MATCHING_HIGHERRANK`. No `TODO(hierarchy-sync)` markers remain in the source.
 
 ### What the name-match fallback refuses to do
 
@@ -405,7 +455,8 @@ These constraints guard every name match, including the full ones that get promo
 match. Only `EXACT` and `VARIANT` are promoted, and only when the matcher did not snap to the usage: a
 snap is its pick among several candidates, for example two source synonyms of the same accepted taxon.
 `CANONICAL`, `HIGHERRANK` and snapped matches stay placement only and flag the usage
-`MATCHING_HIGHERRANK`; see [the design record](2026-09-11-hierarchy-sync-demote-to-missing-accepted.md).
+`MATCHING_HIGHERRANK` when they move it; see
+[the design record](2026-09-11-hierarchy-sync-demote-to-missing-accepted.md).
 
 What is still open, mirroring the javadoc on `HierarchySync`:
 
@@ -415,16 +466,19 @@ What is still open, mirroring the javadoc on `HierarchySync`:
   An attach sector targeting a taxon the source dropped is left with a broken target and estimates with
   a broken reference - both are flagged as such and can be rematched.
 - **Shared source ids are not repaired.** When several project usages carry the same source id, all but one
-  are left untouched and reported in a warning. The wrong identifier stays on the others and has to be fixed in
-  their source.
+  are left untouched and listed in a warning - except an accepted name whose own synonym wins, which follows
+  it. The wrong identifier stays on the others and has to be fixed in their source.
+- **A usage with a ranked parent is not placed.** A parent ranked like the anchor or below it is taken as the
+  project's classification, right or wrong, even if that parent itself is identified as nothing in the source.
 - **Wrong full name matches stick.** A promoted name match gains the source identifier, which
   `deleteBySector` does not remove from untagged usages, so later runs follow that identifier.
 - **Snapped matches stay placement only.** When a name matches several source synonyms of the same
   accepted taxon (e.g. *Gyraulus crista* and *Gyraulus (Armiger) crista*) the matcher snaps to one of
   them and the usage is not demoted by name.
 - **Bad placements are not self-healing.** A rewire is not tagged with the sector, so a re-run does
-  not undo one — `placeNameMatches` sees the parent already equals the target and re-affirms it. A
-  wrong placement has to be corrected in the project by hand.
+  not undo one — the usage has a ranked parent now, which is taken as its place. A wrong placement has
+  to be corrected in the project by hand, or by a sync of its own sector, which copies it below its
+  source parent again.
 - **Performance batching.** Phase 2 / 3 do per-match `NameUsageMapper.get` and
   `SynonymMapper.listByTaxon` calls. For very large projects these can be batched via `listByIds`
   or a streaming join.

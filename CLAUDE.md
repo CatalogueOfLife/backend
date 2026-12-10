@@ -336,6 +336,11 @@ See [`docs/GBIF-REGISTRATION.md`](docs/GBIF-REGISTRATION.md).
 3. Inserts/updates/deletes to synchronize
 4. Rebuilds name index
 
+A sync into a project deletes the usages of its sector and copies them again, each under the id its previous copy had
+(`PreviousUsageIds`, by source id, implicit names by rank and name), so what other sectors hang below them is put back
+by id. A `HierarchySync` changes usages of every sector, so it indexes the whole project and writes a job log; see
+[`docs/HIERARCHY-SYNC.md`](docs/HIERARCHY-SYNC.md).
+
 **Name Index:**
 A pure `normalized-String → nidx-int` registry, not a cached copy of the names. Postgres `names_index(id, scientific_name, normalized UNIQUE)` is the single append-only source of truth — every row is a canonical name (rank `UNRANKED`, no authorship), and it is never updated in place: a new/changed canonical name always gets a new `id`. The in-memory `NameIndexStore` only holds the reverse lookup (`normalized` key → `nidx` id): a persistent Chronicle map in production, a heap `HashMap`/`ConcurrentHashMap` in tests. The store also carries an identity - a `UUID id()` plus a `created()` timestamp - persisted next to the `names` file in `identity.properties` and regenerated only when the index is built from scratch or cleared. Compare `id()` to tell one index from another; `created()` is for ordering and display. It used to be stamped per JVM start and never persisted, which made every deploy look like a new index and had `UsageMatcherFactory.reconcile` rebuild every matcher. It is loaded incrementally at startup by catching up from `store.maxKey()` to Postgres's current max id (`NamesIndexMapper.processSince`), not a full reload. The key is the folded, stemmed, lower case canonical name with every character that cannot be folded to ASCII replaced by `*`. Only a key holding at least one ASCII letter or digit is indexed or even looked up (`NameIndexImpl.indexable`), so names written in a non Latin script or made of punctuation only (keys like `**` or `""`) get no nidx instead of all sharing one entry (#1598). Latin names with a stray unfoldable character keep their `*` and still collide with names differing only in that character.
 Epithets, never genus names, write out a leading numeral of 1 to 39 in the key (`4maculata` = `quadrimaculata`,

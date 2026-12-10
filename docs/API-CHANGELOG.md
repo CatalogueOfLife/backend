@@ -32,6 +32,16 @@ of the first deploy and the commit of the last.
 ## Not yet in production
 
 ### Changed
+- *(editors)* A sector sync into a project keeps the `id` of the usages it copies. Every sync used to delete the taxa
+  and synonyms of its sector and create them again under new ids; now the copy of a source usage has the id of its
+  previous copy, and only a usage whose id changed in the source gets a new one. Ids of names and references still
+  change with every sync. Usages other sectors or editors placed below a synced taxon stay there, also when the source
+  made that taxon a synonym: they move to its accepted name instead of to the target of the sector.
+- *(editors)* The sync of a hierarchy sector indexes the whole project again, so the name usage search of the project
+  shows the parents and status the sync wrote, and it leaves a job log (`GET /job/{key}` as `text/plain`). It no longer
+  moves usages that already sit below a parent as specific as the one a name match offers, and an accepted name that
+  shares its source identifier with its own synonym becomes a synonym of the promoted one
+  ([checklistbank#1770](https://github.com/CatalogueOfLife/checklistbank/issues/1770)).
 - Matching (`/match`, OpenRefine reconciliation) of a cultivar or breed on an infraspecific taxon, like
   `Gallus gallus f. domestica 'Sumavanka'`, falls back to that taxon, `Gallus gallus f. domestica`, as a `HIGHERRANK`
   match. Before, it skipped it and matched the species.
