@@ -77,6 +77,8 @@ public abstract class TreeBaseHandler implements TreeHandler {
   // id generators
   protected final Supplier<String> nameIdGen;
   protected final UsageIdGen usageIdGen;
+  // ids the usages of the sector had before the sync deleted them, null if there is nothing to reuse
+  private @Nullable PreviousUsageIds previousIds;
   protected final Supplier<String> typeMaterialIdGen;
   // copies of source type specimens, so a specimen typifying several names is copied once
   protected final TypeMaterialIds typeMaterialIds;
@@ -405,6 +407,21 @@ public abstract class TreeBaseHandler implements TreeHandler {
   }
 
   /**
+   * Makes the handler give the copy of a source usage the id its previous copy had, see {@link PreviousUsageIds}.
+   */
+  void reuseIds(PreviousUsageIds previousIds) {
+    this.previousIds = previousIds;
+  }
+
+  /**
+   * @return the id the previous copy of the source usage had in the project, otherwise a newly generated one
+   */
+  private String issueUsageId(String sourceId, SimpleNameWithNidx usage) {
+    String previous = previousIds == null ? null : previousIds.take(sourceId);
+    return previous != null ? previous : usageIdGen.issue(usage);
+  }
+
+  /**
    * Creates a new usage with the lowest current matched parent.
    * Updates the parent stack with the newly created taxon as the current parent match.
    * Increases stat counters.
@@ -452,7 +469,7 @@ public abstract class TreeBaseHandler implements TreeHandler {
 
     // copy usage with all associated information. This assigns a new id !!!
     CopyUtil.copyUsage(batchSession, u, targetKey.id(idOrNull(parent)), user, entities,
-      nameIdGen, typeMaterialIds, usageIdGen::issue,
+      nameIdGen, typeMaterialIds, sn -> issueUsageId(origID, sn),
       this::lookupOrCreateReference, this::lookupOrCreateReference
     );
     // match name
@@ -579,7 +596,8 @@ public abstract class TreeBaseHandler implements TreeHandler {
         // apply inherited decisions
         applyInheritedDecisions(t, taxon.getParentId());
         // finally assign a (stable) id
-        t.setId(usageIdGen.issue(t.toSimpleNameWithNidx()));
+        String previous = previousIds == null ? null : previousIds.takeImplicit(n.getRank(), n.getScientificName());
+        t.setId(previous != null ? previous : usageIdGen.issue(t.toSimpleNameWithNidx()));
         tm.create(t);
         // allow reuse of implicit names
         cacheImplicit(t);

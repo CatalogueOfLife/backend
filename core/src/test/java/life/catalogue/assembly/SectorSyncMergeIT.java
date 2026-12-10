@@ -489,8 +489,9 @@ public class SectorSyncMergeIT extends SectorSyncTestBase {
 
   /**
    * Editors can attach any extension to a usage of a sector, and a relation of another sector can point into it.
-   * A resync of the sector gives its usages new ids and must take all of them along, while the taxon properties
-   * the sector owns itself are deleted with it. https://github.com/CatalogueOfLife/backend/issues/1585
+   * A resync of the sector deletes its usages and copies them again under their previous ids, and must take all of
+   * them along, while the taxon properties the sector owns itself are deleted with it.
+   * https://github.com/CatalogueOfLife/backend/issues/1585
    */
   @Test
   public void resyncSectorWhoseUsagesCarryForeignEntities() throws Throwable {
@@ -549,7 +550,8 @@ public class SectorSyncMergeIT extends SectorSyncTestBase {
 
     final var aedes2 = getByName(Datasets.COL, Rank.SPECIES, "Aedes albopictus");
     final var musca2 = getByName(Datasets.COL, Rank.SPECIES, "Musca domestica");
-    assertNotEquals("a sync gives its usages new ids", aedes.getId(), aedes2.getId());
+    assertEquals("the copy of a source usage keeps its id", aedes.getId(), aedes2.getId());
+    assertEquals(musca.getId(), musca2.getId());
     try (SqlSession session = SqlSessionFactoryRule.getSqlSessionFactory().openSession(true)) {
       assertEquals(1, session.getMapper(DistributionMapper.class).listByTaxon(aedes2).size());
       assertEquals(1, session.getMapper(MediaMapper.class).listByTaxon(aedes2).size());
@@ -557,7 +559,6 @@ public class SectorSyncMergeIT extends SectorSyncTestBase {
       assertEquals(1, props.size());
       assertEquals("urban", props.getFirst().getValue());
       assertNotNull(session.getMapper(TreatmentMapper.class).get(aedes2));
-      assertNull(session.getMapper(TreatmentMapper.class).get(aedes));
 
       var sis = session.getMapper(SpeciesInteractionMapper.class).listByRelatedTaxon(aedes2);
       assertEquals(1, sis.size());

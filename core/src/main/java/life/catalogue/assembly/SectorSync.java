@@ -63,6 +63,8 @@ public class SectorSync extends SectorRunnable {
   private final Map<String, Name> foreignChildrenParents = new HashMap<>();
   // entities other sectors or editors attached to the usages of this sector
   private ForeignSectorEntities foreignEntities;
+  // ids of the usages of the sector before they are deleted, so their copies keep them
+  private @Nullable PreviousUsageIds previousIds;
   private final UsageIdGen usageIdGen;
   private final Supplier<String> nameIdGen;
   private final Supplier<String> typeMaterialIdGen;
@@ -153,6 +155,8 @@ public class SectorSync extends SectorRunnable {
         var foreign = new ForeignSectorEntities(factory, sector);
         foreign.detach();
         foreignEntities = foreign;
+        previousIds = PreviousUsageIds.read(factory, sector);
+        LOG.info("Read the ids of {} usages of sector {} to keep", previousIds.size(), sectorKey);
         deleteOld();
         // from here on the project no longer holds what the last successful attempt measured,
         // so a failure must not leave sector.sync_attempt pointing at it - see pinFailedAttempt()
@@ -331,26 +335,48 @@ public class SectorSync extends SectorRunnable {
   }
   
   /**
-   * Link all foreign children back to their original parent inside the sector.
-   * If parent does not exist anymore keep it linked to the sectors target taxon.
+   * Link all foreign children back to their original parent inside the sector. The copy of a source usage keeps the
+   * id of its previous copy, so the parent is the usage with the id of the former parent, or its accepted name if the
+   * source made it a synonym. Only a parent that is gone - its source usage was removed or has a new id - is looked up
+   * by name. If it does not exist anymore the child stays linked to the sectors target taxon.
    */
   private void rematchForeignChildren() {
     try (SqlSession session = factory.openSession(false)) {
       final MatchingDao mdao = new MatchingDao(session);
-      
+      final NameUsageMapper read = session.getMapper(NameUsageMapper.class);
+
       processForeignChildren((num, sn) -> {
-        Name parent = foreignChildrenParents.get(sn.getId());
-        List<Taxon> matches = mdao.matchSector(parent, sector);
-        if (matches.isEmpty()) {
-          LOG.warn("{} with parent {} in sector {} cannot be rematched", sn.getName(), parent, sector.getKey());
-        } else {
-          if (matches.size() > 1) {
-            LOG.warn("{} with parent {} in sector {} matches {} times - pick first {}", sn.getName(), parent, sector.getKey(), matches.size(), matches.get(0));
+        String parentId = acceptedOf(read, sn.getParent());
+        if (parentId == null) {
+          Name parent = foreignChildrenParents.get(sn.getId());
+          List<Taxon> matches = mdao.matchSector(parent, sector);
+          if (matches.isEmpty()) {
+            LOG.warn("{} with parent {} in sector {} cannot be rematched", sn.getName(), parent, sector.getKey());
+          } else {
+            if (matches.size() > 1) {
+              LOG.warn("{} with parent {} in sector {} matches {} times - pick first {}", sn.getName(), parent, sector.getKey(), matches.size(), matches.get(0));
+            }
+            parentId = matches.get(0).getId();
           }
-          num.updateParentId(DSID.of(sectorKey.getDatasetKey(), sn.getId()), matches.get(0).getId(), user);
+        }
+        if (parentId != null) {
+          num.updateParentId(DSID.of(sectorKey.getDatasetKey(), sn.getId()), parentId, user);
         }
       });
     }
+  }
+
+  /**
+   * @return the id of the accepted usage that has the given id in the project, or of the accepted name of the synonym
+   *         that has it. Null if there is neither.
+   */
+  private @Nullable String acceptedOf(NameUsageMapper num, @Nullable String id) {
+    if (id == null) return null;
+    SimpleName u = num.getSimple(DSID.of(sectorKey.getDatasetKey(), id));
+    if (u != null && u.getStatus() != null && u.getStatus().isSynonym()) {
+      u = u.getParent() == null ? null : num.getSimple(DSID.of(sectorKey.getDatasetKey(), u.getParent()));
+    }
+    return u == null || u.getStatus() == null || !u.getStatus().isTaxon() ? null : u.getId();
   }
   
   private void reattachForeignEntities() {
@@ -380,7 +406,12 @@ public class SectorSync extends SectorRunnable {
     try (SqlSession session = factory.openSession(false)) {
       SectorMapper sm = session.getMapper(SectorMapper.class);
       MatchingDao mdao = new MatchingDao(session);
+      NameUsageMapper num = session.getMapper(NameUsageMapper.class);
       for (Sector s : childSectors) {
+        // the copy of the same source usage has the id of the target again
+        if (s.getTargetID() != null && s.getTargetID().equals(acceptedOf(num, s.getTargetID()))) {
+          continue;
+        }
         List<Taxon> matches = mdao.matchSector(s.getTarget(), sector);
         if (matches.size()==1) {
           s.getTarget().setId(matches.get(0).getId());
@@ -403,18 +434,24 @@ public class SectorSync extends SectorRunnable {
   }
 
   private TreeHandler sectorHandler(){
+    final TreeBaseHandler handler;
     if (sector.getMode() == Sector.Mode.MERGE) {
-      var handler = new TreeMergeHandler(targetDatasetKey, subjectDatasetKey, decisions, factory, matcherSupplier, nameIndex, user, sector, state, mergeCfg, nameIdGen, typeMaterialIdGen, usageIdGen, scopeResolver);
+      var merger = new TreeMergeHandler(targetDatasetKey, subjectDatasetKey, decisions, factory, matcherSupplier, nameIndex, user, sector, state, mergeCfg, nameIdGen, typeMaterialIdGen, usageIdGen, scopeResolver);
       if (projectTarget) {
         // releases index everything at the end, only a project needs to reindex the usages a merge enriched
-        handler.trackUpdatedUsages();
+        merger.trackUpdatedUsages();
       }
       if (settings != null && SectorSettingsResolver.SECTOR.equals(settings.getSources().get("nameTypes"))) {
-        handler.nameTypesBySector();
+        merger.nameTypesBySector();
       }
-      return handler;
+      handler = merger;
+    } else {
+      handler = new TreeCopyHandler(targetDatasetKey, decisions, factory, nameIndex, user, sector, state);
     }
-    return new TreeCopyHandler(targetDatasetKey, decisions, factory, nameIndex, user, sector, state);
+    if (previousIds != null) {
+      handler.reuseIds(previousIds);
+    }
+    return handler;
   }
 
   /**

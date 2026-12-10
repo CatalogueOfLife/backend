@@ -944,6 +944,99 @@ public class SectorSyncIT extends SectorSyncTestBase {
     
     syncAll();
     assertTree("cat0_2.txt");
+
+    // implicit names keep their id in a re-sync just like the copies of source usages
+    var ids = sectorUsages();
+    assertFalse(ids.isEmpty());
+    syncAll();
+    assertTree("cat0_2.txt");
+    assertEquals(ids, sectorUsages());
+  }
+
+  /**
+   * A re-sync deletes the usages of its sector and copies them again. The copy of a source usage keeps the project id
+   * the previous copy had, so whatever refers to it by id stays intact: every sync gave all usages of the Archis attach
+   * sectors new ids, and the imports and rewired usages of the hierarchy sector had to find their parents by name
+   * again. A usage of another sector is put back below the usage with the id of its former parent, and below its
+   * accepted name if the source made that parent a synonym. Looked up by name it stayed at the sector target, as the
+   * name of a synonym matches no taxon.
+   */
+  @Test
+  public void resyncKeepsUsageIds() throws Exception {
+    final int d2key = dataRule.mapKey(DataFormat.ACEF, 6);
+    NameUsageBase src = getByName(d2key, Rank.FAMILY, "Theridiidae");
+    NameUsageBase trg = getByName(Datasets.COL, Rank.CLASS, "Insecta");
+    final DSID<Integer> s6 = createSector(Sector.Mode.ATTACH, src, trg);
+    final var srcHesperus = getByName(d2key, Rank.SPECIES, "Latrodectus hesperus");
+    final var srcVariolus = getByName(d2key, Rank.SPECIES, "Latrodectus variolus");
+    final var srcSynonyms = new java.util.ArrayList<String>();
+
+    try (SqlSession session = SqlSessionFactoryRule.getSqlSessionFactory().openSession(true)) {
+      SectorMapper sm = session.getMapper(SectorMapper.class);
+      var num = session.getMapper(NameUsageMapper.class);
+      sync(sm.get(s6));
+      final var ids = sectorUsages();
+      assertFalse(ids.isEmpty());
+      final String hesperus = getByName(Datasets.COL, Rank.SPECIES, "Latrodectus hesperus").getId();
+      final String variolus = getByName(Datasets.COL, Rank.SPECIES, "Latrodectus variolus").getId();
+      final String genus = getByName(Datasets.COL, Rank.GENUS, "Latrodectus").getId();
+
+      // usages of no sector below usages of the sector
+      var n1 = life.catalogue.api.TestEntityGenerator.newMinimalName(Datasets.COL, "foreign1", "Latrodectus hesperus foreignus", Rank.SUBSPECIES);
+      var n2 = life.catalogue.api.TestEntityGenerator.newMinimalName(Datasets.COL, "foreign2", "Latrodectus foreignus", Rank.SPECIES);
+      session.getMapper(NameMapper.class).create(n1);
+      session.getMapper(NameMapper.class).create(n2);
+      session.getMapper(TaxonMapper.class).create(life.catalogue.api.TestEntityGenerator.newTaxon(n1, "foreign1", hesperus));
+      session.getMapper(TaxonMapper.class).create(life.catalogue.api.TestEntityGenerator.newTaxon(n2, "foreign2", genus));
+
+      try {
+        // the source sinks Latrodectus hesperus into Latrodectus variolus
+        for (var syn : num.listByName(d2key, "Aranea mactans", Rank.SPECIES, new Page(0, 100))) {
+          if (srcHesperus.getId().equals(syn.getParentId())) {
+            srcSynonyms.add(syn.getId());
+            num.updateParentId(DSID.of(d2key, syn.getId()), srcVariolus.getId(), Users.TESTER);
+          }
+        }
+        num.updateParentAndStatus(srcHesperus, srcVariolus.getId(), TaxonomicStatus.SYNONYM, Users.TESTER);
+
+        sync(sm.get(s6));
+
+        // the very same ids with the very same names, only the status of one changed
+        final var ids2 = sectorUsages();
+        assertEquals(ids.keySet(), ids2.keySet());
+        var syn = num.get(DSID.of(Datasets.COL, hesperus));
+        assertEquals(TaxonomicStatus.SYNONYM, syn.getStatus());
+        assertEquals(variolus, syn.getParentId());
+        assertEquals("Latrodectus variolus", getByID(variolus).getName().getScientificName());
+        // the foreign usages are back below their parent, or its accepted name
+        assertEquals(genus, getByID("foreign2").getParentId());
+        assertEquals(variolus, getByID("foreign1").getParentId());
+
+      } finally {
+        num.updateParentAndStatus(srcHesperus, srcHesperus.getParentId(), TaxonomicStatus.ACCEPTED, Users.TESTER);
+        for (String id : srcSynonyms) {
+          num.updateParentId(DSID.of(d2key, id), srcHesperus.getId(), Users.TESTER);
+        }
+      }
+    }
+  }
+
+  /**
+   * @return the label of every usage of a sector in the project by its id
+   */
+  private static java.util.Map<String, String> sectorUsages() throws IOException {
+    var usages = new java.util.TreeMap<String, String>();
+    try (SqlSession session = SqlSessionFactoryRule.getSqlSessionFactory().openSession(false)) {
+      var num = session.getMapper(NameUsageMapper.class);
+      for (Sector s : session.getMapper(SectorMapper.class).list(Datasets.COL, null)) {
+        try (var cursor = num.processSectorSimple(s)) {
+          for (var u : cursor) {
+            usages.put(u.getId(), u.getRank() + " " + u.getLabel());
+          }
+        }
+      }
+    }
+    return usages;
   }
   
   @Test
