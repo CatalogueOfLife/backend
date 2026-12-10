@@ -29,8 +29,11 @@ import static org.mockito.Mockito.when;
  */
 public class UsageMatcherHigherRankTest {
   // canonical names index ids
-  static final Map<String, Integer> NIDX = Map.of("Xysticus", 10, "Panthera", 20, "Panthera pardus", 21, "Reptilia", 30, "Chordata", 31,
-    "Myosotis", 40, "Boraginaceae", 41, "Navicula", 50);
+  static final Map<String, Integer> NIDX = Map.ofEntries(Map.entry("Xysticus", 10), Map.entry("Panthera", 20),
+    Map.entry("Panthera pardus", 21), Map.entry("Reptilia", 30), Map.entry("Chordata", 31), Map.entry("Myosotis", 40),
+    Map.entry("Boraginaceae", 41), Map.entry("Navicula", 50), Map.entry("Gallus", 60), Map.entry("Gallus gallus", 61),
+    // the names index stems epithets, the form and the subspecies share one id
+    Map.entry("Gallus gallus domestica", 62), Map.entry("Gallus gallus domesticus", 62));
   UsageMatcher matcher;
 
   @Before
@@ -56,6 +59,11 @@ public class UsageMatcherHigherRankTest {
     store.add(mill);
     add(store, "na1", "Navicula", Rank.GENUS, "bo");
     add(store, "na2", "Navicula", Rank.GENUS, "bo");
+    add(store, "av", "Aves", Rank.CLASS, "ch");
+    add(store, "ga", "Gallus", Rank.GENUS, "av");
+    add(store, "gg", "Gallus gallus", Rank.SPECIES, "ga");
+    add(store, "ggf", "Gallus gallus domestica", Rank.FORM, "gg");
+    add(store, "ggs", "Gallus gallus domesticus", Rank.SUBSPECIES, "gg");
 
     var ni = mock(NameIndex.class);
     when(ni.match(any(SimpleName.class), anyBoolean(), anyBoolean())).thenAnswer(inv -> {
@@ -173,5 +181,23 @@ public class UsageMatcherHigherRankTest {
     // a classification only gives a higher rank match, which STRICT never does
     var reptiles = List.of(new SimpleNameCached(null, "Reptilia", Rank.CLASS));
     assertFalse(matcher.matchClassification(reptiles, MatchingMode.STRICT, false).isMatch());
+  }
+
+  /**
+   * A cultivar or breed has no usage of its own, its higher rank is the infraspecific taxon it is a cultivar of.
+   * The parser keeps no rank marker next to the cultivar rank, so f. and subsp. are unknown.
+   * See https://github.com/gbif/checklistbank/issues/326
+   */
+  @Test
+  public void cultivarOfInfraspecificTaxon() throws Exception {
+    assertHigher("ggf", match("Gallus gallus f. domestica (Linnaeus, 1758) 'Sumavanka'", null));
+    assertHigher("ggf", match("Gallus gallus f. domestica 'Sumavanka'", null));
+    assertHigher("ggf", match("Gallus gallus domestica 'Sumavanka'", null));
+    assertHigher("ggs", match("Gallus gallus subsp. domesticus 'Jersey'", null));
+    // a cultivar of a species or a genus
+    assertHigher("gg", match("Gallus gallus 'Jersey'", null));
+    assertHigher("ga", match("Gallus 'Kiese'", null));
+    // an unknown infraspecific taxon falls back to the species
+    assertHigher("gg", match("Gallus gallus f. xxyyzz 'Sumavanka'", null));
   }
 }

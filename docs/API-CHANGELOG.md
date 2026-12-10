@@ -31,6 +31,16 @@ of the first deploy and the commit of the last.
 
 ## Not yet in production
 
+### Changed
+- Matching (`/match`, OpenRefine reconciliation) of a cultivar or breed on an infraspecific taxon, like
+  `Gallus gallus f. domestica 'Sumavanka'`, falls back to that taxon, `Gallus gallus f. domestica`, as a `HIGHERRANK`
+  match. Before, it skipped it and matched the species.
+  ([gbif/checklistbank#326](https://github.com/gbif/checklistbank/issues/326))
+
+## 2026-12-09 · 35d4d67
+Live since 2026-12-09 12:23 UTC. Diff:
+[218a129…35d4d67](https://github.com/CatalogueOfLife/backend/compare/218a129ae33c...35d4d6776197).
+
 ### Added
 - Import metrics (`/dataset/{key}/import`, `/dataset/{key}/import/{attempt}`) have a read only `mergedUsagesCount`: all
   taxa and synonyms an extended release merged from its sources, the sum of `mergedTaxaByRankCount` and

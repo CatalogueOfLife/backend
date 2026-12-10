@@ -359,7 +359,8 @@ public class UsageMatcher implements AutoCloseable {
   /**
    * Fallback that tries to match a higher rank usage when the name itself did not match any usage.
    * It collects candidate higher names from both the explicit classification of the source and the
-   * genus (and species for infraspecific names) derived from a bi- or trinomial name, then walks up
+   * genus (and species for infraspecific names, and the infraspecific taxon of a cultivar or breed) derived from a
+   * bi- or trinomial name, then walks up
    * the ranks from lowest to highest and returns the first usage found, flagged as
    * a {@link MatchType#HIGHERRANK} match. Higher ranks that stay unresolved homonyms are skipped and the walk
    * continues upwards. Never inserts names into the names index.
@@ -486,6 +487,10 @@ public class UsageMatcher implements AutoCloseable {
    * also from indetermined ones like Xysticus sp. or Panthera pardus ssp., the genus of an infrageneric name
    * like Chaetoceros (Hyalochaete), and what the alternatives of an informal name share, the genus of
    * Festuca rubra/arenaria and the species of Tachybaptus ruficollis tricolor/vulcanorum.
+   * A cultivar or breed of an infraspecific taxon also derives that trinomial, Gallus gallus domestica of
+   * Gallus gallus f. domestica 'Sumavanka'. The parser keeps no rank marker next to the cultivar rank, so it is an
+   * {@link Rank#INFRASPECIFIC_NAME}, which compares to subspecies, variety and form alike.
+   * See https://github.com/gbif/checklistbank/issues/326
    * @return a map of rank to the derived uninomial/binomial name, empty if the name is not a bi/trinomial
    */
   private Map<Rank, SimpleNameCached> derivedHigherNames(SimpleNameClassified<SimpleNameCached> snc) {
@@ -502,6 +507,10 @@ public class UsageMatcher implements AutoCloseable {
       boolean informal = n.getType() == NameType.INFORMAL;
       if (n.getGenus() != null && (n.getSpecificEpithet() != null || indet || infrageneric || informal)) {
         Map<Rank, SimpleNameCached> map = new HashMap<>();
+        if (n.getSpecificEpithet() != null && n.getInfraspecificEpithet() != null && n.getCultivarEpithet() != null) {
+          map.put(Rank.INFRASPECIFIC_NAME, derivedName(
+            n.getGenus() + " " + n.getSpecificEpithet() + " " + n.getInfraspecificEpithet(), Rank.INFRASPECIFIC_NAME, snc.getCode()));
+        }
         if (n.getSpecificEpithet() != null && (n.getInfraspecificEpithet() != null || indet || informal)) {
           map.put(Rank.SPECIES, derivedName(n.getGenus() + " " + n.getSpecificEpithet(), Rank.SPECIES, snc.getCode()));
         }
