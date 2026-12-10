@@ -31,7 +31,8 @@ public class AssemblyCoordinatorOrderTest {
     secs.add(sec(Mode.ATTACH, sn(Rank.GENUS, "Pomela", "Karl")));
     secs.add(sec(Mode.ATTACH, sn(null, "Pomela", null)));
     
-    secs.sort(SyncManager.SECTOR_ORDER);
+    // sectors without a mode, target or id must not break the order
+    secs.sort(SectorSyncOrder.ORDER);
     
     for (Sector sn : secs) {
       System.out.println(sn);

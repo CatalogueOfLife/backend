@@ -377,6 +377,23 @@ POST /dataset/{projectKey}/sector/{id}/sync
 works for HIERARCHY-mode sectors with no new endpoint. The cancel path
 (`DELETE /dataset/{projectKey}/sector/{id}/sync`) and `SectorImport` history work the same way.
 
+### When it has to run
+
+An attach or union sync copies its usages again with the parents and status of their source, which undoes
+what the hierarchy sector did to them. The hierarchy sector therefore has to be synced **after** them.
+
+- **Sync all** (`POST /dataset/{projectKey}/sector/sync` with `all`), the sync of all sectors of one source
+  and the `SyncScheduler` queue sectors in the order of `SectorSyncOrder`: attach and union sectors by the
+  rank of their target, then hierarchy sectors without a priority, then hierarchy and merge sectors by
+  priority, then merge sectors without one. A hierarchy sector thus runs after the attach sectors and before
+  every merge, unless it is given a priority behind a merge sector.
+- **Nothing queues it automatically** after a single sector sync, the scheduler's included.
+- **A release is refused** (`400`, unless `force=true`) while a hierarchy sector was not synced after a
+  sector that precedes it in that order, or was never synced (`ProjectCopyFactory.assertHierarchySynced`).
+  Sectors ordered after it do not count.
+
+See [`2026-12-10-sync-order-and-hierarchy-release-guard.md`](2026-12-10-sync-order-and-hierarchy-release-guard.md).
+
 ## Repeatability
 
 The combination of `deleteBySector` + sectorKey tagging means re-running the sync produces the same

@@ -415,6 +415,18 @@
   </select>
 
   <!--
+    The sync behind the current content of every sector of the project and when it started. The release guard
+    compares these to tell whether a hierarchy sector was synced after the sectors that precede it.
+  -->
+  <select id="listCurrentAttempts" resultMap="attemptInfoResultMap">
+    SELECT s.id AS sector_key, s.sync_attempt AS attempt, si.started
+    FROM sector s
+      JOIN sector_import si ON si.sector_key=s.id AND si.dataset_key=s.dataset_key AND si.attempt=s.sync_attempt
+    WHERE s.dataset_key = #{projectKey}
+    ORDER BY s.id
+  </select>
+
+  <!--
     Deliberately NOT filtered by deleted IS NULL: DatasetDao.deleteBefore() keeps the sector rows of a
     deleted PUBLIC release (only a deleted private release loses them), so those rows still pin real
     attempts and must keep doing so here even after the release dataset itself is soft-deleted.

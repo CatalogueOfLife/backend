@@ -1,6 +1,7 @@
 package life.catalogue.release;
 
 import life.catalogue.api.model.Sector;
+import life.catalogue.assembly.SectorSyncOrder;
 import life.catalogue.assembly.SyncFactory;
 import life.catalogue.concurrent.JobExecutor;
 import life.catalogue.config.ReleaseConfig;
@@ -135,12 +136,15 @@ public class ProjectCopyFactory {
    * Release the catalogue into a new dataset
    * @param projectKey the draft catalogue to be released, e.g. 3 for the CoL draft
    * @param force release even though a sector holds the leftovers of a sync that did not finish
+   *              or a hierarchy sector is out of date
    *
-   * @throws IllegalArgumentException if the dataset is not managed, or if a sector is half synced and force is false
+   * @throws IllegalArgumentException if the dataset is not managed, or if force is false and a sector is half synced
+   *                                  or a hierarchy sector was not synced after the sectors that precede it
    */
   public ProjectRelease buildRelease(final int projectKey, final int userKey, final boolean force) {
     if (!force) {
       assertNoUnfinishedSyncs(factory, projectKey);
+      assertHierarchySynced(factory, projectKey);
     }
     ProjectRelease release = new ProjectRelease(factory, indexService, imageService, diDao, dDao, rDao, nDao, sDao, projectKey, userKey,
       cfg, apiURI, clbURI, client, validator);
@@ -174,6 +178,35 @@ public class ProjectCopyFactory {
         + broken.stream().map(s -> s.getId() + " (source " + s.getSubjectDatasetKey() + ", attempt " + s.getSyncAttempt() + ")")
                 .collect(Collectors.joining(", "))
         + ". Re-sync them, or release with force=true to accept the current content.");
+    }
+  }
+
+  /**
+   * Refuses to release a project whose hierarchy sector was not synced after the sectors that are synced before it,
+   * see {@link SectorSyncOrder}.
+   *
+   * An attach sync copies its usages again with the parents and status of their source, so the classification, the
+   * promotions and the demotions a hierarchy sector gave them are gone until it is synced again. The Archis releases
+   * 317044 to 317057 were built from such states. Nothing queues the hierarchy sync automatically - it reindexes the
+   * whole project and is the editor's call - so the release is where a forgotten one is caught. Sectors that are
+   * synced after the hierarchy sector, by default all merge sectors, do not count.
+   *
+   * Overridable like {@link #assertNoUnfinishedSyncs}. Extended releases are not checked: they are built from a
+   * base release this already covered.
+   *
+   * @throws IllegalArgumentException listing the hierarchy sectors and the sectors synced after them
+   */
+  public static void assertHierarchySynced(SqlSessionFactory factory, int projectKey) {
+    final List<SectorSyncOrder.Stale> stale = SectorSyncOrder.staleHierarchySectors(factory, projectKey);
+    if (!stale.isEmpty()) {
+      throw new IllegalArgumentException("Project " + projectKey + " has " + stale.size()
+        + " hierarchy sector(s) not synced since a sector that is synced before them, which has reset the parents and status of its usages: "
+        + stale.stream().map(s -> "hierarchy sector " + s.hierarchy().getId()
+            + (s.hierarchySynced() == null ? " (never synced)" : " (synced " + s.hierarchySynced() + ")")
+            + " is older than " + String.valueOf(s.later().getMode()).toLowerCase() + " sector " + s.later().getId()
+            + " (source " + s.later().getSubjectDatasetKey() + ", synced " + s.laterSynced() + ")")
+          .collect(Collectors.joining("; "))
+        + ". Sync the hierarchy sector again, or release with force=true to accept the current content.");
     }
   }
 

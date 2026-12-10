@@ -933,6 +933,66 @@ public class HierarchySyncIT {
   }
 
   /**
+   * A release is refused while the hierarchy sector was not synced after a sector that is synced before it. An attach
+   * sync copies its usages again with the parents and status of their source and so undoes the hierarchy, which is
+   * what the Archis releases 317044 to 317057 were built from. Nothing queues the hierarchy sync automatically.
+   */
+  @Test
+  public void releaseIsRefusedUntilHierarchySectorIsSyncedLast() throws Exception {
+    final var factory = SqlSessionFactoryRule.getSqlSessionFactory();
+    insertTaxon(PROJECT_KEY, "p_guard", null, Rank.GENUS, "Guardia");
+    final Sector attach = createAttachSectorWithTarget(getByID(PROJECT_KEY, "p_guard"));
+
+    // nothing was synced yet
+    life.catalogue.release.ProjectCopyFactory.assertHierarchySynced(factory, PROJECT_KEY);
+
+    // the attach sector was, the hierarchy sector never
+    syncedNow(attach);
+    try {
+      life.catalogue.release.ProjectCopyFactory.assertHierarchySynced(factory, PROJECT_KEY);
+      fail("a hierarchy sector that was never synced is out of date");
+    } catch (IllegalArgumentException e) {
+      assertTrue(e.getMessage(), e.getMessage().contains("hierarchy sector " + hierarchySector.getId() + " (never synced)"));
+      assertTrue(e.getMessage(), e.getMessage().contains("attach sector " + attach.getId()));
+    }
+
+    runHierarchySync();
+    life.catalogue.release.ProjectCopyFactory.assertHierarchySynced(factory, PROJECT_KEY);
+
+    // the attach sector is synced again
+    Thread.sleep(5);
+    syncedNow(attach);
+    try {
+      life.catalogue.release.ProjectCopyFactory.assertHierarchySynced(factory, PROJECT_KEY);
+      fail("the attach sync reset what the hierarchy sector did");
+    } catch (IllegalArgumentException e) {
+      assertTrue(e.getMessage(), e.getMessage().contains("hierarchy sector " + hierarchySector.getId() + " (synced "));
+      assertTrue(e.getMessage(), e.getMessage().contains("force=true"));
+    }
+
+    Thread.sleep(5);
+    runHierarchySync();
+    life.catalogue.release.ProjectCopyFactory.assertHierarchySynced(factory, PROJECT_KEY);
+  }
+
+  /**
+   * Records a sync of the sector that starts now, as its current attempt.
+   */
+  private static void syncedNow(Sector sector) {
+    try (SqlSession s = SqlSessionFactoryRule.getSqlSessionFactory().openSession(true)) {
+      var imp = new SectorImport();
+      imp.setDatasetKey(sector.getDatasetKey());
+      imp.setSectorKey(sector.getId());
+      imp.setJob(SectorSync.class.getSimpleName());
+      imp.setCreatedBy(USER);
+      imp.setStarted(java.time.LocalDateTime.now());
+      imp.setFinished(imp.getStarted());
+      s.getMapper(SectorImportMapper.class).create(imp);
+      s.getMapper(SectorMapper.class).updateLastSync(sector, imp.getAttempt());
+    }
+  }
+
+  /**
    * The sync rewires, promotes, demotes and enriches usages of every other sector, and a moved taxon changes the
    * classification of its whole subtree. Reindexing its own imports only left the search index of the Archis project
    * with the parents and status the attach syncs had written, so the whole project is indexed.

@@ -126,6 +126,31 @@ public class SectorImportMapperTest extends MapperTestBase<SectorImportMapper> {
     assertEquals(d1, d2);
   }
   
+  /**
+   * Only the attempt a sector points at counts, with the time it started. A sector that was never synced is missing.
+   */
+  @Test
+  public void listCurrentAttempts() throws Exception {
+    // sector_import has no foreign key, so the test data rule leaves the attempts of earlier tests behind
+    mapper().delete(s);
+    mapper().delete(s2);
+    assertTrue(mapper().listCurrentAttempts(COL).isEmpty());
+
+    SectorImport first = createBoth(JobStatus.FINISHED, s);
+    SectorImport second = createBoth(JobStatus.FINISHED, s);
+    // a later attempt that failed before it deleted anything leaves the sector as it was
+    createBoth(JobStatus.FAILED, s);
+    mapper(SectorMapper.class).updateLastSync(s, second.getAttempt());
+    commit();
+
+    var current = mapper().listCurrentAttempts(COL);
+    assertEquals(1, current.size());
+    assertEquals((int) s.getId(), current.get(0).getSectorKey());
+    assertEquals(second.getAttempt(), current.get(0).getAttempt());
+    assertEquals(second.getStarted(), current.get(0).getStarted());
+    assertTrue(first.getAttempt() < second.getAttempt());
+  }
+
   @Test
   public void listCount() throws Exception {
     createBoth(JobStatus.FAILED, s);

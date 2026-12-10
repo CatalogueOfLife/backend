@@ -22,7 +22,6 @@ import life.catalogue.matching.nidx.NameIndex;
 
 import java.time.LocalDateTime;
 import java.util.*;
-import java.util.concurrent.atomic.AtomicInteger;
 import java.util.stream.Collectors;
 
 import javax.annotation.Nullable;
@@ -40,7 +39,6 @@ import com.codahale.metrics.MetricRegistry;
  * Jobs of the same project are serialized by the executor, syncs of different projects run in parallel.
  */
 public class SyncManager implements DatasetListener {
-  static  final Comparator<Sector> SECTOR_ORDER = Comparator.comparing(Sector::getTarget, Comparator.nullsLast(SimpleName::compareTo));
   private static final Logger LOG = LoggerFactory.getLogger(SyncManager.class);
 
   private final SyncManagerConfig cfg;
@@ -184,20 +182,19 @@ public class SyncManager implements DatasetListener {
       syncSector(DSID.of(projectKey, request.getSectorKey()), user, blockMergeSyncs, failOnBlocked);
     } else if (request.getDatasetKey() != null) {
       LOG.info("Sync all sectors in source dataset {}", request.getDatasetKey());
-      final AtomicInteger cnt = new AtomicInteger();
+      final List<Sector> sectors = new ArrayList<>();
       try (SqlSession session = factory.openSession(true)) {
         SectorMapper sm = session.getMapper(SectorMapper.class);
-        PgUtils.consume(
-          () -> sm.processSectors(projectKey, request.getDatasetKey()),
-          s -> {
-            if (syncSector(s, user, blockMergeSyncs, false)) {
-              cnt.getAndIncrement();
-            }
-          }
-        );
+        PgUtils.consume(() -> sm.processSectors(projectKey, request.getDatasetKey()), sectors::add);
       }
-      // now that we have them schedule syncs
-      LOG.info("Queued {} sectors from dataset {} for sync", cnt.get(), request.getDatasetKey());
+      // now that we have them schedule syncs, in the order the project syncs its sectors
+      int cnt = 0;
+      for (Sector s : SectorSyncOrder.sort(sectors)) {
+        if (syncSector(s, user, blockMergeSyncs, false)) {
+          cnt++;
+        }
+      }
+      LOG.info("Queued {} sectors from dataset {} for sync", cnt, request.getDatasetKey());
     } else if (request.getAll()) {
       syncAll(projectKey, user, blockMergeSyncs);
     } else {
@@ -339,9 +336,9 @@ public class SyncManager implements DatasetListener {
       SectorMapper sm = session.getMapper(SectorMapper.class);
       PgUtils.consume(()->sm.processDataset(projectKey), sectors::add);
     }
-    sectors.sort(SECTOR_ORDER);
+    // the executor runs the syncs of a project one by one as they were submitted, so this is the order they run in
     int failed = 0;
-    for (Sector s : sectors) {
+    for (Sector s : SectorSyncOrder.sort(sectors)) {
       try {
         syncSector(s, user, blockMergeSyncs, false);
       } catch (RuntimeException e) {

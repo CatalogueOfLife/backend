@@ -153,6 +153,12 @@ public interface SectorImportMapper extends DatasetProcessable<SectorImport> {
   List<AttemptInfo> listPinnedAttempts(@Param("projectKey") int projectKey);
 
   /**
+   * @return the attempt behind the current content of every synced sector of the project - the one its sync_attempt
+   *         points at - with the time that sync started
+   */
+  List<AttemptInfo> listCurrentAttempts(@Param("projectKey") int projectKey);
+
+  /**
    * @return the highest attempt of every sector of the project, pinned or not
    */
   List<AttemptInfo> listNewestAttempts(@Param("projectKey") int projectKey);

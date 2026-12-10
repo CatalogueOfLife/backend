@@ -99,7 +99,8 @@ public class SyncScheduler extends AbstractPollingScheduler {
           unfinished.forEach(s -> eligable.put(s.getId(), s));
           LOG.info("Scheduling {} sector syncs from project {}: {} outdated, {} left half synced",
             eligable.size(), projKey, outdated.size(), unfinished.size());
-          sectors.addAll(eligable.values());
+          // in the order the project syncs its sectors, as the executor runs them as they are submitted
+          sectors.addAll(SectorSyncOrder.sort(eligable.values()));
         }
       }
       return sectors;

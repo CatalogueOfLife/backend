@@ -31,7 +31,18 @@ of the first deploy and the commit of the last.
 
 ## Not yet in production
 
+### Breaking
+- *(editors)* `POST /dataset/{key}/release` answers `400` while a hierarchy sector of the project is out of date: it
+  was never synced, or a sector that is synced before it - any attach or union sector, or a merge sector with a
+  priority ahead of it - was synced later. The message names both sectors. Sync the hierarchy sector again, or pass
+  `force=true` to release the project as it is.
+
 ### Changed
+- *(editors)* Syncing all sectors of a project (`POST /dataset/{key}/sector/sync` with `all` or a `datasetKey`) queues
+  them in a fixed order: attach and union sectors by the rank of their target, then hierarchy sectors without a
+  `priority`, then hierarchy and merge sectors by `priority`, then merge sectors without one. Before, all sectors were
+  ordered by their target alone. The priority of a sector now also decides when a hierarchy sector runs relative to
+  the merge sectors of a project.
 - *(editors)* A sector sync into a project keeps the `id` of the usages it copies. Every sync used to delete the taxa
   and synonyms of its sector and create them again under new ids; now the copy of a source usage has the id of its
   previous copy, and only a usage whose id changed in the source gets a new one. Ids of names and references still
