@@ -12,6 +12,7 @@ As the target taxonomy might be much larger than needed to organise small datase
  - change the status of a name usage in the project according to the target taxonomy, i.e. an accepted name in the project might become a synonym or vice versa
  - copy the entire synonymy of all accepted taxa in the project as a last step once we have established the final taxonomic status for each (controlled by the sector's `copySynonyms` setting, on by default)
  - fold an autonym the project does not have into its species, which takes the synonyms of the autonym (controlled by the sector's `foldAutonyms` setting, on by default)
+ - give the matched project names above genus the rank of the target, tracking the target as a `RANK` secondary source
  - optionally enrich the authorship of matched project names from the target (controlled by the sector's `authorshipUpdate` setting), tracking the target as an `AUTHORSHIP` secondary source
 
 The hierarchy sync process must be repeatable, i.e. data from previous syncs must be removed (identified via sectorKey) first.
@@ -351,9 +352,19 @@ taxon is a duplicate, and is logged instead.
 Pre-existing project synonyms are intentionally not touched — they don't carry this sector's key,
 so `deleteBySector` won't wipe them on the next run, and any local edits stick.
 
-### 4b. Phase 4 — Authorship enrichment
+### 4b. Phase 4 — Ranks above genus and authorship enrichment
 
-`enrichAuthorship()` copies the authorship of the matched source name onto the existing project
+`alignHigherRanks()` gives every identified project name above genus the rank of its source taxon, whatever the
+settings: the rank of a higher taxon is classification, which is what the hierarchy sector is for. Archis kept
+Actinopterygii a class inside the class Osteichthyes, which COL has as a gigaclass in the parvphylum Osteichthyes
+([backend#1720](https://github.com/CatalogueOfLife/backend/issues/1720)). Only a definite source rank above genus is
+taken, and only onto a project name ranked above genus, the uncertain `SUPRAGENERIC_NAME` included, or without a
+rank. A genus and anything below keeps the rank the project gives it. The source is recorded as an `InfoGroup.RANK`
+secondary source, like the authorship below. The rank stays when the hierarchy sector is deleted, and a sync of the
+sector the name comes from sets the rank of its own source again until the hierarchy sector runs next, which the
+release guard asks for anyway.
+
+Then `enrichAuthorship()` copies the authorship of the matched source name onto the existing project
 name for every entry of `projectMatches` (regardless of taxonomic status). It is gated by the
 sector's `authorshipUpdate` setting (`Sector.AuthorshipUpdate`, `settings.authorshipUpdate` in the sector JSON),
 which a sector profile can set as well, see [SECTOR-SETTINGS.md](SECTOR-SETTINGS.md):

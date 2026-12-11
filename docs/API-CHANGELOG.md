@@ -41,6 +41,12 @@ of the first deploy and the commit of the last.
   not turn it off. Settings and profiles (`/dataset/{key}/sector`, `/dataset/{key}/sector/profile`) accept both, and
   `GET /dataset/{key}/sector/{id}/settings` resolves them.
 
+### Changed
+- *(editors)* The sync of a hierarchy sector gives the project names it identifies above genus the rank of the source,
+  also onto a name with an uncertain rank above genus or without a rank. A genus and the names below keep their rank. The
+  source is recorded as the secondary source of the rank of the name
+  ([#1720](https://github.com/CatalogueOfLife/backend/issues/1720)).
+
 ## 2026-12-11 · 2d117db
 Live since 2026-12-11 07:31 UTC. Diff:
 [35d4d67…2d117db](https://github.com/CatalogueOfLife/backend/compare/35d4d6776197...2d117db1b2ed).

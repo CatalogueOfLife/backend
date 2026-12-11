@@ -861,6 +861,34 @@ public class HierarchySyncIT {
   }
 
   /**
+   * An identified project taxon above genus takes the rank of the source, whatever the authorship setting. Archis kept
+   * Actinopterygii a class inside the class Osteichthyes, which COL has as a gigaclass in the parvphylum Osteichthyes,
+   * see backend#1720. A name ranked genus or below keeps its rank.
+   */
+  @Test
+  public void identifiedTaxaAboveGenusTakeTheSourceRank() throws Exception {
+    final String P_Felidae = "p_Felidae";
+    final String P_Canidae = "p_Canidae";
+    final String T_Panthera = "T_Panthera";
+    final String P_Panthera = "p_Panthera";
+    insertTaxonWithIdentifier(PROJECT_KEY, P_Felidae, null, Rank.ORDER, "Felidae", T_Felidae);
+    insertTaxonWithIdentifier(PROJECT_KEY, P_Canidae, null, Rank.SUPRAGENERIC_NAME, "Canidae", T_Canidae);
+    insertTaxon(targetKey, T_Panthera, T_Felidae, Rank.GENUS, "Panthera");
+    insertTaxonWithIdentifier(PROJECT_KEY, P_Panthera, null, Rank.SUBGENUS, "Panthera", T_Panthera);
+
+    for (int run = 1; run <= 2; run++) {
+      runHierarchySync();
+      assertEquals(Rank.FAMILY, getName(PROJECT_KEY, P_Felidae).getRank());
+      assertEquals("an uncertain rank above genus takes the source rank", Rank.FAMILY, getName(PROJECT_KEY, P_Canidae).getRank());
+      assertEquals("a name below genus keeps its rank", Rank.SUBGENUS, getName(PROJECT_KEY, P_Panthera).getRank());
+      assertEquals("a genus keeps its rank", Rank.GENUS, getName(PROJECT_KEY, P_Felis).getRank());
+      assertSecondarySource(PROJECT_KEY, P_Felidae, InfoGroup.RANK, targetKey, T_Felidae);
+      assertEquals("the project family is reused, not imported", 1, listByName(PROJECT_KEY, Rank.FAMILY, "Felidae").size());
+      assertEquals(P_Felidae, getByID(PROJECT_KEY, P_Felis).getParentId());
+    }
+  }
+
+  /**
    * Project-side dedup: when the project already provides an (accepted) genus that is reached as an
    * ancestor of an id-matched species, the sync reuses it instead of importing a duplicate, and the
    * reused genus stays untagged by the sector. The species nests under the existing project genus.
@@ -2649,13 +2677,17 @@ public class HierarchySyncIT {
   }
 
   private static void assertAuthorshipSecondarySource(int datasetKey, String usageId, int expectedSourceDatasetKey, String expectedSourceId) {
+    assertSecondarySource(datasetKey, usageId, InfoGroup.AUTHORSHIP, expectedSourceDatasetKey, expectedSourceId);
+  }
+
+  private static void assertSecondarySource(int datasetKey, String usageId, InfoGroup group, int expectedSourceDatasetKey, String expectedSourceId) {
     try (SqlSession s = SqlSessionFactoryRule.getSqlSessionFactory().openSession(true)) {
       Name n = s.getMapper(NameMapper.class).getByUsage(datasetKey, usageId);
       assertNotNull("name should not be null", n);
       assertNotNull("name " + usageId + " should carry a verbatim_source_key", n.getVerbatimSourceKey());
       var sources = s.getMapper(VerbatimSourceMapper.class).getSources(DSID.of(datasetKey, n.getVerbatimSourceKey()));
-      SecondarySource ss = sources.get(InfoGroup.AUTHORSHIP);
-      assertNotNull("expected an AUTHORSHIP secondary source on " + usageId, ss);
+      SecondarySource ss = sources.get(group);
+      assertNotNull("expected an " + group + " secondary source on " + usageId, ss);
       assertEquals("secondary source dataset", Integer.valueOf(expectedSourceDatasetKey), ss.getDatasetKey());
       assertEquals("secondary source id", expectedSourceId, ss.getId());
     }

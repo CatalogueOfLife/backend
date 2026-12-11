@@ -358,6 +358,7 @@ public class HierarchySync extends SectorRunnable {
       }
 
       setStep(ImportState.INSERTING);
+      alignHigherRanks();
       enrichAuthorship();
       checkIfCancelled();
     } finally {
@@ -1979,6 +1980,54 @@ public class HierarchySync extends SectorRunnable {
 
   private static boolean ranked(@Nullable Rank rank) {
     return rank != null && rank.notOtherOrUnranked();
+  }
+
+  /**
+   * Gives the identified project names above genus the rank of the source. The rank of a higher taxon is classification,
+   * which is what the hierarchy sector is for: Archis kept Actinopterygii a class inside the class Osteichthyes, while COL
+   * has the gigaclass Actinopterygii in the parvphylum Osteichthyes, see https://github.com/CatalogueOfLife/backend/issues/1720
+   * Only a definite source rank above genus is taken, and only onto a project name ranked above genus, an uncertain
+   * supra-generic rank included, or without a rank. Genus and below keep the rank the project gives them. The source is
+   * recorded as a secondary source of {@link InfoGroup#RANK}. Like the authorship the rank stays when the sector is
+   * deleted, and a sync of the sector the name comes from sets its own rank again until this sector is synced next.
+   */
+  private void alignHigherRanks() {
+    LOG.info("HierarchySync phase 4 (ranks above genus) for sector {}", sectorKey);
+    if (projectMatches.isEmpty()) return;
+    final int projectKey = sectorKey.getDatasetKey();
+    int updated = 0;
+    try (SqlSession read = factory.openSession(true);
+         SqlSession batch = factory.openSession(ExecutorType.BATCH, false)) {
+      NameMapper readNm = read.getMapper(NameMapper.class);
+      NameMapper writeNm = batch.getMapper(NameMapper.class);
+      VerbatimSourceMapper readVsm = read.getMapper(VerbatimSourceMapper.class);
+      VerbatimSourceMapper writeVsm = batch.getMapper(VerbatimSourceMapper.class);
+      for (Map.Entry<String, String> e : projectMatches.entrySet()) {
+        final String projectId = e.getKey();
+        final String sourceId = e.getValue();
+        Rank pr = projectRanks.get(projectId);
+        if (pr != null && !pr.otherOrUnranked() && !pr.isSuprageneric()) continue;
+        SimpleNameCached src;
+        try {
+          src = sourceCache.getOrLoad(sourceId, sourceLoader);
+        } catch (NotFoundException nfe) {
+          continue;
+        }
+        Rank sr = src == null ? null : src.getRank();
+        if (sr == null || sr.isUncomparable() || !sr.isSuprageneric() || sr == pr) continue;
+        Name pn = readNm.getByUsage(projectKey, projectId);
+        if (pn == null || pn.getRank() == sr) continue;
+        pn.setRank(sr);
+        pn.applyUser(user);
+        DSID<Integer> vsKey = nameVerbatimSourceKey(projectKey, projectId, pn, readVsm, writeVsm);
+        writeVsm.insertSources(vsKey, DSID.of(sourceDatasetKey, sourceId), Set.of(InfoGroup.RANK));
+        writeNm.update(pn);
+        projectRanks.put(projectId, sr);
+        if (++updated % 1000 == 0) batch.commit();
+      }
+      batch.commit();
+    }
+    LOG.info("Hierarchy sector {}: gave {} project names above genus the rank of the source", sectorKey, updated);
   }
 
   /**
