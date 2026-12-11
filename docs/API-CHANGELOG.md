@@ -32,6 +32,11 @@ of the first deploy and the commit of the last.
 ## Not yet in production
 
 ### Changed
+- The archive validator (`POST /validator`) takes the same uploads as an import into a dataset (`POST /importer/{key}`):
+  besides zip and gzip archives also a single data file as `text/csv`, `text/tsv`, `text/plain` or yaml, and Excel
+  spreadsheets. The name of the file is read from the `X-File-Name` header, also for archives. A single ColDP file such
+  as `NameUsage.csv` is recognised by its name, so without it the validation failed with an unknown format
+  ([CatalogueOfLife/checklistbank#1771](https://github.com/CatalogueOfLife/checklistbank/issues/1771)).
 - The live job queue (`GET /job`, also with `datasetKey`) lists the `running` and `queued` jobs in the order they run:
   by priority, then in the order they were submitted. Before, the order was random, so the sector syncs of a project
   looked reversed or shuffled although they ran in their sync order.

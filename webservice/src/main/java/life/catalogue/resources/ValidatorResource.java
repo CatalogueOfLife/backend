@@ -23,6 +23,8 @@ import org.slf4j.LoggerFactory;
 
 import io.dropwizard.auth.Auth;
 import jakarta.ws.rs.*;
+import jakarta.ws.rs.core.Context;
+import jakarta.ws.rs.core.HttpHeaders;
 import jakarta.ws.rs.core.MediaType;
 
 @Path("/validator")
@@ -48,9 +50,40 @@ public class ValidatorResource {
     MoreMediaTypes.APP_GZIP, MoreMediaTypes.APP_GZIP_ALT1, MoreMediaTypes.APP_GZIP_ALT2, MoreMediaTypes.APP_GZIP_ALT3,
     MoreMediaTypes.APP_ZIP, MoreMediaTypes.APP_ZIP_ALT1, MoreMediaTypes.APP_ZIP_ALT2, MoreMediaTypes.APP_ZIP_ALT3
   })
-  public Dataset uploadArchive(@Auth User user, @QueryParam("callback") URI callback, InputStream archive) throws IOException {
+  public Dataset uploadArchive(@Auth User user, @QueryParam("callback") URI callback, @Context HttpHeaders headers, InputStream archive) throws IOException {
     if (archive == null) throw new IllegalArgumentException("archive required");
+    return validate(user, key -> importManager.upload(key, archive, false, ResourceUtils.filenameFromHeaders(headers), null, user, callback));
+  }
 
+  /**
+   * A single data file, taken like ImporterResource.uploadCsv does. Its name, e.g. NameUsage.csv, tells the importer
+   * the ColDP entity, so a file sent without it is of unknown format. See CatalogueOfLife/checklistbank#1771
+   */
+  @POST
+  @Consumes({MediaType.TEXT_PLAIN, MoreMediaTypes.TEXT_CSV, MoreMediaTypes.TEXT_TSV, MoreMediaTypes.TEXT_CSV_ALT2,
+      MoreMediaTypes.TEXT_YAML, MoreMediaTypes.APP_YAML,
+      MoreMediaTypes.TEXT_WILDCARD})
+  public Dataset uploadCsv(@Auth User user, @QueryParam("callback") URI callback, @Context HttpHeaders headers, InputStream data) throws IOException {
+    if (data == null) throw new IllegalArgumentException("data file required");
+    return validate(user, key -> importManager.upload(key, data, true, ResourceUtils.filenameFromHeaders(headers), ImporterResource.contentType2Suffix(headers), user, callback));
+  }
+
+  @POST
+  @Consumes({MoreMediaTypes.APP_XLS, MoreMediaTypes.APP_XLSX})
+  public Dataset uploadXls(@Auth User user, @QueryParam("callback") URI callback, InputStream spreadsheet) throws IOException {
+    if (spreadsheet == null) throw new IllegalArgumentException("spreadsheet required");
+    return validate(user, key -> importManager.uploadXls(key, spreadsheet, user, callback));
+  }
+
+  /**
+   * Uploads data into a new temporary dataset the way ImporterResource uploads it into an existing one.
+   */
+  @FunctionalInterface
+  private interface Upload {
+    void to(int datasetKey) throws IOException;
+  }
+
+  private Dataset validate(User user, Upload upload) throws IOException {
     // create new temp dataset
     Dataset d = new Dataset();
     d.setTitle("Archive Validation by " + user);
@@ -59,9 +92,9 @@ public class ValidatorResource {
     d.setType(DatasetType.OTHER);
     d.setLicense(License.CC0);
     int key = ddao.createTemp(d, user.getKey());
-    // validate uploaded archive
+    // validate uploaded data
     try {
-      importManager.upload(key, archive, false, null, null, user, callback);
+      upload.to(key);
     } catch (RuntimeException | IOException e) {
       // if the importer is offline (503) or the upload otherwise fails, remove the just created temp dataset
       // so it does not stay orphaned. https://github.com/CatalogueOfLife/backend/issues/1552
