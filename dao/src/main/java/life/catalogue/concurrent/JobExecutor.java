@@ -728,8 +728,14 @@ public class JobExecutor implements Managed, Idle, SomeExecutor {
     return getQueueStream().collect(Collectors.toList());
   }
 
+  /**
+   * The running and queued jobs in the order they are executed: by priority, then in submission order. That is the
+   * order the jobs of one lane and serial key run in. The futures map is keyed by random job keys, so the order of
+   * its values says nothing, and the syncs of a project queued in their sync order were listed in any order.
+   */
   private Stream<BackgroundJob> getQueueStream() {
     return futures.values().stream()
+                  .sorted()
                   .map(f -> f.task)
                   .filter(j -> j.isRunning() || j.getStatus().isQueued());
   }

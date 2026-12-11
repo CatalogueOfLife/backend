@@ -32,6 +32,9 @@ of the first deploy and the commit of the last.
 ## Not yet in production
 
 ### Changed
+- The live job queue (`GET /job`, also with `datasetKey`) lists the `running` and `queued` jobs in the order they run:
+  by priority, then in the order they were submitted. Before, the order was random, so the sector syncs of a project
+  looked reversed or shuffled although they ran in their sync order.
 - Matching (`/match`, OpenRefine reconciliation) of a cultivar, like `Nematanthus 'Carnival'`, falls back to its genus or
   species also when the reference has more than one usage of that name. The cultivar code inferred for the
   query removed every botanical candidate, so there was no match at all. A uninomial followed by a quoted phrase, such as

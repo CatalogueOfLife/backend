@@ -531,6 +531,35 @@ public class JobExecutorTest {
     }
   }
 
+  /**
+   * The queue is listed in the order the jobs run in, not in the order of their random keys:
+   * the sectors of a project synced in SectorSyncOrder looked reversed in the job queue of the UI.
+   */
+  @Test
+  public void queueInRunOrder() throws Exception {
+    SerialJob.RUNNING.clear();
+    SerialJob.VIOLATION.set(false);
+    UserCrudDao dao = mock(UserCrudDao.class);
+    doReturn(user).when(dao).get(any());
+    var ex = new JobExecutor(JobConfig.withThreads(2), new MetricRegistry(), null, dao, null);
+    ex.start();
+
+    List<String> done = new CopyOnWriteArrayList<>();
+    List<UUID> submitted = new ArrayList<>();
+    for (int num = 1; num <= 20; num++) {
+      var job = new SerialJob("a", num, num == 1 ? 500 : 1, done);
+      ex.submit(job);
+      submitted.add(job.getKey());
+    }
+    assertEquals(submitted, ex.getQueue().stream().map(BackgroundJob::getKey).collect(Collectors.toList()));
+
+    while (!ex.isIdle()) {
+      TimeUnit.MILLISECONDS.sleep(5);
+    }
+    ex.stop();
+    assertEquals(20, done.size());
+  }
+
   @Test
   public void cancelSerializedJobs() throws Exception {
     SerialJob.RUNNING.clear();
