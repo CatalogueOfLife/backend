@@ -9,6 +9,7 @@ import life.catalogue.api.vocab.MatchingMode;
 import life.catalogue.api.vocab.TaxonomicStatus;
 import life.catalogue.matching.nidx.NameIndex;
 
+import org.gbif.nameparser.api.NomCode;
 import org.gbif.nameparser.api.Rank;
 
 import java.util.Arrays;
@@ -33,7 +34,8 @@ public class UsageMatcherHigherRankTest {
     Map.entry("Panthera pardus", 21), Map.entry("Reptilia", 30), Map.entry("Chordata", 31), Map.entry("Myosotis", 40),
     Map.entry("Boraginaceae", 41), Map.entry("Navicula", 50), Map.entry("Gallus", 60), Map.entry("Gallus gallus", 61),
     // the names index stems epithets, the form and the subspecies share one id
-    Map.entry("Gallus gallus domestica", 62), Map.entry("Gallus gallus domesticus", 62));
+    Map.entry("Gallus gallus domestica", 62), Map.entry("Gallus gallus domesticus", 62),
+    Map.entry("Nematanthus", 70), Map.entry("Psocodea", 80), Map.entry("Insecta", 81));
   UsageMatcher matcher;
 
   @Before
@@ -64,6 +66,13 @@ public class UsageMatcherHigherRankTest {
     add(store, "gg", "Gallus gallus", Rank.SPECIES, "ga");
     add(store, "ggf", "Gallus gallus domestica", Rank.FORM, "gg");
     add(store, "ggs", "Gallus gallus domesticus", Rank.SUBSPECIES, "gg");
+    add(store, "ge", "Gesneriaceae", Rank.FAMILY, "pl");
+    add(store, "nem", "Nematanthus", Rank.GENUS, "ge").setCode(NomCode.BOTANICAL);
+    var nees = add(store, "nem2", "Nematanthus", Rank.GENUS, "ge");
+    nees.setCode(NomCode.BOTANICAL);
+    nees.setStatus(TaxonomicStatus.SYNONYM);
+    add(store, "in", "Insecta", Rank.CLASS, "ar");
+    add(store, "pso", "Psocodea", Rank.ORDER, "in");
 
     var ni = mock(NameIndex.class);
     when(ni.match(any(SimpleName.class), anyBoolean(), anyBoolean())).thenAnswer(inv -> {
@@ -74,16 +83,22 @@ public class UsageMatcherHigherRankTest {
     matcher = new UsageMatcher(1, ni, store, false);
   }
 
-  static void add(UsageMatcherMemStore store, String id, String name, Rank rank, String parent) {
+  static SimpleNameCached add(UsageMatcherMemStore store, String id, String name, Rank rank, String parent) {
     var sn = new SimpleNameCached(id, name, rank);
     sn.setParent(parent);
     sn.setStatus(TaxonomicStatus.ACCEPTED);
     sn.setNamesIndexId(NIDX.get(name));
     store.add(sn);
+    return sn;
   }
 
   UsageMatch match(String name, Rank rank, SimpleNameCached... classification) throws Exception {
+    return match(name, rank, null, classification);
+  }
+
+  UsageMatch match(String name, Rank rank, NomCode code, SimpleNameCached... classification) throws Exception {
     var q = new SimpleNameCached(null, name, rank);
+    q.setCode(code);
     q.setStatus(TaxonomicStatus.ACCEPTED);
     var snc = new SimpleNameClassified<SimpleNameCached>(q);
     snc.setClassification(Arrays.asList(classification));
@@ -199,5 +214,21 @@ public class UsageMatcherHigherRankTest {
     assertHigher("ga", match("Gallus 'Kiese'", null));
     // an unknown infraspecific taxon falls back to the species
     assertHigher("gg", match("Gallus gallus f. xxyyzz 'Sumavanka'", null));
+  }
+
+  /**
+   * The parser infers the cultivar code for a cultivar, which governs the cultivar epithet only. The genus it derives
+   * is a botanical name, so the code must not remove its candidates: Nematanthus Schrad. and Nematanthus Nees.
+   * A uninomial of a cultivar is not always a genus either: the parser reads any quoted phrase as a cultivar epithet,
+   * also an identification note behind an order.
+   * See https://github.com/gbif/checklistbank/issues/326#issuecomment-7613209548
+   */
+  @Test
+  public void cultivarOfUninomial() throws Exception {
+    assertHigher("nem", match("Nematanthus 'Carnival'", null, NomCode.CULTIVARS));
+    assertHigher("nem", match("Nematanthus 'Carnival'", Rank.CULTIVAR, NomCode.CULTIVARS));
+    assertHigher("nem", match("Nematanthus 'Carnival'", null));
+    assertHigher("pso", match("Psocodea \"Psocoptera hairy wings\"", null, NomCode.CULTIVARS));
+    assertHigher("pso", match("Psocodea 'Psocoptera hairy wings'", null));
   }
 }

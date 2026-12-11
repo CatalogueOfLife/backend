@@ -369,6 +369,7 @@ public class UsageMatcher implements AutoCloseable {
    */
   private UsageMatch matchHigherRank(SimpleNameClassified<SimpleNameCached> snc, boolean verbose, @Nullable MatchingMode mode)
       throws NotFoundException {
+    final String cultivarUninomial = cultivarUninomial(snc);
     for (var q : higherRankCandidates(snc)) {
       // make sure the higher name is matched to the names index, but never insert
       if (q.getNamesIndexId() == null) {
@@ -378,12 +379,53 @@ public class UsageMatcher implements AutoCloseable {
         continue; // not in the names index, try the next higher rank
       }
       var match = matchName(q, false, verbose, mode);
+      if (!match.isMatch() && q.getRank() == Rank.GENUS && q.getName().equals(cultivarUninomial)) {
+        match = matchSupragenericUninomial(q, verbose, mode);
+      }
       // keep walking upwards if the higher rank itself is unmatched or an unresolved homonym, which has no usage.
       // An ambiguous match with a usage was told apart by the classification or picked among duplicates of one name
       if (match.isMatch()) {
         LOG.debug("Matched {} {} to higher rank {} {}", snc.getRank(), snc.getLabel(), match.usage.getRank(), match.usage.getLabel());
         return UsageMatch.match(MatchType.HIGHERRANK, match.usage, datasetKey, match.alternatives);
       }
+    }
+    return UsageMatch.empty(datasetKey, MatchType.NONE);
+  }
+
+  /**
+   * The parser reads any quoted phrase after a uninomial as a cultivar epithet and the uninomial as its genus. Dirty
+   * names put identification notes in quotes too, behind a taxon of any rank: Psocodea "Psocoptera hairy wings" is
+   * no cultivar but an insect of the order Psocodea, and no parser can tell the two apart.
+   * @return the uninomial a cultivar epithet directly follows, null for any other name
+   */
+  @Nullable
+  private static String cultivarUninomial(SimpleNameClassified<SimpleNameCached> snc) {
+    if (snc.getName() == null) {
+      return null;
+    }
+    var opt = NameParser.PARSER.parse(snc);
+    if (opt.isPresent()) {
+      var n = opt.get().getName();
+      if (n.getCultivarEpithet() != null && n.getGenus() != null && n.getSpecificEpithet() == null
+          && n.getInfragenericEpithet() == null) {
+        return n.getGenus();
+      }
+    }
+    return null;
+  }
+
+  /**
+   * Matches the uninomial of a cultivar without a rank once it is no genus, so a name with an identification note
+   * behind an order is matched to the order. Only a suprageneric usage makes a match, a subgenus or species of that name are no place for it.
+   * See https://github.com/gbif/checklistbank/issues/326
+   */
+  private UsageMatch matchSupragenericUninomial(SimpleNameClassified<SimpleNameCached> genus, boolean verbose,
+                                               @Nullable MatchingMode mode) throws NotFoundException {
+    var q = new SimpleNameClassified<SimpleNameCached>(genus, genus.getClassification());
+    q.setRank(Rank.UNRANKED);
+    var m = matchName(q, false, verbose, mode);
+    if (m.isMatch() && m.usage.getRank() != null && m.usage.getRank().isSuprageneric()) {
+      return m;
     }
     return UsageMatch.empty(datasetKey, MatchType.NONE);
   }
@@ -490,6 +532,8 @@ public class UsageMatcher implements AutoCloseable {
    * A cultivar or breed of an infraspecific taxon also derives that trinomial, Gallus gallus domestica of
    * Gallus gallus f. domestica 'Sumavanka'. The parser keeps no rank marker next to the cultivar rank, so it is an
    * {@link Rank#INFRASPECIFIC_NAME}, which compares to subspecies, variety and form alike.
+   * The derived names of a cultivar carry no code: the cultivar code the parser infers governs the cultivar epithet
+   * alone and would remove the botanical candidates of its genus, Nematanthus Schrad. and Nematanthus Nees.
    * See https://github.com/gbif/checklistbank/issues/326
    * @return a map of rank to the derived uninomial/binomial name, empty if the name is not a bi/trinomial
    */
@@ -506,15 +550,16 @@ public class UsageMatcher implements AutoCloseable {
       boolean infrageneric = n.getInfragenericEpithet() != null && n.getSpecificEpithet() == null;
       boolean informal = n.getType() == NameType.INFORMAL;
       if (n.getGenus() != null && (n.getSpecificEpithet() != null || indet || infrageneric || informal)) {
+        final NomCode code = snc.getCode() == NomCode.CULTIVARS ? null : snc.getCode();
         Map<Rank, SimpleNameCached> map = new HashMap<>();
         if (n.getSpecificEpithet() != null && n.getInfraspecificEpithet() != null && n.getCultivarEpithet() != null) {
           map.put(Rank.INFRASPECIFIC_NAME, derivedName(
-            n.getGenus() + " " + n.getSpecificEpithet() + " " + n.getInfraspecificEpithet(), Rank.INFRASPECIFIC_NAME, snc.getCode()));
+            n.getGenus() + " " + n.getSpecificEpithet() + " " + n.getInfraspecificEpithet(), Rank.INFRASPECIFIC_NAME, code));
         }
         if (n.getSpecificEpithet() != null && (n.getInfraspecificEpithet() != null || indet || informal)) {
-          map.put(Rank.SPECIES, derivedName(n.getGenus() + " " + n.getSpecificEpithet(), Rank.SPECIES, snc.getCode()));
+          map.put(Rank.SPECIES, derivedName(n.getGenus() + " " + n.getSpecificEpithet(), Rank.SPECIES, code));
         }
-        map.put(Rank.GENUS, derivedName(n.getGenus(), Rank.GENUS, snc.getCode()));
+        map.put(Rank.GENUS, derivedName(n.getGenus(), Rank.GENUS, code));
         return map;
       }
     }

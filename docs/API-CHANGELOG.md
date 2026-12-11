@@ -31,6 +31,17 @@ of the first deploy and the commit of the last.
 
 ## Not yet in production
 
+### Changed
+- Matching (`/match`, OpenRefine reconciliation) of a cultivar, like `Nematanthus 'Carnival'`, falls back to its genus or
+  species also when the reference has more than one usage of that name. The cultivar code inferred for the
+  query removed every botanical candidate, so there was no match at all. A uninomial followed by a quoted phrase, such as
+  an identification note, is matched to a taxon above genus when there is no genus of that name:
+  `Psocodea "Psocoptera hairy wings"` to the order Psocodea ([gbif/checklistbank#326](https://github.com/gbif/checklistbank/issues/326#issuecomment-7613209548)).
+
+## 2026-12-11 · 1eb13d3
+Live since 2026-12-11 07:31 UTC. Diff:
+[35d4d67…1eb13d3](https://github.com/CatalogueOfLife/backend/compare/35d4d6776197...1eb13d3776c4).
+
 ### Breaking
 - *(editors)* `POST /dataset/{key}/release` answers `400` while a hierarchy sector of the project is out of date: it
   was never synced, or a sector that is synced before it - any attach or union sector, or a merge sector with a
