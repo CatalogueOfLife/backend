@@ -18,6 +18,8 @@ for any number of sectors at once, in a **sector profile** of the project. The d
 | `createImplicitNames` | boolean | Create implicit genera and species | nearest | tree syncs |
 | `code` | nom. code | Force this code onto every synced name | nearest | tree syncs |
 | `authorshipUpdate` | NONE, MISSING, ALWAYS | Copy the source authorship onto matched names | nearest | HIERARCHY |
+| `copySynonyms` | boolean | Copy the synonyms the source has for the accepted taxa it shares with the project | nearest | HIERARCHY |
+| `foldAutonyms` | boolean | Fold an autonym the project does not have into its species: its synonyms become synonyms of the species. See [HIERARCHY-SYNC.md](HIERARCHY-SYNC.md) | nearest | HIERARCHY |
 | `nameStatusExclusion` | nom. status | Names with these statuses are not synced | union | tree syncs |
 | `taxonomicStatusExclusion` | taxonomic status | Usages with these statuses are not synced, e.g. `misapplied`. An excluded accepted taxon takes its synonyms along | union | tree syncs |
 | `issueExclusion` | issues | Names whose source record carries one of these issues are not synced | union | tree syncs |
@@ -25,7 +27,7 @@ for any number of sectors at once, in a **sector profile** of the project. The d
 | `blockedNamePatterns` | regex | Case insensitive patterns searched in the name label; a match is never synced | union | tree syncs |
 
 **Tree syncs** are ATTACH, UNION and MERGE sectors. A HIERARCHY sector applies none of the filters; it only reads
-`authorshipUpdate`. A filtered taxon is skipped together with its synonyms, while its children attach to the next kept
+`authorshipUpdate`, `copySynonyms` and `foldAutonyms`. A filtered taxon is skipped together with its synonyms, while its children attach to the next kept
 parent. An editorial decision of mode REVIEWED keeps a usage whatever the filters say. The sector import counts every
 skipped usage by reason, e.g. `BLOCKED_NAME`, `ISSUE_EXCLUSION` or `TAXONOMIC_STATUS`.
 
@@ -63,6 +65,7 @@ A sync resolves every setting from three levels, lowest first:
    - `createImplicitNames` true;
    - `copyAccordingTo` and `removeOrdinals` false;
    - `authorshipUpdate` NONE;
+   - `copySynonyms` and `foldAutonyms` true;
    - no filters, no code.
 2. **The matching profiles**, in ascending `position`, ties broken by id.
 3. **The sector.**

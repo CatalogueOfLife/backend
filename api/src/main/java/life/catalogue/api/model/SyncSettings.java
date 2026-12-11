@@ -70,6 +70,22 @@ public interface SyncSettings {
   Sector.AuthorshipUpdate getAuthorshipUpdate();
   void setAuthorshipUpdate(Sector.AuthorshipUpdate authorshipUpdate);
 
+  /**
+   * HIERARCHY sectors only: whether to copy the synonyms the source has for the accepted taxa it shares with the
+   * project. On by default.
+   */
+  Boolean getCopySynonyms();
+  void setCopySynonyms(Boolean copySynonyms);
+
+  /**
+   * HIERARCHY sectors only: whether an autonym the project does not have is folded into its species. Its synonyms
+   * become synonyms of the species, and a project name the source has as one of them is made a synonym of the species
+   * instead of bringing the autonym into the project. A project name of infraspecific rank still brings the autonym.
+   * On by default.
+   */
+  Boolean getFoldAutonyms();
+  void setFoldAutonyms(Boolean foldAutonyms);
+
   /** ATTACH, UNION and MERGE sectors, not HIERARCHY. A blocklist: unioned over all levels. */
   Set<Issue> getIssueExclusion();
   void setIssueExclusion(Set<Issue> issueExclusion);
@@ -98,6 +114,8 @@ public interface SyncSettings {
     to.setCreateImplicitNames(from.getCreateImplicitNames());
     to.setCode(from.getCode());
     to.setAuthorshipUpdate(from.getAuthorshipUpdate());
+    to.setCopySynonyms(from.getCopySynonyms());
+    to.setFoldAutonyms(from.getFoldAutonyms());
     to.setIssueExclusion(copy(from.getIssueExclusion(), Issue.class));
     to.setBlockedNames(from.getBlockedNames() == null ? null : new HashSet<>(from.getBlockedNames()));
     to.setBlockedNamePatterns(from.getBlockedNamePatterns() == null ? null : new HashSet<>(from.getBlockedNamePatterns()));

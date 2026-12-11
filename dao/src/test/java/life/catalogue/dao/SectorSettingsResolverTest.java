@@ -56,6 +56,25 @@ public class SectorSettingsResolverTest {
 
     var attach = SectorSettingsResolver.resolve(sector(Sector.Mode.ATTACH), List.of());
     assertEquals(EnumSet.allOf(Rank.class), attach.getSettings().getRanks());
+
+    // a hierarchy sector copies the synonymy of the source and folds the autonyms the project lacks into the species
+    var hierarchy = SectorSettingsResolver.resolve(sector(Sector.Mode.HIERARCHY), List.of());
+    assertEquals(Boolean.TRUE, hierarchy.getSettings().getCopySynonyms());
+    assertEquals(Boolean.TRUE, hierarchy.getSettings().getFoldAutonyms());
+    assertEquals(SectorSettingsResolver.DEFAULT, hierarchy.getSources().get("copySynonyms"));
+    assertEquals(SectorSettingsResolver.DEFAULT, hierarchy.getSources().get("foldAutonyms"));
+  }
+
+  @Test
+  public void hierarchySynonymySettingsCanBeTurnedOff() {
+    var s = sector(Sector.Mode.HIERARCHY);
+    s.getSettings().setCopySynonyms(false);
+    s.getSettings().setFoldAutonyms(false);
+    var eff = SectorSettingsResolver.resolve(s, List.of());
+    assertEquals(Boolean.FALSE, eff.getSettings().getCopySynonyms());
+    assertEquals(Boolean.FALSE, eff.getSettings().getFoldAutonyms());
+    assertEquals(SectorSettingsResolver.SECTOR, eff.getSources().get("copySynonyms"));
+    assertEquals(SectorSettingsResolver.SECTOR, eff.getSources().get("foldAutonyms"));
   }
 
   @Test

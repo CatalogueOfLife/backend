@@ -31,6 +31,26 @@ of the first deploy and the commit of the last.
 
 ## Not yet in production
 
+### Added
+- *(editors)* Two settings of hierarchy sectors, both on by default
+  ([#1720](https://github.com/CatalogueOfLife/backend/issues/1720)). `copySynonyms` turns the copy of the synonyms of the
+  source off. With `foldAutonyms` an autonym the project does not have is folded into its species: the synonyms the
+  source has for the autonym become synonyms of the species, and a project species the source has as one of them
+  becomes a synonym of the species instead of bringing the autonym into the project. A project name of infraspecific
+  rank still brings the autonym. Being the default, folding applies to the next sync of every hierarchy sector that does
+  not turn it off. Settings and profiles (`/dataset/{key}/sector`, `/dataset/{key}/sector/profile`) accept both, and
+  `GET /dataset/{key}/sector/{id}/settings` resolves them.
+
+## 2026-12-11 · 2d117db
+Live since 2026-12-11 07:31 UTC. Diff:
+[35d4d67…2d117db](https://github.com/CatalogueOfLife/backend/compare/35d4d6776197...2d117db1b2ed).
+
+### Breaking
+- *(editors)* `POST /dataset/{key}/release` answers `400` while a hierarchy sector of the project is out of date: it
+  was never synced, or a sector that is synced before it - any attach or union sector, or a merge sector with a
+  priority ahead of it - was synced later. The message names both sectors. Sync the hierarchy sector again, or pass
+  `force=true` to release the project as it is.
+
 ### Changed
 - The archive validator (`POST /validator`) takes the same uploads as an import into a dataset (`POST /importer/{key}`):
   besides zip and gzip archives also a single data file as `text/csv`, `text/tsv`, `text/plain` or yaml, and Excel
@@ -45,18 +65,6 @@ of the first deploy and the commit of the last.
   query removed every botanical candidate, so there was no match at all. A uninomial followed by a quoted phrase, such as
   an identification note, is matched to a taxon above genus when there is no genus of that name:
   `Psocodea "Psocoptera hairy wings"` to the order Psocodea ([gbif/checklistbank#326](https://github.com/gbif/checklistbank/issues/326#issuecomment-7613209548)).
-
-## 2026-12-11 · 1eb13d3
-Live since 2026-12-11 07:31 UTC. Diff:
-[35d4d67…1eb13d3](https://github.com/CatalogueOfLife/backend/compare/35d4d6776197...1eb13d3776c4).
-
-### Breaking
-- *(editors)* `POST /dataset/{key}/release` answers `400` while a hierarchy sector of the project is out of date: it
-  was never synced, or a sector that is synced before it - any attach or union sector, or a merge sector with a
-  priority ahead of it - was synced later. The message names both sectors. Sync the hierarchy sector again, or pass
-  `force=true` to release the project as it is.
-
-### Changed
 - *(editors)* Syncing all sectors of a project (`POST /dataset/{key}/sector/sync` with `all` or a `datasetKey`) queues
   them in a fixed order: attach and union sectors by the rank of their target, then hierarchy sectors without a
   `priority`, then hierarchy and merge sectors by `priority`, then merge sectors without one. Before, all sectors were

@@ -10,7 +10,8 @@ With these it should be possible to figure out which higher taxa need to be carr
 As the target taxonomy might be much larger than needed to organise small datasets, the hierarchy sync should only copy over a subset of the target taxonomy:
  - the entire parent classification of the corresponding project name usage for each name usage in the project (upwards sync)
  - change the status of a name usage in the project according to the target taxonomy, i.e. an accepted name in the project might become a synonym or vice versa
- - copy the entire synonymy of all accepted taxa in the project as a last step once we have established the final taxonomic status for each
+ - copy the entire synonymy of all accepted taxa in the project as a last step once we have established the final taxonomic status for each (controlled by the sector's `copySynonyms` setting, on by default)
+ - fold an autonym the project does not have into its species, which takes the synonyms of the autonym (controlled by the sector's `foldAutonyms` setting, on by default)
  - optionally enrich the authorship of matched project names from the target (controlled by the sector's `authorshipUpdate` setting), tracking the target as an `AUTHORSHIP` secondary source
 
 The hierarchy sync process must be repeatable, i.e. data from previous syncs must be removed (identified via sectorKey) first.
@@ -180,6 +181,18 @@ species included, unless the project holds them. It used to go right into the ge
 `PARENT_SPECIES_MISSING` issues of the Archis release 317046 were such imports, *Argentina anserina*
 subsp. *anserina* among them. The species brings nothing else: its other infraspecific taxa are not imported.
 
+**Autonyms the project does not have** are folded into their species while the setting `foldAutonyms` is on, the
+default ([backend#1720](https://github.com/CatalogueOfLife/backend/issues/1720)). COL keeps the synonyms of a species
+with subspecies on its autonym: *Rhysotritia ardua* is a synonym of *Acrotritia ardua ardua*. A project listing species
+only, like Archis, would otherwise import the autonym to demote its *Rhysotritia ardua* to, and its species would get
+none of the synonyms. So when the accepted taxon of the matched synonym is an autonym the project lacks, the walk
+starts at the taxon the autonym is folded into: the first one above it that is no such autonym, if it is a species or
+below - the species, or the subspecies of a variety autonym. An autonym is in the project when a project usage is
+matched to it or the sync imports it. A project name of infraspecific rank does not fold: *Rhysotritia ardua ardua*
+still brings *Acrotritia ardua ardua*, and with it in the project every other name follows COL's placement. Neither the
+autonym nor any other infraspecific taxon becomes a synonym of the species. Autonyms are told by their parsed name,
+read from the source.
+
 An accepted source taxon of **any rank** that a project synonym is matched to is collected too, for one purpose:
 to promote that synonym in 2c, before anything is placed below the taxon. Phase 2 would promote it anyway, but
 until then phase 1 resolved the source taxon to the accepted name the synonym still had, which is often the very
@@ -268,12 +281,12 @@ demotion needs may only exist as a project synonym that is about to be promoted.
 
 `projectEquivOf(targetId)` first checks `targetToProject` (newly imported ancestors, including
 accepted taxa below genus imported for exactly this purpose) and falls back to a lazily-built reverse
-of `projectMatches`. If neither resolves, the project usage is left untouched - we'd rather skip a
-record than orphan it. Such demotions and promotions are logged at WARN, counted separately, and
+of `projectMatches`. A parent that is an autonym folded into its species (see 2b) resolves to the species. If
+neither resolves, the project usage is left untouched - we'd rather skip a record than orphan it. Such demotions and promotions are logged at WARN, counted separately, and
 summarised with a few example names as a warning of the sector sync.
 
 A promotion whose source parent has no project equivalent walks up the source classification to the
-nearest ancestor the project has. Phase 1 imports nothing below genus, so a source parent ranked
+nearest ancestor the project has. Phase 1 imports no taxon between genus and species, so a source parent ranked
 subgenus is never in the project: COL has *Pitymys subterraneus* as a synonym of *Microtus
 (Terricola) subterraneus*, and a project with the two inverted kept them inverted, the promotion
 skipped and the demotion then blocked as a cycle. The project's *Microtus subterraneus* now goes into
@@ -304,6 +317,9 @@ post-realignment status without a re-query.
 
 ### 4. Phase 3 — Synonymy copy
 
+The phase does not run when the setting `copySynonyms` is off. The classification and the status of the project names
+still follow the source then.
+
 `copySynonymies()` builds the universe of accepted (project, target) pairs:
 
 - every entry of `targetToProject` (ancestors of genus rank or higher, and accepted taxa below genus
@@ -323,6 +339,11 @@ opercularis*, for example, is matched to *Chlamys (Aequipecten) opercularis*, wh
 opercularis* ([backend#1594](https://github.com/CatalogueOfLife/backend/issues/1594)). Each remaining synonym is copied via
 `CopyUtil.copyUsage(...)` with `parent = (projectKey, projectAcceptedId)`, tagged with the sector,
 identified back to the source and matched to the names index like an imported ancestor.
+
+A species, or an infraspecific taxon, also gets the synonyms of the autonyms folded into it (see 2b), nested ones
+included: *Acrotritia ardua* in Archis gets *Hoplophora ardua* and *Rhysotritia ardua ardua*, which COL has on
+*Acrotritia ardua ardua*. They follow its own synonyms, and are skipped like them, and also when the taxon got a
+synonym of the same name in this run already.
 
 The synonyms of one source taxon are copied once. A second project taxon standing for the same source
 taxon is a duplicate, and is logged instead.

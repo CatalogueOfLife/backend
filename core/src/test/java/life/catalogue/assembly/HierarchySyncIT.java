@@ -210,6 +210,23 @@ public class HierarchySyncIT {
   }
 
   /**
+   * A project can do without the synonymy of the source: the classification and the status of its own names still
+   * follow the source.
+   */
+  @Test
+  public void copySynonymsOffCopiesNoSynonyms() throws Exception {
+    updateSettings(s -> s.setCopySynonyms(false));
+    for (int run = 1; run <= 2; run++) {
+      runHierarchySync();
+      assertTrue("no synonym is copied", listByName(PROJECT_KEY, Rank.SPECIES, "Felis silvestris").isEmpty());
+      assertNotNull("the ancestors are imported all the same", getByName(PROJECT_KEY, Rank.FAMILY, "Felidae"));
+      NameUsageBase pLynx = getByID(PROJECT_KEY, P_Lynx);
+      assertTrue("Lynx is demoted all the same", pLynx.getStatus().isSynonym());
+      assertEquals(P_Felis, pLynx.getParentId());
+    }
+  }
+
+  /**
    * Every name the sync imports - ancestors and copied synonyms - is matched to the names index. A release gives only
    * usages with a match a stable id, so all imports of a hierarchy sector kept their random project id in the EEA
    * releases: 25,580 of 27,693 usages of EEACOL 26.10. https://github.com/CatalogueOfLife/data/issues/1885
@@ -1516,6 +1533,192 @@ public class HierarchySyncIT {
     return species.getId();
   }
 
+  // ---------- autonyms the project does not have, backend#1720 ----------
+
+  static final String T_Euphthiracaridae = "T_Euphthiracaridae";
+  static final String T_Acrotritia = "T_Acrotritia";
+  static final String T_Acr_ardua = "T_Acr_ardua";
+  static final String T_Acr_ardua_ardua = "T_Acr_ardua_ardua";
+  static final String T_Acr_ardua_americana = "T_Acr_ardua_americana";
+  static final String T_Rhy_ardua = "T_Rhy_ardua";
+  static final String T_Hop_ardua = "T_Hop_ardua";
+  static final String T_Rhy_ardua_ardua = "T_Rhy_ardua_ardua";
+  static final String T_Rhy_ardua_americana = "T_Rhy_ardua_americana";
+  static final String T_Pht_arduus = "T_Pht_arduus";
+  static final String P_Acr_ardua = "p_Acr_ardua";
+  static final String P_Rhy_ardua = "p_Rhy_ardua";
+  static final String P_Rhy_ardua_ardua = "p_Rhy_ardua_ardua";
+
+  /**
+   * Source: Animalia > Euphthiracaridae > Acrotritia > Acrotritia ardua with the synonym Phthiracarus arduus and two
+   * subspecies: the autonym Acrotritia ardua ardua with the synonyms Rhysotritia ardua, Hoplophora ardua and
+   * Rhysotritia ardua ardua, and Acrotritia ardua americana with the synonym Rhysotritia ardua americana.
+   * COL keeps the synonyms of a species with subspecies on its autonym, see backend#1720.
+   */
+  private static void populateArdua() {
+    insertTaxon(targetKey, T_Euphthiracaridae, T_Animalia, Rank.FAMILY, "Euphthiracaridae");
+    insertTaxon(targetKey, T_Acrotritia, T_Euphthiracaridae, Rank.GENUS, "Acrotritia");
+    insertTaxon(targetKey, T_Acr_ardua, T_Acrotritia, Rank.SPECIES, "Acrotritia ardua");
+    insertSynonym(targetKey, T_Pht_arduus, T_Acr_ardua, Rank.SPECIES, "Phthiracarus arduus");
+    insertTaxon(targetKey, T_Acr_ardua_ardua, T_Acr_ardua, Rank.SUBSPECIES, "Acrotritia ardua ardua");
+    insertSynonym(targetKey, T_Rhy_ardua, T_Acr_ardua_ardua, Rank.SPECIES, "Rhysotritia ardua");
+    insertSynonym(targetKey, T_Hop_ardua, T_Acr_ardua_ardua, Rank.SPECIES, "Hoplophora ardua");
+    insertSynonym(targetKey, T_Rhy_ardua_ardua, T_Acr_ardua_ardua, Rank.SUBSPECIES, "Rhysotritia ardua ardua");
+    insertTaxon(targetKey, T_Acr_ardua_americana, T_Acr_ardua, Rank.SUBSPECIES, "Acrotritia ardua americana");
+    insertSynonym(targetKey, T_Rhy_ardua_americana, T_Acr_ardua_americana, Rank.SUBSPECIES, "Rhysotritia ardua americana");
+  }
+
+  /**
+   * The project has the species but not its autonym. The synonyms COL keeps on the autonym become synonyms of the
+   * species, while neither the autonym nor the other subspecies nor their synonyms enter the project.
+   */
+  @Test
+  public void foldedAutonymGivesItsSynonymsToTheSpecies() throws Exception {
+    populateArdua();
+    insertTaxonWithIdentifier(PROJECT_KEY, P_Acr_ardua, null, Rank.SPECIES, "Acrotritia ardua", T_Acr_ardua);
+
+    runHierarchySync();
+    final int taxa = countDataset(PROJECT_KEY, false);
+    final int synonyms = countDataset(PROJECT_KEY, true);
+    assertArduaSynonymsOnSpecies(P_Acr_ardua);
+
+    runHierarchySync();
+    assertArduaSynonymsOnSpecies(P_Acr_ardua);
+    assertEquals("a re-run must not duplicate taxa", taxa, countDataset(PROJECT_KEY, false));
+    assertEquals("a re-run must not duplicate synonyms", synonyms, countDataset(PROJECT_KEY, true));
+  }
+
+  private void assertArduaSynonymsOnSpecies(String speciesId) {
+    assertSynonymOf(speciesId, Rank.SPECIES, "Phthiracarus arduus");
+    assertSynonymOf(speciesId, Rank.SPECIES, "Rhysotritia ardua");
+    assertSynonymOf(speciesId, Rank.SPECIES, "Hoplophora ardua");
+    assertSynonymOf(speciesId, Rank.SUBSPECIES, "Rhysotritia ardua ardua");
+    assertNull("the autonym is folded into its species", getByName(PROJECT_KEY, Rank.SUBSPECIES, "Acrotritia ardua ardua"));
+    assertNull("no other subspecies enters the project", getByName(PROJECT_KEY, Rank.SUBSPECIES, "Acrotritia ardua americana"));
+    assertNull("nor its synonyms", getByName(PROJECT_KEY, Rank.SUBSPECIES, "Rhysotritia ardua americana"));
+  }
+
+  /** With foldAutonyms off the project only gets the synonyms COL has for the species itself. */
+  @Test
+  public void foldAutonymsOffCopiesOnlyTheSynonymsOfTheSpecies() throws Exception {
+    updateSettings(s -> s.setFoldAutonyms(false));
+    populateArdua();
+    insertTaxonWithIdentifier(PROJECT_KEY, P_Acr_ardua, null, Rank.SPECIES, "Acrotritia ardua", T_Acr_ardua);
+
+    runHierarchySync();
+
+    assertSynonymOf(P_Acr_ardua, Rank.SPECIES, "Phthiracarus arduus");
+    assertNull(getByName(PROJECT_KEY, Rank.SPECIES, "Hoplophora ardua"));
+    assertNull(getByName(PROJECT_KEY, Rank.SPECIES, "Rhysotritia ardua"));
+    assertNull(getByName(PROJECT_KEY, Rank.SUBSPECIES, "Acrotritia ardua ardua"));
+  }
+
+  /**
+   * A species of the project that COL has as a synonym of an autonym becomes a synonym of the species when the
+   * project lacks the autonym. The Archis species Rhysotritia ardua brought the subspecies Acrotritia ardua ardua into
+   * the project, which lists species only.
+   */
+  @Test
+  public void speciesMatchedToSynonymOfAutonymIsDemotedToTheSpecies() throws Exception {
+    populateArdua();
+    insertTaxonWithIdentifier(PROJECT_KEY, P_Rhy_ardua, null, Rank.SPECIES, "Rhysotritia ardua", T_Rhy_ardua);
+
+    runHierarchySync();
+    final String speciesId = assertRhysotritiaDemotedToImportedSpecies();
+    final int taxa = countDataset(PROJECT_KEY, false);
+    final int synonyms = countDataset(PROJECT_KEY, true);
+
+    runHierarchySync();
+    assertEquals("a re-run keeps the id of the imported species", speciesId, assertRhysotritiaDemotedToImportedSpecies());
+    assertEquals("a re-run must not duplicate taxa", taxa, countDataset(PROJECT_KEY, false));
+    assertEquals("a re-run must not duplicate synonyms", synonyms, countDataset(PROJECT_KEY, true));
+  }
+
+  /**
+   * @return the id of the imported species
+   */
+  private String assertRhysotritiaDemotedToImportedSpecies() {
+    NameUsageBase genus = getByName(PROJECT_KEY, Rank.GENUS, "Acrotritia");
+    assertNotNull(genus);
+    NameUsageBase species = getByName(PROJECT_KEY, Rank.SPECIES, "Acrotritia ardua");
+    assertNotNull("the species of the autonym should have been imported", species);
+    assertTrue(species.getStatus().isTaxon());
+    assertEquals(genus.getId(), species.getParentId());
+    NameUsageBase rhy = getByID(PROJECT_KEY, P_Rhy_ardua);
+    assertTrue("Rhysotritia ardua should have been demoted", rhy.getStatus().isSynonym());
+    assertEquals("Rhysotritia ardua should be a synonym of the species", species.getId(), rhy.getParentId());
+    assertEquals("the demoted name must not be copied in again", 1, listByName(PROJECT_KEY, Rank.SPECIES, "Rhysotritia ardua").size());
+    assertSynonymOf(species.getId(), Rank.SPECIES, "Hoplophora ardua");
+    assertSynonymOf(species.getId(), Rank.SPECIES, "Phthiracarus arduus");
+    assertNull("the autonym is folded into its species", getByName(PROJECT_KEY, Rank.SUBSPECIES, "Acrotritia ardua ardua"));
+    return species.getId();
+  }
+
+  /** The project species is reused as the accepted name, nothing is imported. */
+  @Test
+  public void speciesMatchedToSynonymOfAutonymIsDemotedToTheExistingSpecies() throws Exception {
+    populateArdua();
+    insertTaxonWithIdentifier(PROJECT_KEY, P_Acr_ardua, null, Rank.SPECIES, "Acrotritia ardua", T_Acr_ardua);
+    insertTaxonWithIdentifier(PROJECT_KEY, P_Rhy_ardua, null, Rank.SPECIES, "Rhysotritia ardua", T_Rhy_ardua);
+
+    for (int run = 1; run <= 2; run++) {
+      runHierarchySync();
+      NameUsageBase rhy = getByID(PROJECT_KEY, P_Rhy_ardua);
+      assertTrue(rhy.getStatus().isSynonym());
+      assertEquals(P_Acr_ardua, rhy.getParentId());
+      assertEquals("one Acrotritia ardua only", 1, listByName(PROJECT_KEY, Rank.SPECIES, "Acrotritia ardua").size());
+      assertSynonymOf(P_Acr_ardua, Rank.SPECIES, "Hoplophora ardua");
+      assertNull(getByName(PROJECT_KEY, Rank.SUBSPECIES, "Acrotritia ardua ardua"));
+    }
+  }
+
+  /** With foldAutonyms off the autonym is imported to demote the species to, as COL has it. */
+  @Test
+  public void foldAutonymsOffDemotesToTheImportedAutonym() throws Exception {
+    updateSettings(s -> s.setFoldAutonyms(false));
+    populateArdua();
+    insertTaxonWithIdentifier(PROJECT_KEY, P_Rhy_ardua, null, Rank.SPECIES, "Rhysotritia ardua", T_Rhy_ardua);
+
+    runHierarchySync();
+
+    assertRhysotritiaUnderImportedAutonym(P_Rhy_ardua);
+  }
+
+  /** A name of infraspecific rank still brings the autonym: the project then holds subspecies of the species. */
+  @Test
+  public void infraspecificNameMatchedToSynonymOfAutonymBringsTheAutonym() throws Exception {
+    populateArdua();
+    insertTaxonWithIdentifier(PROJECT_KEY, P_Rhy_ardua_ardua, null, Rank.SUBSPECIES, "Rhysotritia ardua ardua", T_Rhy_ardua_ardua);
+
+    for (int run = 1; run <= 2; run++) {
+      runHierarchySync();
+      NameUsageBase autonym = assertRhysotritiaUnderImportedAutonym(P_Rhy_ardua_ardua);
+      assertSynonymOf(autonym.getId(), Rank.SPECIES, "Hoplophora ardua");
+      assertSynonymOf(autonym.getId(), Rank.SPECIES, "Rhysotritia ardua");
+    }
+  }
+
+  private NameUsageBase assertRhysotritiaUnderImportedAutonym(String projectId) {
+    NameUsageBase species = getByName(PROJECT_KEY, Rank.SPECIES, "Acrotritia ardua");
+    assertNotNull(species);
+    NameUsageBase autonym = getByName(PROJECT_KEY, Rank.SUBSPECIES, "Acrotritia ardua ardua");
+    assertNotNull("the autonym should have been imported", autonym);
+    assertTrue(autonym.getStatus().isTaxon());
+    assertEquals(species.getId(), autonym.getParentId());
+    NameUsageBase rhy = getByID(PROJECT_KEY, projectId);
+    assertTrue(rhy.getStatus().isSynonym());
+    assertEquals(autonym.getId(), rhy.getParentId());
+    return autonym;
+  }
+
+  private static void assertSynonymOf(String acceptedId, Rank rank, String name) {
+    List<NameUsageBase> usages = listByName(PROJECT_KEY, rank, name);
+    assertEquals("expected exactly one " + name, 1, usages.size());
+    NameUsageBase u = usages.get(0);
+    assertTrue(name + " should be a synonym", u.getStatus().isSynonym());
+    assertEquals(name + " should be a synonym of " + acceptedId, acceptedId, u.getParentId());
+  }
+
   // ---------- inverted synonymy of a genus, the Archis Corallorhiza ----------
 
   /**
@@ -2370,13 +2573,18 @@ public class HierarchySyncIT {
 
   /** Persists the authorship-update mode on the hierarchy sector (and mirrors it on the in-memory instance). */
   private void setAuthorshipUpdate(Sector.AuthorshipUpdate mode) {
+    updateSettings(s -> s.setAuthorshipUpdate(mode));
+  }
+
+  /** Changes the settings of the hierarchy sector in the db, which the sync reads them from, and on the instance. */
+  private void updateSettings(java.util.function.Consumer<SectorSettings> change) {
     try (SqlSession s = SqlSessionFactoryRule.getSqlSessionFactory().openSession(true)) {
       SectorMapper sm = s.getMapper(SectorMapper.class);
       Sector sec = sm.get(hierarchySector);
-      sec.getSettings().setAuthorshipUpdate(mode);
+      change.accept(sec.getSettings());
       sm.update(sec);
     }
-    hierarchySector.getSettings().setAuthorshipUpdate(mode);
+    change.accept(hierarchySector.getSettings());
   }
 
   private static Sector createHierarchySector(int targetDatasetKey) {

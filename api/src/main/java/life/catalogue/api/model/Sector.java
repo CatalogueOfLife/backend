@@ -502,6 +502,16 @@ public class Sector extends DatasetScopedEntity<Integer> {
       return this;
     }
 
+    public Builder copySynonyms(Boolean copySynonyms) {
+      settings.setCopySynonyms(copySynonyms);
+      return this;
+    }
+
+    public Builder foldAutonyms(Boolean foldAutonyms) {
+      settings.setFoldAutonyms(foldAutonyms);
+      return this;
+    }
+
     public Builder extinctFilter(Boolean extinctFilter) {
       settings.setExtinctFilter(extinctFilter);
       return this;

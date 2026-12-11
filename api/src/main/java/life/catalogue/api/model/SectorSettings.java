@@ -29,6 +29,8 @@ public class SectorSettings implements SyncSettings {
   private Boolean createImplicitNames;
   private NomCode code;
   private Sector.AuthorshipUpdate authorshipUpdate;
+  private Boolean copySynonyms;
+  private Boolean foldAutonyms;
   private Set<Issue> issueExclusion;
   private Set<String> blockedNames;
   private Set<String> blockedNamePatterns;
@@ -163,6 +165,26 @@ public class SectorSettings implements SyncSettings {
   }
 
   @Override
+  public Boolean getCopySynonyms() {
+    return copySynonyms;
+  }
+
+  @Override
+  public void setCopySynonyms(Boolean copySynonyms) {
+    this.copySynonyms = copySynonyms;
+  }
+
+  @Override
+  public Boolean getFoldAutonyms() {
+    return foldAutonyms;
+  }
+
+  @Override
+  public void setFoldAutonyms(Boolean foldAutonyms) {
+    this.foldAutonyms = foldAutonyms;
+  }
+
+  @Override
   public Set<Issue> getIssueExclusion() {
     return issueExclusion;
   }
@@ -209,6 +231,8 @@ public class SectorSettings implements SyncSettings {
            && Objects.equals(createImplicitNames, that.createImplicitNames)
            && code == that.code
            && authorshipUpdate == that.authorshipUpdate
+           && Objects.equals(copySynonyms, that.copySynonyms)
+           && Objects.equals(foldAutonyms, that.foldAutonyms)
            && Objects.equals(issueExclusion, that.issueExclusion)
            && Objects.equals(blockedNames, that.blockedNames)
            && Objects.equals(blockedNamePatterns, that.blockedNamePatterns);
@@ -217,7 +241,7 @@ public class SectorSettings implements SyncSettings {
   @Override
   public int hashCode() {
     return Objects.hash(ranks, entities, nameTypes, nameStatusExclusion, taxonomicStatusExclusion, nameFilter, extinctFilter,
-      copyAccordingTo, removeOrdinals, createImplicitNames, code, authorshipUpdate, issueExclusion, blockedNames,
-      blockedNamePatterns);
+      copyAccordingTo, removeOrdinals, createImplicitNames, code, authorshipUpdate, copySynonyms, foldAutonyms, issueExclusion,
+      blockedNames, blockedNamePatterns);
   }
 }

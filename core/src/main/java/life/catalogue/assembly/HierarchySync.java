@@ -204,6 +204,12 @@ public class HierarchySync extends SectorRunnable {
   private final Map<String, List<String>> acceptedChains = new HashMap<>();
   /** accepted project usages matched to a source synonym. Phase 2 demotes them, so phase 1 neither moves nor reuses them. */
   private final Set<String> pendingDemotes = new HashSet<>();
+  /** project usage id -> its rank, for every project usage in {@link #projectMatches}. */
+  private final Map<String, Rank> projectRanks = new HashMap<>();
+  /** source usage id -> whether its name is an autonym, read on demand. */
+  private final Map<String, Boolean> autonyms = new HashMap<>();
+  /** the setting foldAutonyms, see {@link #foldable(String, TaxonomicStatus, Rank)} */
+  private boolean foldAutonyms;
   // source ids of accepted taxa collected for insertion only because a project synonym is matched to them
   private final Set<String> promotionOnly = new HashSet<>();
   // accepted project usages sharing a source id with their own synonym, which keeps the id -> that synonym.
@@ -229,6 +235,8 @@ public class HierarchySync extends SectorRunnable {
   private UsageCache sourceCache;
   /** Loader that feeds {@link #sourceCache} on misses via a long-lived read session. */
   private CacheLoader sourceLoader;
+  /** Reads the parsed names of source usages through the session of {@link #sourceLoader}. */
+  private NameMapper sourceNames;
   /** Next VerbatimSource id to assign (resets at the start of every doWork via getMaxID + 1). */
   private int vsIdGen;
 
@@ -311,6 +319,8 @@ public class HierarchySync extends SectorRunnable {
          SqlSession loaderSession = factory.openSession(true)) {
       this.sourceCache = cache;
       this.sourceLoader = new CacheLoader.MybatisSession(loaderSession, sourceDatasetKey);
+      this.sourceNames = loaderSession.getMapper(NameMapper.class);
+      this.foldAutonyms = !Boolean.FALSE.equals(sector.getSettings().getFoldAutonyms());
 
       setStep(ImportState.DELETING);
       readPreviousImports();
@@ -339,9 +349,13 @@ public class HierarchySync extends SectorRunnable {
       realignStatus();
       checkIfCancelled();
 
-      setStep(ImportState.INSERTING);
-      copySynonymies();
-      checkIfCancelled();
+      if (Boolean.FALSE.equals(sector.getSettings().getCopySynonyms())) {
+        LOG.info("Hierarchy sector {}: phase 3 (synonymy copy) is switched off", sectorKey);
+      } else {
+        setStep(ImportState.INSERTING);
+        copySynonymies();
+        checkIfCancelled();
+      }
 
       setStep(ImportState.INSERTING);
       enrichAuthorship();
@@ -349,6 +363,7 @@ public class HierarchySync extends SectorRunnable {
     } finally {
       this.sourceCache = null;
       this.sourceLoader = null;
+      this.sourceNames = null;
       // never mask the error of a failed sync with one of these
       try {
         reattachForeignEntities(deleted);
@@ -543,6 +558,7 @@ public class HierarchySync extends SectorRunnable {
           // the very same name: as good as an identifier, so status, synonymy and authorship follow the source.
           // That is what demotes a name the source has as a synonym, see backend#1582
           projectMatches.put(usageId, m.usage.getId());
+          projectRanks.put(usageId, sn.getRank());
           projectStatuses.put(usageId, sn.getStatus());
           projectParents.put(usageId, sn.getParent());
           nameMatched.add(usageId);
@@ -590,6 +606,7 @@ public class HierarchySync extends SectorRunnable {
       }
       if (m != null && m.isMatch() && PROMOTE_MATCH_TYPES.contains(m.type) && !m.ignore && claimed.add(m.usage.getId())) {
         projectMatches.put(usageId, m.usage.getId());
+        projectRanks.put(usageId, sn.getRank());
         projectStatuses.put(usageId, sn.getStatus());
         projectParents.put(usageId, sn.getParent());
         nameMatched.add(usageId);
@@ -669,6 +686,7 @@ public class HierarchySync extends SectorRunnable {
         shared.add(e.getKey() + " " + winner.getLabel() + " + " + String.join(" + ", others));
       }
       projectMatches.put(winner.getId(), e.getKey());
+      projectRanks.put(winner.getId(), winner.getRank());
       if (winner.getStatus() != null) {
         projectStatuses.put(winner.getId(), winner.getStatus());
       }
@@ -878,7 +896,9 @@ public class HierarchySync extends SectorRunnable {
       }
       final boolean sourceSynonym = !chain.isEmpty() && chain.get(0).getStatus() != null && chain.get(0).getStatus().isSynonym();
       if (sourceSynonym && chain.size() > 1) {
-        collectMissingAccepted(chain, ancestors);
+        // a name of infraspecific rank keeps the autonym, see foldable()
+        Rank pr = projectRanks.get(e.getKey());
+        collectMissingAccepted(chain, ancestors, pr == null || !pr.isInfraspecific());
       }
       TaxonomicStatus ps = projectStatuses.get(e.getKey());
       if (ps != null && ps.isTaxon() && !chainIds.isEmpty()) {
@@ -941,17 +961,31 @@ public class HierarchySync extends SectorRunnable {
    * them, so it is not left directly in the genus without its species: 45 of the 56 PARENT_SPECIES_MISSING issues of
    * the Archis release 317046 were such imports.
    *
+   * <p>An accepted autonym the project lacks is folded into its species if the setting foldAutonyms is on and the
+   * matched project name is not of infraspecific rank: the walk starts at the species then, see {@link #foldable}.
+   *
    * @param chain the source classification of the matched synonym, starting with the synonym itself
+   * @param fold whether an autonym the project lacks may be folded into its species
    */
-  private void collectMissingAccepted(List<SimpleNameCached> chain, Map<String, SimpleNameCached> ancestors) {
-    SimpleNameCached acc = chain.get(1);
+  private void collectMissingAccepted(List<SimpleNameCached> chain, Map<String, SimpleNameCached> ancestors, boolean fold) {
+    int start = 1;
+    if (fold) {
+      final String target = foldedSourceId(chain.get(1).getId());
+      for (int i = 1; i < chain.size(); i++) {
+        if (chain.get(i).getId().equals(target)) {
+          start = i;
+          break;
+        }
+      }
+    }
+    SimpleNameCached acc = chain.get(start);
     if (acc.getStatus() == null || !acc.getStatus().isTaxon()) return;
     Rank rank = acc.getRank();
     if (rank == null || !rank.notOtherOrUnranked() || rank.higherOrEqualsTo(Rank.GENUS)) return;
     // walk up from the accepted to its species, stopping at anything the project holds already
-    for (int i = 1; i < chain.size(); i++) {
+    for (int i = start; i < chain.size(); i++) {
       SimpleNameCached t = chain.get(i);
-      if (i > 1 && (t.getRank() == null || !(t.getRank() == Rank.SPECIES || t.getRank().isInfraspecific()))) break;
+      if (i > start && (t.getRank() == null || !(t.getRank() == Rank.SPECIES || t.getRank().isInfraspecific()))) break;
       if (t.getStatus() == null || !t.getStatus().isTaxon()) break;
       if (matchReverse.containsKey(t.getId())) break; // a project usage is matched to it, phase 2 resolves that one
       ancestors.putIfAbsent(t.getId(), t);
@@ -959,6 +993,48 @@ public class HierarchySync extends SectorRunnable {
       acceptedChains.computeIfAbsent(t.getId(), k -> chain.subList(parentIdx, chain.size()).stream().map(SimpleName::getId).toList());
       if (t.getRank() == Rank.SPECIES) break;
     }
+  }
+
+  /**
+   * Is a source taxon an autonym the project does not have, to be folded into its species? Only with the setting
+   * foldAutonyms. COL keeps the synonyms of a species with subspecies on its autonym, and a project listing species
+   * only would otherwise have to take the autonym to place them, while its species gets none of them, see
+   * https://github.com/CatalogueOfLife/backend/issues/1720
+   * An autonym is in the project when a project usage is matched to it or phase 1 imported it.
+   */
+  private boolean foldable(String sourceId, @Nullable TaxonomicStatus status, @Nullable Rank rank) {
+    if (!foldAutonyms || status == null || !status.isTaxon() || rank == null || !rank.isInfraspecific()) return false;
+    if (matchReverse != null && matchReverse.containsKey(sourceId) || sourceToProject.containsKey(sourceId)) return false;
+    return autonyms.computeIfAbsent(sourceId, id -> {
+      Name n = sourceNames == null ? null : sourceNames.getByUsage(sourceDatasetKey, id);
+      return n != null && n.isAutonym();
+    });
+  }
+
+  /**
+   * The source taxon an autonym the project lacks is folded into: the first taxon above it that is no such autonym,
+   * provided it is a species or below - the species, or the subspecies of a variety autonym. Otherwise, and for any
+   * other taxon, the given id itself.
+   */
+  private @Nullable String foldedSourceId(@Nullable String sourceId) {
+    if (!foldAutonyms || sourceId == null) return sourceId;
+    String id = sourceId;
+    for (int i = 0; i < MAX_WALK_DEPTH && id != null; i++) {
+      SimpleNameCached u;
+      try {
+        u = sourceCache.getOrLoad(id, sourceLoader);
+      } catch (NotFoundException e) {
+        return sourceId;
+      }
+      if (u == null) return sourceId;
+      if (!foldable(u.getId(), u.getStatus(), u.getRank())) {
+        boolean speciesOrBelow = u.getStatus() != null && u.getStatus().isTaxon() && u.getRank() != null
+          && (u.getRank() == Rank.SPECIES || u.getRank().isInfraspecific());
+        return i > 0 && speciesOrBelow ? id : sourceId;
+      }
+      id = u.getParent();
+    }
+    return sourceId;
   }
 
   /**
@@ -1417,8 +1493,12 @@ public class HierarchySync extends SectorRunnable {
             continue;
           }
 
-          // figure out the intended project parent given the source's parent
+          // figure out the intended project parent given the source's parent. An autonym the project lacks hands
+          // its synonyms to the taxon it is folded into
           String newProjectParent = resolveProjectIdForSource(source.getParent());
+          if (newProjectParent == null && foldAutonyms) {
+            newProjectParent = resolveProjectIdForSource(foldedSourceId(source.getParent()));
+          }
 
           if (pStatus.isTaxon() && tStatus.isSynonym()) {
             // accepted -> synonym (demote)
@@ -1770,6 +1850,7 @@ public class HierarchySync extends SectorRunnable {
     int copied = 0;
     int skipped = 0;
     int sameName = 0;
+    int folded = 0;
     // a source taxon stands for one project taxon only. A second one is a duplicate, and copying the synonyms to it too
     // only adds more of them
     final Set<String> copiedSources = new HashSet<>();
@@ -1789,9 +1870,18 @@ public class HierarchySync extends SectorRunnable {
           continue;
         }
 
-        List<Synonym> synonyms = readSyn.listByTaxon(DSID.of(sourceDatasetKey, sourceAcceptedId));
+        List<Synonym> synonyms = new ArrayList<>(readSyn.listByTaxon(DSID.of(sourceDatasetKey, sourceAcceptedId)));
+        // the synonyms of the autonyms folded into the taxon follow its own
+        final int ownSynonyms = synonyms.size();
+        if (foldAutonyms) {
+          addFoldedSynonyms(sourceAcceptedId, readNum, readSyn, synonyms, 0);
+          folded += synonyms.size() - ownSynonyms;
+        }
         List<NameUsageBase> projectNames = null; // the project accepted and its synonyms, loaded on demand
-        for (Synonym syn : synonyms) {
+        // the synonyms copied to the taxon so far. Two autonyms, or an autonym and its species, can share a synonym
+        final List<NameUsageBase> copiedHere = new ArrayList<>();
+        for (int i = 0; i < synonyms.size(); i++) {
+          final Synonym syn = synonyms.get(i);
           if (alreadyMappedSourceIds.contains(syn.getId())) {
             skipped++;
             continue;
@@ -1801,7 +1891,8 @@ public class HierarchySync extends SectorRunnable {
             NameUsageBase acc = readNum.get(DSID.of(projectKey, projectAcceptedId));
             if (acc != null) projectNames.add(acc);
           }
-          if (projectNames.stream().anyMatch(pu -> sameName(pu, syn))) {
+          if (projectNames.stream().anyMatch(pu -> sameName(pu, syn))
+              || i >= ownSynonyms && copiedHere.stream().anyMatch(pu -> sameName(pu, syn))) {
             sameName++;
             continue;
           }
@@ -1829,6 +1920,7 @@ public class HierarchySync extends SectorRunnable {
           if (sourceScope != null) {
             writeNum.addIdentifier(DSID.of(projectKey, syn.getId()), List.of(new Identifier(sourceScope, origSourceId)));
           }
+          copiedHere.add(syn);
           state.setSynonymCount(++copied);
           if (copied % 1000 == 0) batch.commit();
         }
@@ -1839,8 +1931,32 @@ public class HierarchySync extends SectorRunnable {
       LOG.warn("Hierarchy sector {}: {} project taxa stand for a source taxon another project taxon stands for already, " +
         "their synonyms were not copied again, e.g. {}", sectorKey, duplicates.size(), duplicates.subList(0, Math.min(5, duplicates.size())));
     }
-    LOG.info("Hierarchy sector {}: phase 3 done — copied {} synonyms across {} accepted taxa (skipped {} already represented in the project, {} by the same name)",
-      sectorKey, copied, acceptedPairs.size(), skipped, sameName);
+    LOG.info("Hierarchy sector {}: phase 3 done — copied {} synonyms across {} accepted taxa (skipped {} already represented in the project, {} by the same name). " +
+        "{} source synonyms belong to autonyms folded into their species", sectorKey, copied, acceptedPairs.size(), skipped, sameName, folded);
+  }
+
+  /**
+   * Adds the synonyms of the autonyms below a source species, or below an infraspecific taxon, that are folded into it,
+   * nested autonyms included, see {@link #foldable}. Only an autonym the project does not have is folded.
+   */
+  private void addFoldedSynonyms(String sourceId, NameUsageMapper readNum, SynonymMapper readSyn, List<Synonym> synonyms, int depth) {
+    if (depth >= MAX_WALK_DEPTH) return;
+    SimpleNameCached src;
+    try {
+      src = sourceCache.getOrLoad(sourceId, sourceLoader);
+    } catch (NotFoundException e) {
+      return;
+    }
+    if (src == null || src.getRank() == null || !(src.getRank() == Rank.SPECIES || src.getRank().isInfraspecific())) return;
+    for (NameUsageBase child : readNum.children(DSID.of(sourceDatasetKey, sourceId), null)) {
+      Name n = child.getName();
+      if (n == null) continue;
+      autonyms.putIfAbsent(child.getId(), n.isAutonym());
+      if (foldable(child.getId(), child.getStatus(), n.getRank())) {
+        synonyms.addAll(readSyn.listByTaxon(DSID.of(sourceDatasetKey, child.getId())));
+        addFoldedSynonyms(child.getId(), readNum, readSyn, synonyms, depth + 1);
+      }
+    }
   }
 
   /**

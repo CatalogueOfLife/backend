@@ -78,6 +78,8 @@ public final class SectorSettingsResolver {
     new Nearest<>("createImplicitNames", SyncSettings::getCreateImplicitNames, SyncSettings::setCreateImplicitNames),
     new Nearest<>("code", SyncSettings::getCode, SyncSettings::setCode),
     new Nearest<>("authorshipUpdate", SyncSettings::getAuthorshipUpdate, SyncSettings::setAuthorshipUpdate),
+    new Nearest<>("copySynonyms", SyncSettings::getCopySynonyms, SyncSettings::setCopySynonyms),
+    new Nearest<>("foldAutonyms", SyncSettings::getFoldAutonyms, SyncSettings::setFoldAutonyms),
     new Union<>("nameStatusExclusion", SyncSettings::getNameStatusExclusion, SyncSettings::setNameStatusExclusion),
     new Union<>("taxonomicStatusExclusion", SyncSettings::getTaxonomicStatusExclusion, SyncSettings::setTaxonomicStatusExclusion),
     new Union<>("issueExclusion", SyncSettings::getIssueExclusion, SyncSettings::setIssueExclusion),
@@ -113,6 +115,8 @@ public final class SectorSettingsResolver {
     d.setRemoveOrdinals(false);
     d.setCreateImplicitNames(true);
     d.setAuthorshipUpdate(Sector.AuthorshipUpdate.NONE);
+    d.setCopySynonyms(true);
+    d.setFoldAutonyms(true);
     d.setIssueExclusion(EnumSet.noneOf(Issue.class));
     d.setBlockedNames(new HashSet<>());
     d.setBlockedNamePatterns(new HashSet<>());
