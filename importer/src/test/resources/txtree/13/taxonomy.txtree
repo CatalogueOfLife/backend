@@ -1,0 +1,12 @@
+Animalia [kingdom] {ID=a}
+  Arthropoda [phylum] {ID=a1}
+    Ricinidae [family] {ID=a2}
+      Ricinus De Geer, 1778 [genus] {ID=ricinus-louse}
+Plantae [kingdom] {ID=p}
+  Tracheophyta [phylum] {ID=p1}
+    Euphorbiaceae [family] {ID=p2}
+      Ricinus L. [genus] {ID=ricinus-plant}
+    Rosaceae [family] {ID=p3}
+      Prunus L. [genus] {ID=prunus}
+        Prunus domestica L. [species] {ID=domestica}
+          Prunus domestica subsp. domestica [subspecies] {ID=domestica-domestica}

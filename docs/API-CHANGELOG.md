@@ -31,6 +31,24 @@ of the first deploy and the commit of the last.
 
 ## Not yet in production
 
+### Changed
+- Identifiers a dataset takes from a reference with the setting `add identifiers from` are added at import only for a
+  clean match of the name, no longer for an ambiguous one, which only flags the issue `matching ambiguous`. A name is
+  matched as it is stored: a name the source declares as other (`NT=other` in a text tree) is matched by its whole name
+  and no longer parsed again, so an informal group like `Prunus domestica subsp. domestica (Gro-10)` no longer gets the
+  identifier of the autonym. Takes effect with the next import of the dataset
+  ([#1720](https://github.com/CatalogueOfLife/backend/issues/1720)).
+
+## 2026-12-11 · 9afbddf
+Live since 2026-12-11 07:31 UTC. Diff:
+[35d4d67…9afbddf](https://github.com/CatalogueOfLife/backend/compare/35d4d6776197...9afbddf790e5).
+
+### Breaking
+- *(editors)* `POST /dataset/{key}/release` answers `400` while a hierarchy sector of the project is out of date: it
+  was never synced, or a sector that is synced before it - any attach or union sector, or a merge sector with a
+  priority ahead of it - was synced later. The message names both sectors. Sync the hierarchy sector again, or pass
+  `force=true` to release the project as it is.
+
 ### Added
 - *(editors)* Two settings of hierarchy sectors, both on by default
   ([#1720](https://github.com/CatalogueOfLife/backend/issues/1720)). `copySynonyms` turns the copy of the synonyms of the
@@ -46,18 +64,6 @@ of the first deploy and the commit of the last.
   also onto a name with an uncertain rank above genus or without a rank. A genus and the names below keep their rank. The
   source is recorded as the secondary source of the rank of the name
   ([#1720](https://github.com/CatalogueOfLife/backend/issues/1720)).
-
-## 2026-12-11 · 2d117db
-Live since 2026-12-11 07:31 UTC. Diff:
-[35d4d67…2d117db](https://github.com/CatalogueOfLife/backend/compare/35d4d6776197...2d117db1b2ed).
-
-### Breaking
-- *(editors)* `POST /dataset/{key}/release` answers `400` while a hierarchy sector of the project is out of date: it
-  was never synced, or a sector that is synced before it - any attach or union sector, or a merge sector with a
-  priority ahead of it - was synced later. The message names both sectors. Sync the hierarchy sector again, or pass
-  `force=true` to release the project as it is.
-
-### Changed
 - The archive validator (`POST /validator`) takes the same uploads as an import into a dataset (`POST /importer/{key}`):
   besides zip and gzip archives also a single data file as `text/csv`, `text/tsv`, `text/plain` or yaml, and Excel
   spreadsheets. The name of the file is read from the `X-File-Name` header, also for archives. A single ColDP file such

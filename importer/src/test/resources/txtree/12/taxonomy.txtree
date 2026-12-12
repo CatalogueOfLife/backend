@@ -1,0 +1,7 @@
+Ricinus [genus] {ID=ricinus}
+Plantae [kingdom] {ID=k}
+  Rosaceae [family] {ID=fam}
+    Prunus [genus] {ID=gen}
+      Prunus domestica [species] {ID=sp}
+        Prunus domestica subsp. domestica [subspecies] {ID=ssp}
+          Prunus domestica subsp. domestica (Gro-10) [unranked] {ID=grp, NT=other}

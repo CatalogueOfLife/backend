@@ -686,12 +686,20 @@ public class PgImport implements Callable<Boolean> {
 
   /**
    * Matches the imported usage against the configured target dataset and either attaches an
-   * {@link Identifier} (for clean and HIGHERRANK matches) or flags a MATCHING_* issue on the
-   * verbatim record (for AMBIGUOUS, NONE, UNSUPPORTED, and additionally HIGHERRANK).
+   * {@link Identifier} (for EXACT, VARIANT and CANONICAL matches) or flags a MATCHING_* issue on the
+   * verbatim record (for HIGHERRANK, AMBIGUOUS, NONE and UNSUPPORTED).
    *
    * The classification is what separates same-canonical homonyms across kingdoms - without it the matcher
    * cannot compare taxonomic groups and every homonym stays AMBIGUOUS, see
    * <a href="https://github.com/CatalogueOfLife/backend/issues/1565">#1565</a>.
+   *
+   * <p>The usage is matched with the names index id its stored name already has, never by parsing its label again. The
+   * stored name honours a name type the source declares: <code>Prunus domestica subsp. domestica (Gro-10)</code>, declared
+   * as other, is not parsed and has a names index id of its own. Parsing the label again made it the autonym and gave it
+   * the identifier of the autonym, see https://github.com/CatalogueOfLife/backend/issues/1720
+   *
+   * <p>An AMBIGUOUS match is the matcher's pick among candidates it could not tell apart. It only flags the issue, the
+   * picked usage could be any of them.
    *
    * @param ancestors the accepted ancestors of the usage, highest rank first as the tree walker stacks them
    */
@@ -699,7 +707,9 @@ public class PgImport implements Callable<Boolean> {
                           List<SimpleName> ancestors) {
     UsageMatch m;
     try {
-      m = matcher.parseAndMatch(classifiedQuery(u, ancestors), true);
+      var q = classifiedQuery(u, ancestors);
+      q.setNamesIndexId(u.usage.getName().getNamesIndexId());
+      m = matcher.match(q, true, false, true);
     } catch (RuntimeException e) {
       LOG.warn("Match failed for usage {} {}", u.getId(), u.usage.getName().getLabel(), e);
       return;
@@ -718,9 +728,6 @@ public class PgImport implements Callable<Boolean> {
         break;
       case AMBIGUOUS:
         addVerbatimIssue(verbatimRecordMapper, vKey, u.getVerbatimKey(), Issue.MATCHING_AMBIGUOUS);
-        if (m.usage != null) {
-          u.usage.asUsageBase().addIdentifier(new Identifier(scope, m.usage.getId()));
-        }
         break;
       case NONE:
         addVerbatimIssue(verbatimRecordMapper, vKey, u.getVerbatimKey(), Issue.MATCHING_NONE);
