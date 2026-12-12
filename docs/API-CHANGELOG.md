@@ -38,6 +38,11 @@ of the first deploy and the commit of the last.
   and no longer parsed again, so an informal group like `Prunus domestica subsp. domestica (Gro-10)` no longer gets the
   identifier of the autonym. Takes effect with the next import of the dataset
   ([#1720](https://github.com/CatalogueOfLife/backend/issues/1720)).
+- *(editors)* When several project names carry the same source identifier, the sync of a hierarchy sector also makes
+  every other copy of the name that keeps it a synonym of the accepted name it ends up with: the same canonical name,
+  with no contradicting rank, authorship or code. Before, only the former accepted name of a winning synonym followed,
+  and a duplicate such as a second *Calammophila* stayed accepted. Different names and homonyms are still left as they
+  are and listed in the sync warning ([#1720](https://github.com/CatalogueOfLife/backend/issues/1720)).
 
 ## 2026-12-11 · 9afbddf
 Live since 2026-12-11 07:31 UTC. Diff:

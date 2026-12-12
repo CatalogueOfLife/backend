@@ -117,17 +117,24 @@ in this order:
 3. an accepted one;
 4. the smallest id.
 
-The others are left as they are: they are not rewired, realigned or enriched, and they are not matched by name
-either. Such a usage is identified, only not uniquely, and the name match took 12 informal groups of *Prunus
-domestica* subsp. *insititia*, which carry the id of their subspecies, out of it and into the genus.
+Two kinds of losers are one taxon with the winner and **follow** it (`sharedIdFollowers`): once phase 2 has
+realigned the winner, they become synonyms of the accepted name the winner resolves to.
 
-The one exception is an **accepted name whose own synonym wins the id**. The Archis source gives *Holostaspella
-ornatus* and its synonym *Holostaspella ornata* the id of COL's accepted *Holostaspella ornata*. The synonym carries
-the source's name, wins and is promoted, and the accepted name stayed accepted next to it
-([checklistbank#1770](https://github.com/CatalogueOfLife/checklistbank/issues/1770)). The two are one taxon in the
-project already, so the former accepted name follows its synonym (`sharedIdFollowers`): once phase 2 has promoted or
-retargeted the synonym, the accepted name becomes a synonym of the same accepted name and hands it its synonyms and
-children.
+- An **accepted name whose own synonym wins the id**. The Archis source gives *Holostaspella ornatus* and its synonym
+  *Holostaspella ornata* the id of COL's accepted *Holostaspella ornata*. The synonym carries the source's name, wins
+  and is promoted, and the accepted name stayed accepted next to it
+  ([checklistbank#1770](https://github.com/CatalogueOfLife/checklistbank/issues/1770)).
+- **Another copy of the winner's name**: the same names index id, and nothing `NameIdentity` finds contradicting in
+  rank, authorship, code or misapplication. ArchisPlants lists the genus *Calammophila* next to × *Calammophila*,
+  both identified as COL's synonym × *Calammophila* Brand, and *Pastinaca sativa* subsp. *urens* both as an accepted
+  subspecies and as a synonym of the species. One copy was realigned and the other stayed where it was
+  ([backend#1720](https://github.com/CatalogueOfLife/backend/issues/1720)). The names index id only knows the canonical
+  name, so the identity check keeps apart homonyms that one wrong id joins, *Morus* L. and *Morus* Vieillot.
+
+Any other loser is left as it is: it is not rewired, realigned or enriched, and it is not matched by name either. Such
+a usage is identified, only not uniquely, and the name match took 12 informal groups of *Prunus domestica* subsp.
+*insititia*, which carried the id of their subspecies, out of it and into the genus. Since those groups are matched with
+the names index id of their whole name at import, they no longer get the id at all.
 
 The sync reports all shared identifiers in one warning that lists every id with the names carrying it, the winner
 first. There is no other place for an editor to look them up.
@@ -308,10 +315,11 @@ taxa the name covers, so only its synonyms move there and its accepted children 
 usage's old parent. COL has the class Entognatha as an ambiguous synonym attached to Protura, and the
 order Collembola does not belong into the class Protura.
 
-After both passes the accepted names that lost a shared identifier to their own synonym follow it (see 2a):
-each becomes a synonym of the accepted name its former synonym resolves to now, with its synonyms and
-children moved there first. It is skipped while that synonym still points at it or the move would close a
-cycle. The phase log counts them as `followed`.
+After both passes the usages that lost a shared identifier to their own synonym or to another copy of their name
+follow the winner (see 2a): each becomes a synonym of the accepted name the winner resolves to now. An accepted one has
+its synonyms and children moved there first, a synonym keeps its status and only changes its accepted name. A follower
+is skipped while the winner still points at it, when it is a synonym of that accepted name already, or when the move
+would close a cycle. The phase log counts them as `followed`.
 
 Each successful update writes back into the in-memory `projectStatuses` so phase 3 can read the
 post-realignment status without a re-query.
@@ -515,8 +523,8 @@ What is still open, mirroring the javadoc on `HierarchySync`:
   An attach sector targeting a taxon the source dropped is left with a broken target and estimates with
   a broken reference - both are flagged as such and can be rematched.
 - **Shared source ids are not repaired.** When several project usages carry the same source id, all but one
-  are left untouched and listed in a warning - except an accepted name whose own synonym wins, which follows
-  it. The wrong identifier stays on the others and has to be fixed in their source.
+  are left untouched and listed in a warning - except an accepted name whose own synonym wins and other copies of the
+  winner's name, which follow it. The wrong identifier stays on the others and has to be fixed in their source.
 - **A usage with a ranked parent is not placed.** A parent ranked like the anchor or below it is taken as the
   project's classification, right or wrong, even if that parent itself is identified as nothing in the source.
 - **Wrong full name matches stick.** A promoted name match gains the source identifier, which

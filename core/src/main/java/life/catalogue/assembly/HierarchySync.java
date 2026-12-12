@@ -43,6 +43,7 @@ import life.catalogue.es.indexing.NameUsageIndexService;
 import life.catalogue.event.EventBroker;
 import life.catalogue.matching.Equality;
 import life.catalogue.matching.IdentifierScopeResolver;
+import life.catalogue.matching.NameIdentity;
 import life.catalogue.matching.UsageMatch;
 import life.catalogue.matching.UsageMatcher;
 import life.catalogue.matching.authorship.AuthorComparator;
@@ -212,9 +213,11 @@ public class HierarchySync extends SectorRunnable {
   private boolean foldAutonyms;
   // source ids of accepted taxa collected for insertion only because a project synonym is matched to them
   private final Set<String> promotionOnly = new HashSet<>();
-  // accepted project usages sharing a source id with their own synonym, which keeps the id -> that synonym.
-  // One taxon in the project already, so they follow it in phase 2, see resolveSharedIds
+  // project usages sharing a source id with the usage that keeps it, being the same name or its former accepted name ->
+  // that usage. One taxon in the project already, so they follow it in phase 2, see resolveSharedIds
   private final Map<String, String> sharedIdFollowers = new LinkedHashMap<>();
+  // project usage id -> names index id, of the project usages that carry a source id. Tells a shared id's names apart
+  private final Map<String, Integer> claimNidx = new HashMap<>();
   /**
    * source id -> project id of the usages the previous run imported, read before they are deleted. A usage imported
    * again for the same source id gets its old id back, so references to it stay valid. Each id is handed out once.
@@ -243,6 +246,7 @@ public class HierarchySync extends SectorRunnable {
   /** Cap on how many hops we walk to reach an accepted from a matched synonym, or to detect a cycle. */
   private static final int MAX_WALK_DEPTH = 20;
   private final AuthorComparator authComp = new AuthorComparator(AuthorshipNormalizer.INSTANCE);
+  private final NameIdentity nameIdentity = new NameIdentity(authComp);
 
   HierarchySync(DSID<Integer> sectorKey,
                 SqlSessionFactory factory,
@@ -523,6 +527,9 @@ public class HierarchySync extends SectorRunnable {
         }
         if (tid != null) {
           idClaims.computeIfAbsent(tid, k -> new ArrayList<>()).add(projectUsages.get(u.getId()));
+          if (u.getName().getNamesIndexId() != null) {
+            claimNidx.put(u.getId(), u.getName().getNamesIndexId());
+          }
           continue;
         }
         // 2) name-match fallback for accepted taxa without a usable source identifier (placement only)
@@ -647,15 +654,23 @@ public class HierarchySync extends SectorRunnable {
    * https://github.com/CatalogueOfLife/backend/issues/1593
    *
    * <p>The winner is the usage carrying the source's own name, then the one agreeing with its status, then an accepted
-   * one, then the smallest id so the outcome does not depend on the order of the stream. The others are left exactly
-   * as they are: not rewired, realigned or enriched, and not placed by name either. They are identified, only not
-   * uniquely, and matching them by name took the informal groups of Prunus domestica subsp. insititia, which carry the
-   * id of their subspecies, out of it and into the genus.
+   * one, then the smallest id so the outcome does not depend on the order of the stream.
    *
-   * <p>The one exception is the accepted name of a winning synonym. The two are one taxon in the project already, so
-   * once phase 2 has realigned the synonym its former accepted name follows it, see {@link #sharedIdFollowers}.
-   * Leaving it accepted gave Holostaspella ornata and Holostaspella ornatus as two accepted names,
-   * https://github.com/CatalogueOfLife/checklistbank/issues/1770
+   * <p>Two kinds of losers are one taxon with the winner and follow it once phase 2 has realigned it, becoming synonyms
+   * of the accepted name it resolves to, see {@link #sharedIdFollowers}:
+   * <ul>
+   *   <li>The accepted name of a winning synonym. Leaving it accepted gave Holostaspella ornata and Holostaspella ornatus
+   *   as two accepted names, https://github.com/CatalogueOfLife/checklistbank/issues/1770</li>
+   *   <li>The same name: the same names index id, and nothing {@link NameIdentity} finds contradicting in rank,
+   *   authorship, code or misapplication. Sources list a name twice, ArchisPlants has Calammophila next to
+   *   × Calammophila and an accepted Pastinaca sativa subsp. urens next to a synonym of that name, and one copy stayed
+   *   accepted next to the realigned other, https://github.com/CatalogueOfLife/backend/issues/1720
+   *   The guard keeps homonyms apart that a wrong identifier joins.</li>
+   * </ul>
+   *
+   * <p>Any other loser is left exactly as it is: not rewired, realigned or enriched, and not placed by name either. It is
+   * identified, only not uniquely, and matching such names by name took the informal groups of Prunus domestica subsp.
+   * insititia, which carried the id of their subspecies, out of it and into the genus.
    */
   private void resolveSharedIds(Map<String, List<SimpleName>> idClaims, String sourceScope) {
     int losers = 0;
@@ -673,12 +688,14 @@ public class HierarchySync extends SectorRunnable {
           .thenComparing(SimpleName::getId)
         ).orElseThrow();
         final List<String> others = new ArrayList<>();
+        final NameIdentity.Facts winnerFacts = new NameIdentity.Facts(winner, null);
         for (SimpleName sn : claims) {
           if (sn == winner) continue;
           losers++;
           others.add(sn.getLabel());
-          if (sn.getStatus() != null && sn.getStatus().isTaxon()
-              && winner.getStatus() != null && winner.getStatus().isSynonym() && sn.getId().equals(winner.getParent())) {
+          final boolean formerAccepted = sn.getStatus() != null && sn.getStatus().isTaxon()
+              && winner.getStatus() != null && winner.getStatus().isSynonym() && sn.getId().equals(winner.getParent());
+          if (formerAccepted || sameName(winner, winnerFacts, sn)) {
             sharedIdFollowers.put(sn.getId(), winner.getId());
             projectStatuses.put(sn.getId(), sn.getStatus());
             projectParents.put(sn.getId(), sn.getParent());
@@ -694,14 +711,26 @@ public class HierarchySync extends SectorRunnable {
       projectParents.put(winner.getId(), winner.getParent());
     }
     if (!shared.isEmpty()) {
-      LOG.warn("Hierarchy sector {}: {} project usages share a {} identifier with another project usage. {} follow it as its former accepted name, " +
-        "the others are left untouched", sectorKey, losers, sourceScope, sharedIdFollowers.size());
+      LOG.warn("Hierarchy sector {}: {} project usages share a {} identifier with another project usage. {} follow it as the same name or its " +
+        "former accepted name, the others are left untouched", sectorKey, losers, sourceScope, sharedIdFollowers.size());
       shared.forEach(sh -> LOG.info("Hierarchy sector {}: shared {} identifier {}", sectorKey, sourceScope, sh));
       String more = shared.size() > MAX_SHARED_IDS_LISTED ? " and " + (shared.size() - MAX_SHARED_IDS_LISTED) + " more" : "";
       state.addWarning(String.format("%d project usages share a %s identifier with another project usage. The first name of each identifier stands for " +
-          "the source taxon, its former accepted name becomes its synonym and any other is left untouched: %s%s",
+          "the source taxon, the other names of the same name and its former accepted name become its synonyms and any other is left untouched: %s%s",
         losers, sourceScope, String.join("; ", shared.subList(0, Math.min(MAX_SHARED_IDS_LISTED, shared.size()))), more));
     }
+  }
+
+  /**
+   * Is a project usage sharing a source identifier with the winner the same name as the winner? Only with the same
+   * names index id and nothing contradicting it, so a wrong identifier joining two homonyms, Morus L. and Morus Vieillot,
+   * does not make one the synonym of the other. Missing information, like an authorship only one of them has, is no
+   * contradiction.
+   */
+  private boolean sameName(SimpleName winner, NameIdentity.Facts winnerFacts, SimpleName sn) {
+    final Integer nidx = claimNidx.get(winner.getId());
+    return nidx != null && nidx.equals(claimNidx.get(sn.getId()))
+      && !nameIdentity.compare(winnerFacts, new NameIdentity.Facts(sn, null)).isContradicted();
   }
 
   private static boolean sameStatusClass(@Nullable TaxonomicStatus s1, @Nullable TaxonomicStatus s2) {
@@ -1577,13 +1606,19 @@ public class HierarchySync extends SectorRunnable {
           }
         }
       }
-      // the former accepted name of a synonym it shares the source id with is the same taxon: it follows the synonym,
-      // promoted or retargeted by now, and hands its synonyms and children to the accepted name
+      // a usage sharing the source id with the one that keeps it, being the same name or its former accepted name, is the
+      // same taxon: it follows that usage, promoted or retargeted by now, and hands its synonyms and children to the
+      // accepted name. A synonym stays the kind of synonym it is and only changes its accepted name
       for (Map.Entry<String, String> e : sharedIdFollowers.entrySet()) {
         final String projectId = e.getKey();
         final String accepted = resolveToAccepted(e.getValue());
         if (accepted == null || accepted.equals(projectId)) {
           continue; // the usage keeping the id is still its synonym
+        }
+        final TaxonomicStatus status = projectStatuses.get(projectId);
+        final boolean synonym = status != null && status.isSynonym();
+        if (synonym && accepted.equals(projectParents.get(projectId))) {
+          continue; // a synonym of that accepted name already
         }
         if (wouldCreateCycle(projectKey, projectId, accepted, readNum)) {
           LOG.warn("Hierarchy sector {}: skipping demote of {}, which shares its source id with {} - new parent {} would create a cycle",
@@ -1591,9 +1626,12 @@ public class HierarchySync extends SectorRunnable {
           cycleBlocked++;
           continue;
         }
-        moved += moveDependents(projectKey, projectId, accepted, accepted, writeNum, parentNameMismatches);
-        writeNum.updateParentAndStatus(DSID.of(projectKey, projectId), accepted, TaxonomicStatus.SYNONYM, user);
-        projectStatuses.put(projectId, TaxonomicStatus.SYNONYM);
+        if (!synonym) {
+          moved += moveDependents(projectKey, projectId, accepted, accepted, writeNum, parentNameMismatches);
+        }
+        final TaxonomicStatus newStatus = synonym ? status : TaxonomicStatus.SYNONYM;
+        writeNum.updateParentAndStatus(DSID.of(projectKey, projectId), accepted, newStatus, user);
+        projectStatuses.put(projectId, newStatus);
         projectParents.put(projectId, accepted);
         followed++;
         if (++written % 1000 == 0) batch.commit();

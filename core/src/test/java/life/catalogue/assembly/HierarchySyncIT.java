@@ -537,7 +537,8 @@ public class HierarchySyncIT {
    * A child carries the source identifier of its parent: Archis has informal groups below Prunus domestica subsp.
    * insititia, each identified as that subspecies. They lost the identifier to the subspecies and were then placed by
    * name, which took 12 of them out of their subspecies and into the genus. A usage below the one that keeps the
-   * identifier stays where it is.
+   * identifier stays where it is. The groups are names of type other, Prunus domestica subsp. insititia (Gro-1), with a
+   * names index id of their own, so they are no copy of the subspecies either.
    */
   @Test
   public void sharedIdentifierOfChildStaysBelowItsParent() throws Exception {
@@ -553,8 +554,8 @@ public class HierarchySyncIT {
 
     insertTaxonWithIdentifier(PROJECT_KEY, P_domestica, null, Rank.SPECIES, "Prunus domestica", T_domestica);
     insertTaxonWithIdentifier(PROJECT_KEY, P_insititia, P_domestica, Rank.SUBSPECIES, "Prunus domestica insititia", T_insititia);
-    // an informal group of the subspecies, named like it
-    insertTaxonWithIdentifier(PROJECT_KEY, P_group, P_insititia, Rank.SUBSPECIES, "Prunus domestica insititia", T_insititia);
+    // an informal group of the subspecies, named after it
+    insertOtherTaxonWithIdentifier(PROJECT_KEY, P_group, P_insititia, "Prunus domestica insititia (Gro-1)", T_insititia);
     rematchNames();
 
     runHierarchySync();
@@ -569,33 +570,157 @@ public class HierarchySyncIT {
   }
 
   /**
-   * Two unrelated accepted names carry the same source identifier. Only one can stand for the source taxon, and the
-   * other is left exactly as it is: it used to be placed by name, although it is not an unidentified name.
+   * A source lists one name twice, and both copies carry the same source identifier. The copy that does not stand for the
+   * source taxon is the same name and becomes its synonym: it used to be left accepted next to it, like Calammophila
+   * next to × Calammophila in ArchisPlants. https://github.com/CatalogueOfLife/backend/issues/1720
    */
   @Test
-  public void sharedIdentifierOfUnrelatedAcceptedIsLeftUntouched() throws Exception {
+  public void sharedIdentifierOfDuplicateBecomesSynonym() throws Exception {
     final String T_Hordeum = "T_Hordeum";
     final String T_vulgare = "T_vulgare";
     final String P_vulgare1 = "p_vulgare1";
     final String P_vulgare2 = "p_vulgare2";
+    final String P_child = "p_vulgare2_child";
     insertTaxon(targetKey, T_Hordeum, T_Animalia, Rank.GENUS, "Hordeum");
     insertTaxon(targetKey, T_vulgare, T_Hordeum, Rank.SPECIES, "Hordeum vulgare");
 
     insertTaxonWithIdentifier(PROJECT_KEY, P_vulgare1, null, Rank.SPECIES, "Hordeum vulgare", T_vulgare);
     insertTaxonWithIdentifier(PROJECT_KEY, P_vulgare2, null, Rank.SPECIES, "Hordeum vulgare", T_vulgare);
+    insertTaxon(PROJECT_KEY, P_child, P_vulgare2, Rank.SUBSPECIES, "Hordeum vulgare nudum");
+    rematchNames();
+
+    for (int run = 1; run <= 2; run++) {
+      HierarchySync sync = runHierarchySync();
+
+      NameUsageBase genus = getByName(PROJECT_KEY, Rank.GENUS, "Hordeum");
+      assertNotNull("the genus should have been imported", genus);
+      NameUsageBase first = getByID(PROJECT_KEY, P_vulgare1);
+      assertTrue(first.getStatus().isTaxon());
+      assertEquals("run " + run + ": the smaller id stands for the source taxon", genus.getId(), first.getParentId());
+      NameUsageBase other = getByID(PROJECT_KEY, P_vulgare2);
+      assertEquals("run " + run + ": the other copy of the name becomes its synonym", TaxonomicStatus.SYNONYM, other.getStatus());
+      assertEquals(P_vulgare1, other.getParentId());
+      assertEquals("its children move along", P_vulgare1, getByID(PROJECT_KEY, P_child).getParentId());
+      assertTrue("the sync should list every usage sharing an identifier: " + sync.getState().getWarnings(),
+        sync.getState().getWarnings().stream().anyMatch(w -> w.contains(T_vulgare) && w.contains("Hordeum vulgare")));
+    }
+  }
+
+  /**
+   * The copy the source has as a synonym stands for the source taxon, so the other copy becomes a synonym of the
+   * accepted name the source gives: ArchisPlants has the genus × Calammophila and the genus Calammophila, both
+   * identified as COL's synonym × Calammophila Brand of Calamagrostis.
+   */
+  @Test
+  public void sharedIdentifierOfDuplicateFollowsSourceSynonym() throws Exception {
+    final String T_Calamagrostis = "T_Calamagrostis";
+    final String T_Calammophila = "T_Calammophila";
+    final String P_Calammophila1 = "p_Calammophila1";
+    final String P_Calammophila2 = "p_Calammophila2";
+    insertTaxon(targetKey, T_Calamagrostis, T_Animalia, Rank.GENUS, "Calamagrostis");
+    insertSynonym(targetKey, T_Calammophila, T_Calamagrostis, Rank.GENUS, "Calammophila");
+
+    insertTaxonWithIdentifier(PROJECT_KEY, P_Calammophila1, null, Rank.GENUS, "Calammophila", T_Calammophila);
+    insertTaxonWithIdentifier(PROJECT_KEY, P_Calammophila2, null, Rank.GENUS, "Calammophila", T_Calammophila);
+    rematchNames();
+
+    runHierarchySync();
+
+    NameUsageBase accepted = getByName(PROJECT_KEY, Rank.GENUS, "Calamagrostis");
+    assertNotNull("the accepted name of the source synonym should have been imported", accepted);
+    for (String id : List.of(P_Calammophila1, P_Calammophila2)) {
+      NameUsageBase u = getByID(PROJECT_KEY, id);
+      assertTrue(id + " should be a synonym", u.getStatus().isSynonym());
+      assertEquals(id + " should be a synonym of the source's accepted name", accepted.getId(), u.getParentId());
+    }
+  }
+
+  /**
+   * A synonym carrying the identifier of a taxon of the same name becomes a synonym of the usage standing for it, and
+   * stays the kind of synonym it is: ArchisPlants has Pastinaca sativa subsp. urens as an accepted subspecies and again
+   * as a synonym of Pastinaca sativa, while COL accepts the subspecies.
+   */
+  @Test
+  public void sharedIdentifierOfDuplicateSynonymMovesToTheTaxon() throws Exception {
+    final String T_Pastinaca = "T_Pastinaca";
+    final String T_sativa = "T_sativa";
+    final String T_urens = "T_urens";
+    final String P_sativa = "p_sativa";
+    final String P_urens = "p_urens";
+    final String P_urens_syn = "p_urens_syn";
+    insertTaxon(targetKey, T_Pastinaca, T_Animalia, Rank.GENUS, "Pastinaca");
+    insertTaxon(targetKey, T_sativa, T_Pastinaca, Rank.SPECIES, "Pastinaca sativa");
+    insertTaxon(targetKey, T_urens, T_sativa, Rank.SUBSPECIES, "Pastinaca sativa urens");
+
+    insertTaxonWithIdentifier(PROJECT_KEY, P_sativa, null, Rank.SPECIES, "Pastinaca sativa", T_sativa);
+    insertTaxonWithIdentifier(PROJECT_KEY, P_urens, P_sativa, Rank.SUBSPECIES, "Pastinaca sativa urens", T_urens);
+    insertSynonymWithIdentifier(PROJECT_KEY, P_urens_syn, P_sativa, Rank.SUBSPECIES, "Pastinaca sativa urens", T_urens);
+    rematchNames();
+
+    runHierarchySync();
+
+    NameUsageBase urens = getByID(PROJECT_KEY, P_urens);
+    assertTrue(urens.getStatus().isTaxon());
+    assertEquals(P_sativa, urens.getParentId());
+    NameUsageBase syn = getByID(PROJECT_KEY, P_urens_syn);
+    assertEquals(TaxonomicStatus.SYNONYM, syn.getStatus());
+    assertEquals("the synonym copy moves to the taxon of its name", P_urens, syn.getParentId());
+  }
+
+  /**
+   * Two different names carry the same source identifier. Only one can stand for the source taxon, and the other is left
+   * exactly as it is: it is no copy of that name, and the identifier is wrong on it.
+   */
+  @Test
+  public void sharedIdentifierOfDifferentNameIsLeftUntouched() throws Exception {
+    final String T_Hordeum = "T_Hordeum";
+    final String T_vulgare = "T_vulgare";
+    final String P_vulgare = "p_vulgare";
+    final String P_distichon = "p_distichon";
+    insertTaxon(targetKey, T_Hordeum, T_Animalia, Rank.GENUS, "Hordeum");
+    insertTaxon(targetKey, T_vulgare, T_Hordeum, Rank.SPECIES, "Hordeum vulgare");
+
+    insertTaxonWithIdentifier(PROJECT_KEY, P_vulgare, null, Rank.SPECIES, "Hordeum vulgare", T_vulgare);
+    insertTaxonWithIdentifier(PROJECT_KEY, P_distichon, null, Rank.SPECIES, "Hordeum distichon", T_vulgare);
     rematchNames();
 
     HierarchySync sync = runHierarchySync();
 
     NameUsageBase genus = getByName(PROJECT_KEY, Rank.GENUS, "Hordeum");
     assertNotNull("the genus should have been imported", genus);
-    assertEquals("the smaller id stands for the source taxon", genus.getId(), getByID(PROJECT_KEY, P_vulgare1).getParentId());
-    NameUsageBase other = getByID(PROJECT_KEY, P_vulgare2);
+    assertEquals("the source's own name stands for the source taxon", genus.getId(), getByID(PROJECT_KEY, P_vulgare).getParentId());
+    NameUsageBase other = getByID(PROJECT_KEY, P_distichon);
     assertTrue(other.getStatus().isTaxon());
-    assertNull("the other accepted name must be left untouched", other.getParentId());
-    assertEquals(0, verbatimIssueCount(PROJECT_KEY, P_vulgare2, Issue.MATCHING_HIGHERRANK));
+    assertNull("the other name must be left untouched", other.getParentId());
+    assertEquals(0, verbatimIssueCount(PROJECT_KEY, P_distichon, Issue.MATCHING_HIGHERRANK));
     assertTrue("the sync should list every usage sharing an identifier: " + sync.getState().getWarnings(),
-      sync.getState().getWarnings().stream().anyMatch(w -> w.contains(T_vulgare) && w.contains("Hordeum vulgare")));
+      sync.getState().getWarnings().stream().anyMatch(w -> w.contains(T_vulgare) && w.contains("Hordeum distichon")));
+  }
+
+  /**
+   * Two homonyms carry the same source identifier. They share a names index id, which only knows the canonical name,
+   * but their authorships contradict each other, so neither becomes the synonym of the other.
+   */
+  @Test
+  public void sharedIdentifierOfHomonymIsLeftUntouched() throws Exception {
+    final String T_Morus = "T_Morus";
+    // the smaller id wins a tie, so the bird carrying the source authorship keeps the identifier
+    final String P_Morus_V = "p_Morus_1";
+    final String P_Morus_L = "p_Morus_2";
+    insertTaxonWithAuthorship(targetKey, T_Morus, T_Animalia, Rank.GENUS, "Morus", auth("Vieillot", "1816"), null);
+
+    insertTaxonWithAuthorship(PROJECT_KEY, P_Morus_V, null, Rank.GENUS, "Morus", auth("Vieillot", "1816"), T_Morus);
+    insertTaxonWithAuthorship(PROJECT_KEY, P_Morus_L, null, Rank.GENUS, "Morus", auth("Linnaeus", "1753"), T_Morus);
+    rematchNames();
+
+    runHierarchySync();
+
+    NameUsageBase plant = getByID(PROJECT_KEY, P_Morus_L);
+    assertTrue("a homonym with a contradicting authorship must not become a synonym", plant.getStatus().isTaxon());
+    assertNull(plant.getParentId());
+    NameUsageBase bird = getByID(PROJECT_KEY, P_Morus_V);
+    assertTrue(bird.getStatus().isTaxon());
+    assertNotNull("the usage keeping the identifier is placed below the source parent", bird.getParentId());
   }
 
   /**
@@ -2510,6 +2635,24 @@ public class HierarchySyncIT {
   private static void insertTaxonWithIdentifier(int datasetKey, String id, String parentId, Rank rank, String scientificName, String targetId) {
     try (SqlSession s = SqlSessionFactoryRule.getSqlSessionFactory().openSession(true)) {
       Name n = buildName(datasetKey, id, scientificName, rank);
+      s.getMapper(NameMapper.class).create(n);
+      Taxon t = buildTaxon(datasetKey, id, parentId, n, TaxonomicStatus.ACCEPTED);
+      t.setIdentifier(new java.util.ArrayList<>(List.of(new Identifier(SCOPE, targetId))));
+      s.getMapper(TaxonMapper.class).create(t);
+    }
+  }
+
+  /** An unranked name the source declares as of type other, which is not parsed into its parts. */
+  private static void insertOtherTaxonWithIdentifier(int datasetKey, String id, String parentId, String scientificName, String targetId) {
+    try (SqlSession s = SqlSessionFactoryRule.getSqlSessionFactory().openSession(true)) {
+      Name n = new Name();
+      n.setDatasetKey(datasetKey);
+      n.setId(id + "_n");
+      n.setScientificName(scientificName);
+      n.setRank(Rank.UNRANKED);
+      n.setType(NameType.OTHER);
+      n.setOrigin(life.catalogue.api.vocab.Origin.SOURCE);
+      n.applyUser(USER);
       s.getMapper(NameMapper.class).create(n);
       Taxon t = buildTaxon(datasetKey, id, parentId, n, TaxonomicStatus.ACCEPTED);
       t.setIdentifier(new java.util.ArrayList<>(List.of(new Identifier(SCOPE, targetId))));
