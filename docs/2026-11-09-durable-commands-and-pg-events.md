@@ -61,7 +61,9 @@ published twice, a dataset made public through a plain PUT never got its DOI pub
 - `PublisherChangeListener` became `DatasetDao.addChangedPublisherToProjects`, inline in the update transaction.
 - `UsageMatcherFactory.datasetDataChanged` stays a broadcast reaction (it only acts where an executor runs and
   `MatcherReconcile` is its safety net); the dataset size is now counted in the `MatcherBuildJob`.
-- Admin: `GET /admin/outbox?type=&status=`, `POST /admin/outbox/{id}/retry`, `DELETE /admin/outbox/{id}`;
+- Admin: `GET /admin/outbox?type=&status=`, `POST /admin/outbox/{id}/retry`, `DELETE /admin/outbox/{id}`, and for
+  all commands of a type and status at once, leaving running ones alone, `POST /admin/outbox/retry?type=&status=` and
+  `DELETE /admin/outbox?type=&status=`, which answer the number of commands retried or deleted;
   `GET /admin/doi` lists the DOI rows. Health check `outbox` reports pending rows overdue by 15 minutes.
 - `doi.store`, the directory of the MapDB event files, is gone. No deploy config set it; the old files under
   `/tmp/clb/datacite` can be deleted after the deploy.

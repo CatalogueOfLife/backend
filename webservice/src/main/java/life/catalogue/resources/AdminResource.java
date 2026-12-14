@@ -649,6 +649,40 @@ public class AdminResource {
   }
 
   /**
+   * Retries all outbox commands of the given type and status right away, with their attempts reset.
+   * Without type or status every type or status is included. Running commands are left alone.
+   * @return the number of commands retried
+   */
+  @POST
+  @Path("/outbox/retry")
+  public int retryOutboxAll(@QueryParam("type") OutboxType type,
+                            @QueryParam("status") OutboxStatus status,
+                            @Auth User user) {
+    try (SqlSession session = factory.openSession(true)) {
+      int n = session.getMapper(OutboxMapper.class).retryAll(type, status);
+      LOG.info("{} retried {} outbox commands of type {} and status {}", user.getUsername(), n, type, status);
+      return n;
+    }
+  }
+
+  /**
+   * Removes all outbox commands of the given type and status for good.
+   * Without type or status every type or status is included. Running commands are left alone.
+   * @return the number of commands deleted
+   */
+  @DELETE
+  @Path("/outbox")
+  public int deleteOutboxAll(@QueryParam("type") OutboxType type,
+                             @QueryParam("status") OutboxStatus status,
+                             @Auth User user) {
+    try (SqlSession session = factory.openSession(true)) {
+      int n = session.getMapper(OutboxMapper.class).deleteAll(type, status);
+      LOG.info("{} deleted {} outbox commands of type {} and status {}", user.getUsername(), n, type, status);
+      return n;
+    }
+  }
+
+  /**
    * Removes an outbox command for good.
    */
   @DELETE

@@ -224,6 +224,46 @@ public class OutboxMapperTest extends MapperTestBase<OutboxMapper> {
   }
 
   @Test
+  public void bulkRetryAndDelete() throws Exception {
+    // a failed, a running and a pending DOI command plus a pending sector deletion
+    enqueue("10.80631/failed", "CREATE", 0);
+    var f = om(m -> m.claim(OutboxType.DOI, 1, A)).get(0);
+    assertEquals(OutboxStatus.FAILED, om(m -> m.fail(f.getId(), f.getVersion(), A, "rejected")));
+    enqueue("10.80631/running", "CREATE", 0);
+    assertEquals(1, om(m -> m.claim(OutboxType.DOI, 1, A)).size());
+    enqueue("10.80631/pending", "UPDATE", 300);
+    om(m -> {
+      m.enqueue(OutboxType.SECTOR_DELETE, "3:12", ApiModule.MAPPER.createObjectNode(), 300, Users.TESTER);
+      return null;
+    });
+
+    // only the failed DOI, which is due now with its attempts reset
+    assertEquals(1, (int) om(m -> m.retryAll(OutboxType.DOI, OutboxStatus.FAILED)));
+    var e = get("10.80631/failed");
+    assertEquals(OutboxStatus.PENDING, e.getStatus());
+    assertEquals(0, e.getAttempts());
+    assertFalse(e.getDue().isAfter(LocalDateTime.now().plusSeconds(1)));
+    assertEquals(0, (int) om(m -> m.retryAll(null, OutboxStatus.FAILED)));
+    // nothing running is touched
+    assertEquals(0, (int) om(m -> m.retryAll(null, OutboxStatus.RUNNING)));
+    assertEquals(3, (int) om(m -> m.retryAll(null, null)));
+    var r = get("10.80631/running");
+    assertEquals(OutboxStatus.RUNNING, r.getStatus());
+    assertEquals(A, r.getClaimedBy());
+    assertFalse(get("10.80631/pending").getDue().isAfter(LocalDateTime.now().plusSeconds(1)));
+
+    // deletes the DOIs that are not running and keeps the sector deletion
+    assertEquals(0, (int) om(m -> m.deleteAll(null, OutboxStatus.RUNNING)));
+    assertEquals(2, (int) om(m -> m.deleteAll(OutboxType.DOI, null)));
+    assertNull(get("10.80631/failed"));
+    assertNull(get("10.80631/pending"));
+    assertNotNull(get("10.80631/running"));
+    assertEquals(1, (int) om(m -> m.count(OutboxType.SECTOR_DELETE, null)));
+    assertEquals(1, (int) om(m -> m.deleteAll(null, null)));
+    assertEquals(1, (int) om(m -> m.count(null, null)));
+  }
+
+  @Test
   public void listCountPurge() throws Exception {
     enqueue("10.80631/l1", "CREATE", 0);
     enqueue("10.80631/l2", "UPDATE", 300);

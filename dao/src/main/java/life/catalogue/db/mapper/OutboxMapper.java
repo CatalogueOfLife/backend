@@ -110,7 +110,24 @@ public interface OutboxMapper {
    */
   int retryNow(@Param("id") long id);
 
+  /**
+   * Makes every command of the given type and status pending and due now, resetting its attempts, like retryNow does
+   * for one. Running commands are left alone.
+   * @param type only commands of this type, or all types if null
+   * @param status only commands in this status, or all statuses if null
+   * @return the number of commands retried
+   */
+  int retryAll(@Param("type") @Nullable OutboxType type, @Param("status") @Nullable OutboxStatus status);
+
   int delete(@Param("id") long id);
+
+  /**
+   * Deletes every command of the given type and status. Running commands are left alone.
+   * @param type only commands of this type, or all types if null
+   * @param status only commands in this status, or all statuses if null
+   * @return the number of commands deleted
+   */
+  int deleteAll(@Param("type") @Nullable OutboxType type, @Param("status") @Nullable OutboxStatus status);
 
   /**
    * Deletes failed commands not modified for the given number of days.

@@ -173,8 +173,8 @@ of its `OutboxType` - DOI changes (`DoiHandler`), sector deletions (`SectorDelet
 a release (`ReleasePublishedHandler` submits a `PublishReleaseJob`) and the GBIF registry records of datasets registered
 in GBIF from ChecklistBank (`GbifRegistryHandler`). A request hitting a waiting command of the same
 type and key is merged into it (jsonb `||`, the earlier `due` wins, `version` bumped so a running command is
-requeued instead of completed); failures retry with a backoff and end as `FAILED`, listed and retried under
-`/admin/outbox`. See
+requeued instead of completed); failures retry with a backoff and end as `FAILED`, listed, retried and deleted under
+`/admin/outbox`, one by one or all of a type and status at once. See
 [`docs/2026-11-09-durable-commands-and-pg-events.md`](docs/2026-11-09-durable-commands-and-pg-events.md).
 
 **DAO Pattern:**

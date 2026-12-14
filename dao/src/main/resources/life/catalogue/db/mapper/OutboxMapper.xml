@@ -161,8 +161,28 @@
     WHERE id = #{id} AND status != 'RUNNING'
   </update>
 
+  <!--
+    The filter of the admin list minus the running commands, which belong to a runner.
+    A row claimed while the statement waits for its lock is checked again and skipped.
+  -->
+  <sql id="WHERE_NOT_RUNNING">
+    WHERE o.status != 'RUNNING'
+    <if test="type != null">AND o.type = #{type}::OUTBOXTYPE</if>
+    <if test="status != null">AND o.status = #{status}::OUTBOXSTATUS</if>
+  </sql>
+
+  <update id="retryAll">
+    UPDATE outbox o SET status = 'PENDING'::OUTBOXSTATUS, claimed_by = NULL, attempts = 0, due = now(), modified = now()
+    <include refid="WHERE_NOT_RUNNING"/>
+  </update>
+
   <delete id="delete">
     DELETE FROM outbox WHERE id = #{id}
+  </delete>
+
+  <delete id="deleteAll">
+    DELETE FROM outbox o
+    <include refid="WHERE_NOT_RUNNING"/>
   </delete>
 
   <delete id="purgeFailed">
