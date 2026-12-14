@@ -370,16 +370,8 @@ public class IdProvider {
       writer.write(':');
       writer.write(n.id);
 
-      NameMatch match = nmm.get(n);
       writer.write(" nidx=");
-      if (match != null) {
-        // single-tier index: the names index id is its own canonical, so both are the same value
-        writer.write(String.valueOf(match.getNidx()));
-        writer.write('/');
-        writer.write(String.valueOf(match.getNidx()));
-      } else {
-        writer.write("null");
-      }
+      writer.write(String.valueOf(instableNidx(n)));
 
       if (n.parent != null && n.status.isSynonym()) {
         writer.write(" parent=");
@@ -397,6 +389,29 @@ public class IdProvider {
     } catch (IOException e) {
       LOG.error("Failed to report unstable name {}", n.fullname, e);
     }
+  }
+
+  /**
+   * The names index id an unstable name was compared on: for a dropped id the one the archive gave it, which the
+   * candidates of this release were looked up by, and for a new id the match of its usage in this release. A dropped
+   * and a new id of one name with different values mean that the archive and the release disagree on the names index,
+   * not on the name - as when the archive was rematched before a change of the names index key went live (XR 670).
+   *
+   * @return the names index id, null if there is none
+   */
+  @VisibleForTesting
+  @Nullable
+  Integer instableNidx(InstableName n) {
+    if (n.del) {
+      try {
+        var rid = ids.byId(IdConverter.LATIN29.decode(n.id));
+        return rid == null ? null : rid.nxId;
+      } catch (IllegalArgumentException e) {
+        return null; // not a stable id, so never archived
+      }
+    }
+    NameMatch match = nmm.getByUsage(n);
+    return match == null ? null : match.getNidx();
   }
 
   /**

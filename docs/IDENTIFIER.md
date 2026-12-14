@@ -241,7 +241,7 @@ bundled in `id-reports.gz`; two sit alongside it.
 | `deleted.tsv` | identifiers the previous release had and this one does not | a link of yours stopped working |
 | `resurrected.tsv` | identifiers this release brought back that the previous release did not have | an identifier reappeared |
 | `superseded.tsv` | deleted identifiers that another identifier took over, with the surviving name | a duplicate you cited was cleaned up |
-| `unstable.txt` | names whose identifiers churned, grouped by scientific name; a dropped identifier says why, e.g. `why: contradicted authorship different author across brackets` or `why: outranked` | you are auditing instability for a group |
+| `unstable.txt` | names whose identifiers churned, grouped by scientific name, each line with the names index id it was compared on (`nidx`, archived for a dropped identifier); a dropped identifier says why, e.g. `why: contradicted authorship different author across brackets` or `why: outranked` | you are auditing instability for a group |
 | `temporary.tsv` | usages that could not be given a stable identifier | a name has an unexpectedly long identifier |
 | `nomatch.txt` | usages with no names index match at all | you are diagnosing why a name never stabilises |
 

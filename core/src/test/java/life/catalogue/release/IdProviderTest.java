@@ -1,6 +1,7 @@
 package life.catalogue.release;
 
 import life.catalogue.TestConfigs;
+import life.catalogue.api.model.DSID;
 import life.catalogue.api.model.SimpleNameCached;
 import life.catalogue.api.model.SimpleNameWithNidx;
 import life.catalogue.api.vocab.DatasetOrigin;
@@ -30,6 +31,7 @@ import org.junit.jupiter.api.Disabled;
 import static life.catalogue.api.vocab.TaxonomicStatus.*;
 import static org.gbif.nameparser.api.Rank.*;
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
 public class IdProviderTest {
@@ -434,6 +436,30 @@ public class IdProviderTest {
     assertEquals(1, report.deleted.size());
     // the unstable report tells why
     assertEquals("contradicted authorship different author", provider.dropReason(IdConverter.LATIN29.encode(62)));
+  }
+
+  @Test
+  public void unstableReportShowsTheArchivedNidx() throws Exception {
+    // XR 670: the archive kept the names index id of the old key while the release matched the new one, data#1916
+    prevIdsByAttempt.put(1, List.of(
+      sn(66, 21268, SPECIES, "Abaphospora suecica", "Kirschst.", ACCEPTED)
+    ));
+
+    testNames = new ArrayList<>(List.of(
+      sn(15338716, SPECIES, "Abaphospora suecica", "Kirschst.", ACCEPTED)
+    ));
+
+    IdTestProvider provider = new IdTestProvider();
+    provider.mapAllIds();
+    IdProvider.IdReport report = provider.getReport();
+    assertEquals(1, report.created.size());
+    assertEquals(1, report.deleted.size());
+    // the dropped id shows the names index id this release compared, the one of the archive
+    var dropped = new IdProvider.InstableName(true, DSID.of(1001, IdConverter.LATIN29.encode(66)), testNames.get(0));
+    assertEquals((Integer) 21268, provider.instableNidx(dropped));
+    // a temporary id was never archived
+    var temp = new IdProvider.InstableName(true, DSID.of(1001, "x-1"), testNames.get(0));
+    assertNull(provider.instableNidx(temp));
   }
 
   @Test

@@ -91,9 +91,15 @@ usage, `-` for an identifier that went away and `+` for the one that replaced it
 
 ```
 Abacetus biimpressus
- - Abacetus biimpressus Straneo, 1951 [SYNONYM SPECIES 2328:8HTM nidx=null parent=5DDVS]
- + Abacetus biimpressus Straneo, 1951 [SYNONYM SPECIES 9837:8KZPV nidx=null parent=8MDJK]
+ - Abacetus biimpressus Straneo, 1951 [SYNONYM SPECIES 2328:8HTM nidx=4127705 parent=5DDVS]
+ + Abacetus biimpressus Straneo, 1951 [SYNONYM SPECIES 9837:8KZPV nidx=4127705 parent=8MDJK]
 ```
+
+`nidx` is the names index id the identifiers were compared on: on a `-` line the one the name usage archive holds for
+the old identifier, on a `+` line the match of the new usage. Only identifiers sharing it are candidates for each other,
+so a name whose `-` and `+` lines carry different values lost its identifier because the archive and the release
+disagree on the names index, not because the name changed. Many of them point to a names index key change whose
+rematch did not reach the archive. `nidx=null` means there is no match.
 
 The ID reports can hold hundreds of thousands of lines. Count and filter them with `wc`, `cut`, `sort | uniq -c`
 and `grep` instead of reading them whole.

@@ -25,6 +25,13 @@
     WHERE nm.dataset_key = #{key.datasetKey} AND nm.name_id = #{key.id}
   </select>
 
+  <select id="getByUsage" resultMap="nameMatchResultMap">
+    SELECT nm.index_id AS nidx, nm.index_id IS NOT NULL AS matched
+    FROM name_usage u
+      JOIN name_match nm ON nm.dataset_key = u.dataset_key AND nm.name_id = u.name_id
+    WHERE u.dataset_key = #{key.datasetKey} AND u.id = #{key.id}
+  </select>
+
   <select id="processSector" parameterType="map" resultMap="nameMatchResultMap" resultOrdered="true" fetchSize="1000" resultSetType="FORWARD_ONLY">
     SELECT nm.index_id AS nidx, nm.index_id IS NOT NULL AS matched
     FROM name_match nm

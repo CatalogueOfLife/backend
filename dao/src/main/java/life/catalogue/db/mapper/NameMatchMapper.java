@@ -31,6 +31,15 @@ public interface NameMatchMapper extends MatchMapper, CopyDataset, NameProcessab
                  @Param("sectorKey") @Nullable Integer sectorKey);
 
   /**
+   * The match of the name a usage carries. {@link #get} is keyed by the name id, which is not the usage id in general:
+   * releases only share them with stable name ids.
+   * @param key the usage key
+   * @return the match of the usage's name, null if the usage does not exist or its name has no match
+   */
+  @Nullable
+  NameMatch getByUsage(@Param("key") DSID<String> key);
+
+  /**
    * Lists all distinct index ids from the name match table.
    */
   Cursor<Integer> processIndexIds(@Param("datasetKey") int datasetKey,

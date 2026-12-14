@@ -9,6 +9,7 @@ import org.junit.Before;
 import org.junit.Test;
 
 import static life.catalogue.api.TestEntityGenerator.NAME1;
+import static life.catalogue.api.TestEntityGenerator.TAXON1;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertNull;
 
@@ -31,6 +32,19 @@ public class NameMatchMapperTest extends MapperTestBase<NameMatchMapper> {
   @Test
   public void get() throws Exception {
     mapper().get(DSID.of(datasetKey, "1"));
+  }
+
+  @Test
+  public void getByUsage() throws Exception {
+    // the usage root-1 carries the name name-1, so a lookup of the usage id by name id finds nothing
+    final DSID<String> usage = DSID.of(TAXON1.getDatasetKey(), TAXON1.getId());
+    assertEquals(1, mapper().update(NAME1, 1));
+    assertNull(mapper().get(usage));
+    assertEquals((Integer) 1, mapper().getByUsage(usage).getNidx());
+
+    assertNull(mapper().getByUsage(DSID.of(TAXON1.getDatasetKey(), "no-such-usage")));
+    mapper().delete(NAME1);
+    assertNull(mapper().getByUsage(usage));
   }
 
   @Test
