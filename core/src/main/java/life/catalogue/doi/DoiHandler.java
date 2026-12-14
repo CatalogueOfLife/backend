@@ -35,6 +35,9 @@ import org.slf4j.LoggerFactory;
  * metadata and a publish makes the DOI findable. Metadata is always read when the command runs, so a burst of updates
  * collapses into a single call, and every step is safe to repeat: a create of an existing DOI updates it instead.
  *
+ * The source DOIs releases minted until December 2025, d{release}-{source}, are not maintained any longer: only a
+ * delete is run for them, every other action is skipped. Old releases still record them for their sources.
+ *
  * This is the DoiUpdater component. While it is stopped the DOI commands wait in the outbox, so DataCite can be
  * paused without losing a change. A handler that is always online drains the commands of a server that must never
  * talk to DataCite, with a pass through DoiService.
@@ -143,6 +146,10 @@ public class DoiHandler implements OutboxHandler, Managed {
     LOG.info("{} DOI {} of dataset {}", actions, doi, key);
     if (actions.contains(DoiAction.DELETE)) {
       delete(doi);
+      return;
+    }
+    if (doi.isDatasetSource()) {
+      LOG.info("Ignore {} of source DOI {}, source DOIs are not maintained any longer", actions, doi);
       return;
     }
     boolean metadataSent = false;

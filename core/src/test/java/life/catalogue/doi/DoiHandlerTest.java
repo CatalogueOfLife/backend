@@ -132,6 +132,32 @@ class DoiHandlerTest {
     }
   }
 
+  /**
+   * Deleting the releases COL25.11 XR, COL25.11 and COL25.10 requested updates of the 449 source DOIs they had minted.
+   * Their metadata is not built any longer, so every command failed and was mailed.
+   */
+  @Test
+  void sourceDoiUpdateIsSkipped() throws Exception {
+    var doiService = mock(DoiService.class);
+    var doi = DOI.datasetSource(CFG.prefix, DATASET_KEY, 1095);
+    handler(doiService, false).handle(entry(doi, DoiAction.UPDATE, DoiAction.PUBLISH, DoiAction.CREATE));
+    verifyNoInteractions(doiService);
+  }
+
+  /**
+   * A source DOI is still hidden at DataCite and keeps pointing to its source page in ChecklistBank.
+   */
+  @Test
+  void sourceDoiDeleteHides() throws Exception {
+    var doiService = mock(DoiService.class);
+    var doi = DOI.datasetSource(CFG.prefix, DATASET_KEY, 1095);
+    when(doiService.delete(doi)).thenReturn(false);
+    handler(doiService, false).handle(entry(doi, DoiAction.DELETE, DoiAction.UPDATE));
+    verify(doiService).delete(doi);
+    verify(doiService).update(doi, URI.create("https://www.checklistbank.org/dataset/" + DATASET_KEY + "/source/1095"));
+    verifyNoMoreInteractions(doiService);
+  }
+
   @Test
   void otherPrefixIgnored() throws Exception {
     var doiService = mock(DoiService.class);

@@ -514,9 +514,13 @@ public class DatasetDao extends DataEntityDao<Integer, Dataset, DatasetMapper> {
     );
   }
 
+  /**
+   * Requests the deletion of the source DOIs releases minted until December 2025, d{release}-{source}.
+   * Releases made since record the source dataset's own DOI instead, which must stay as long as that dataset exists.
+   */
   private void postDoiDeletionForSources(SqlSession session, DatasetSourceMapper psm, int datasetKey, int user){
     psm.listReleaseSourcesSimple(datasetKey, false).stream()
-      .filter(d -> d.getDoi() != null && d.getDoi().isCOL())
+      .filter(d -> d.getDoi() != null && d.getDoi().isCOL() && d.getDoi().isDatasetSource())
       .forEach(d -> Outbox.doi(session, dCfg, d.getDoi(), DoiAction.DELETE, user));
   }
 
@@ -577,8 +581,8 @@ public class DatasetDao extends DataEntityDao<Integer, Dataset, DatasetMapper> {
       for (var d : releases) {
         postDoiDeletionForSources(session, dsm, d.getKey(), user);
       }
-      // Each release is deleted in a session of its own that requests updates of the very same source DOIs.
-      // Uncommitted, our requests would make it wait forever for this session, which waits for it.
+      // Each release is deleted in a session of its own that writes outbox commands too.
+      // Uncommitted, our requests could make it wait forever for this session, which waits for it.
       session.commit();
       // cascade to releases first before we remove the mother project dataset
       for (var d : releases) {
@@ -603,11 +607,8 @@ public class DatasetDao extends DataEntityDao<Integer, Dataset, DatasetMapper> {
       session.getMapper(mClass).deleteByDataset(key);
       session.commit();
     }
-    // request DOI update/deletion for all source DOIs - they might be shared across releases so we cannot just delete them
-    Set<DOI> dois = dsm.listReleaseSourcesSimple(key, false).stream()
-        .map(DatasetSourceMapper.SourceDataset::getDoi)
-        .filter(java.util.Objects::nonNull)
-        .collect(Collectors.toSet());
+    // The DOIs of the sources are left alone: a source dataset's own DOI does not depend on the release,
+    // and the source DOIs releases minted until December 2025 are not maintained any longer, see DoiHandler.
     // remove dataset archive & its citations
     LOG.info("Delete dataset archive for dataset {}", key);
     session.getMapper(DatasetArchiveMapper.class).deleteByDataset(key);
@@ -656,8 +657,6 @@ public class DatasetDao extends DataEntityDao<Integer, Dataset, DatasetMapper> {
         diDao.getFileMetricsDao().deleteAttempt(projKey, attempt);
       }
     }
-    // trigger DOI update at the very end for the now removed sources!
-    dois.forEach(doi -> Outbox.doi(session, dCfg, doi, DoiAction.UPDATE, user));
   }
 
   /**

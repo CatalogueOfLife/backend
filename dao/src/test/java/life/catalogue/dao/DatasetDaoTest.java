@@ -311,9 +311,10 @@ public class DatasetDaoTest extends DaoTestBase {
   }
 
   /**
-   * A project delete requests the deletion of all source DOIs of its releases and then deletes each release in a
-   * session of its own, which requests an update of the very same DOIs. Requests left uncommitted by the project
-   * session made the release session wait for them forever.
+   * A project delete requests the deletion of the source DOIs its releases minted and then deletes each release in a
+   * session of its own, which writes outbox commands too. Requests left uncommitted by the project session made the
+   * release session wait for them forever.
+   * The DOI a source dataset has itself, which releases record since December 2025, stays.
    */
   @Test
   public void deleteProjectWithSourceDois() throws Exception {
@@ -321,14 +322,8 @@ public class DatasetDaoTest extends DaoTestBase {
     proj.setOrigin(DatasetOrigin.PROJECT);
     dao.create(proj, Users.TESTER);
     int rkey = createRelease(proj.getKey());
-
-    final DOI srcDoi = DOI.col("source-1");
-    Dataset src = DatasetMapperTest.create();
-    dao.create(src, Users.TESTER);
-    src.setDoi(srcDoi);
-    try (SqlSession session = factory().openSession(true)) {
-      session.getMapper(DatasetSourceMapper.class).create(rkey, src);
-    }
+    final DOI mintedDoi = createSourceWithMintedDoi(rkey);
+    final DOI ownDoi = createSourceWithOwnDoi(rkey);
     clearOutbox();
 
     var exec = Executors.newSingleThreadExecutor();
@@ -345,8 +340,59 @@ public class DatasetDaoTest extends DaoTestBase {
     }
     assertDeleted(proj.getKey());
     assertDeleted(rkey);
-    // a delete makes the update pointless
-    assertTrue(doiActions(srcDoi).contains(DoiAction.DELETE));
+    assertEquals(Set.of(DoiAction.DELETE), doiActions(mintedDoi));
+    assertEquals(Set.of(), doiActions(ownDoi));
+  }
+
+  /**
+   * Deleting a release leaves the DOIs of its sources alone. It used to request an update of each, which failed for
+   * every source DOI minted until December 2025 and mailed it: 449 of them for COL25.11 XR, COL25.11 and COL25.10.
+   */
+  @Test
+  public void deleteReleaseRequestsNoSourceDoiUpdates() throws Exception {
+    Dataset proj = DatasetMapperTest.create();
+    proj.setOrigin(DatasetOrigin.PROJECT);
+    dao.create(proj, Users.TESTER);
+    int rkey = createRelease(proj.getKey(), false);
+    final DOI mintedDoi = createSourceWithMintedDoi(rkey);
+    final DOI ownDoi = createSourceWithOwnDoi(rkey);
+    final DOI releaseDoi = dao.get(rkey).getDoi();
+    assertNotNull(releaseDoi);
+    clearOutbox();
+
+    dao.delete(rkey, Users.TESTER);
+
+    assertDeleted(rkey);
+    assertEquals(Set.of(), doiActions(mintedDoi));
+    assertEquals(Set.of(), doiActions(ownDoi));
+    assertEquals(Set.of(DoiAction.DELETE), doiActions(releaseDoi));
+  }
+
+  /**
+   * @return the source DOI the release minted, d{release}-{source}
+   */
+  private DOI createSourceWithMintedDoi(int releaseKey) {
+    Dataset src = DatasetMapperTest.create();
+    dao.create(src, Users.TESTER);
+    src.setDoi(DOI.datasetSource(new DoiConfig().prefix, releaseKey, src.getKey()));
+    try (SqlSession session = factory().openSession(true)) {
+      session.getMapper(DatasetSourceMapper.class).create(releaseKey, src);
+    }
+    return src.getDoi();
+  }
+
+  /**
+   * @return the DOI of the source dataset itself, as the release recorded it
+   */
+  private DOI createSourceWithOwnDoi(int releaseKey) {
+    Dataset src = DatasetMapperTest.create();
+    dao.create(src, Users.TESTER);
+    src = dao.get(src.getKey());
+    assertNotNull(src.getDoi());
+    try (SqlSession session = factory().openSession(true)) {
+      session.getMapper(DatasetSourceMapper.class).create(releaseKey, src);
+    }
+    return src.getDoi();
   }
 
   private void terminateWaitingSessions() throws Exception {
