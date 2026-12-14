@@ -267,6 +267,11 @@ public class SciNameNormalizerTest {
     assertDifferent("Coccinella 45-maculata", "Coccinella maculata");
     assertEquals("Coccinella 11 maculat", SciNameNormalizer.normalize("Coccinella 11 maculata"));
     assertDifferent("Aus 2a", "Aus 2");
+    // the key of an indetermined name is built from its whole scientific name, strain labels included. A number too
+    // long for an int is no numeral to write out either: it threw, and failed the rematch of NCBI and ENA
+    assertEquals("Bacillus sp 12345678901abc", SciNameNormalizer.normalize("Bacillus sp. 12345678901abc"));
+    // hyphens are dropped before, which joins the digits of a date
+    assertEquals("Bacillus sp 201503170001abc", SciNameNormalizer.normalize("Bacillus sp. 2015-0317-0001abc"));
   }
 
   /**

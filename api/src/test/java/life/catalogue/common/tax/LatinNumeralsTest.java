@@ -33,6 +33,12 @@ public class LatinNumeralsTest {
     assertTrue(LatinNumerals.latinize("maculata4").isEmpty());
     assertTrue(LatinNumerals.latinize("maculata").isEmpty());
     assertTrue(LatinNumerals.latinize(null).isEmpty());
+    // leading zeros are still read as the numeral they are
+    assertEquals(Optional.of("quadrimaculata"), LatinNumerals.latinize("004-maculata"));
+    // strain labels of NCBI derived datasets have numbers too long for an int, which used to throw
+    assertTrue(LatinNumerals.latinize("12345678901abc").isEmpty());
+    assertTrue(LatinNumerals.latinize("201503170001abc").isEmpty());
+    assertTrue(LatinNumerals.latinize("99999999999999999999-maculata").isEmpty());
 
     assertTrue(LatinNumerals.isNumeralEpithet("45-maculata"));
     assertFalse(LatinNumerals.isNumeralEpithet("11"));

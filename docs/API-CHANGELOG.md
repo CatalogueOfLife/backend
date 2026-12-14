@@ -31,22 +31,16 @@ of the first deploy and the commit of the last.
 
 ## Not yet in production
 
-### Changed
-- Identifiers a dataset takes from a reference with the setting `add identifiers from` are added at import only for a
-  clean match of the name, no longer for an ambiguous one, which only flags the issue `matching ambiguous`. A name is
-  matched as it is stored: a name the source declares as other (`NT=other` in a text tree) is matched by its whole name
-  and no longer parsed again, so an informal group like `Prunus domestica subsp. domestica (Gro-10)` no longer gets the
-  identifier of the autonym. Takes effect with the next import of the dataset
-  ([#1720](https://github.com/CatalogueOfLife/backend/issues/1720)).
-- *(editors)* When several project names carry the same source identifier, the sync of a hierarchy sector also makes
-  every other copy of the name that keeps it a synonym of the accepted name it ends up with: the same canonical name,
-  with no contradicting rank, authorship or code. Before, only the former accepted name of a winning synonym followed,
-  and a duplicate such as a second *Calammophila* stayed accepted. Different names and homonyms are still left as they
-  are and listed in the sync warning ([#1720](https://github.com/CatalogueOfLife/backend/issues/1720)).
+### Fixed
+- Matching (`/match`, OpenRefine reconciliation) of a name with a number too long for an int at the start of an
+  epithet or strain label, like `Bacillus sp. 12345678901abc` or `Bacillus sp. 2015-0317-0001abc`, no longer fails
+  with a `500`. The writing out of numerals in epithets since 35d4d67 tried to read the number, and the
+  same error left names of NCBI, ENA and the Open Tree of Life without a names index match
+  ([data#1916](https://github.com/CatalogueOfLife/data/issues/1916)).
 
-## 2026-12-11 · 9afbddf
+## 2026-12-11 · eeec44e
 Live since 2026-12-11 07:31 UTC. Diff:
-[35d4d67…9afbddf](https://github.com/CatalogueOfLife/backend/compare/35d4d6776197...9afbddf790e5).
+[35d4d67…eeec44e](https://github.com/CatalogueOfLife/backend/compare/35d4d6776197...eeec44e3fcce).
 
 ### Breaking
 - *(editors)* `POST /dataset/{key}/release` answers `400` while a hierarchy sector of the project is out of date: it
@@ -65,6 +59,17 @@ Live since 2026-12-11 07:31 UTC. Diff:
   `GET /dataset/{key}/sector/{id}/settings` resolves them.
 
 ### Changed
+- Identifiers a dataset takes from a reference with the setting `add identifiers from` are added at import only for a
+  clean match of the name, no longer for an ambiguous one, which only flags the issue `matching ambiguous`. A name is
+  matched as it is stored: a name the source declares as other (`NT=other` in a text tree) is matched by its whole name
+  and no longer parsed again, so an informal group like `Prunus domestica subsp. domestica (Gro-10)` no longer gets the
+  identifier of the autonym. Takes effect with the next import of the dataset
+  ([#1720](https://github.com/CatalogueOfLife/backend/issues/1720)).
+- *(editors)* When several project names carry the same source identifier, the sync of a hierarchy sector also makes
+  every other copy of the name that keeps it a synonym of the accepted name it ends up with: the same canonical name,
+  with no contradicting rank, authorship or code. Before, only the former accepted name of a winning synonym followed,
+  and a duplicate such as a second *Calammophila* stayed accepted. Different names and homonyms are still left as they
+  are and listed in the sync warning ([#1720](https://github.com/CatalogueOfLife/backend/issues/1720)).
 - *(editors)* The sync of a hierarchy sector gives the project names it identifies above genus the rank of the source,
   also onto a name with an uncertain rank above genus or without a rank. A genus and the names below keep their rank. The
   source is recorded as the secondary source of the rank of the name

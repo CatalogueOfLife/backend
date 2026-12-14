@@ -6,6 +6,8 @@ import java.util.regex.Pattern;
 
 import javax.annotation.Nullable;
 
+import com.google.common.primitives.Ints;
+
 /**
  * Writes out the numeral of a compound epithet in Latin, as ICZN Art. 32.5.2.6 requires for zoological names:
  * 4-maculata → quadrimaculata, 10-lineata → decemlineata, 22-punctata → vigintiduopunctata.
@@ -27,7 +29,8 @@ public class LatinNumerals {
 
   /**
    * An epithet made of a numeral, an optional hyphen and a word of at least 3 letters, e.g. 4-maculata or 6punctata.
-   * Strain or morphotype like labels such as 2a are no compound epithets.
+   * Strain or morphotype like labels such as 2a are no compound epithets. Its number can be of any length: strain
+   * labels like 12345678901abc match too.
    */
   public static final Pattern NUMERAL_EPITHET = Pattern.compile("^(\\d+)[-‐‑]?(\\p{L}{3}.*)$");
 
@@ -57,13 +60,16 @@ public class LatinNumerals {
 
   /**
    * @return the epithet with its leading numeral written out in Latin, or empty if it starts with no numeral followed
-   *         by letters or with one outside 1 to 39. The rest of the epithet is kept as it is.
+   *         by letters or with one outside 1 to 39, a number too long for an int included. The rest of the epithet is
+   *         kept as it is.
    */
   public static Optional<String> latinize(@Nullable String epithet) {
     if (epithet != null) {
       Matcher m = NUMERAL_EPITHET.matcher(epithet);
       if (m.find()) {
-        String prefix = latinNumeral(Integer.parseInt(m.group(1)));
+        // null if too long for an int, which threw and failed the matching of whole datasets with strain labels
+        Integer x = Ints.tryParse(m.group(1));
+        String prefix = x == null ? null : latinNumeral(x);
         if (prefix != null) {
           return Optional.of(prefix + m.group(2));
         }

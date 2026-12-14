@@ -552,6 +552,21 @@ public class NameIndexImplTest {
   }
 
   /**
+   * An indetermined name is keyed by its whole scientific name. A strain label starting with a number too long for an
+   * int made the key throw, which failed the missing names rematch of NCBI, ENA and Open Tree on the first such name.
+   * https://github.com/CatalogueOfLife/data/issues/1916
+   */
+  @Test
+  public void longNumberStrainLabels() throws Exception {
+    for (String sn : List.of("Bacillus sp. 12345678901abc", "Bacillus sp. 2015-0317-0001abc")) {
+      Name n = name(sn, Rank.SPECIES);
+      assertEquals(sn, NameType.INFORMAL, n.getType());
+      assertTrue(sn, ni.match(n, true, false).isMatched());
+    }
+    assertEquals(2, ni.size());
+  }
+
+  /**
    * A placeholder is never in the names index. One hanging off a real taxon is parsed anchored on it, so its canonical
    * name is that of the taxon: it must still never take the entry of Mollusca.
    */
