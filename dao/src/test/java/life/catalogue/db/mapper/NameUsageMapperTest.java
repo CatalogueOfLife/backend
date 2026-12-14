@@ -4,6 +4,7 @@ import life.catalogue.api.RandomUtils;
 import life.catalogue.api.TestEntityGenerator;
 import life.catalogue.api.model.*;
 import life.catalogue.api.vocab.Environment;
+import life.catalogue.api.vocab.NomRelType;
 import life.catalogue.api.vocab.Origin;
 import life.catalogue.api.vocab.TaxonomicStatus;
 import life.catalogue.api.vocab.Users;
@@ -17,7 +18,9 @@ import org.gbif.nameparser.api.Rank;
 
 import java.util.ArrayList;
 import java.util.EnumSet;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import org.apache.ibatis.cursor.Cursor;
@@ -187,6 +190,55 @@ public class NameUsageMapperTest extends MapperTestBase<NameUsageMapper> {
     assertSize(mapper().processDatasetBareNames(testDataRule.testData.key, Rank.SPECIES, Rank.GENUS), 1);
     assertSize(mapper().processDatasetBareNames(testDataRule.testData.key, Rank.SUBGENUS, Rank.GENUS), 0);
     assertSize(mapper().processDatasetBareNames(testDataRule.testData.key, Rank.VARIETY, Rank.SPECIES), 1);
+  }
+
+  /**
+   * The archive exporters resolve the basionym of a bare name per row, see BASIONYM_JOIN_LATERAL.
+   * It has to pick the relation BASIONYM_JOIN picks: the lowest usage id, a basionym without a usage last.
+   */
+  @Test
+  public void processDatasetBareNamesBasionym() throws Exception {
+    // name-2 has the usage root-2, name-3 the usage s1
+    nm.create(TestEntityGenerator.newName(datasetKey, "bn-1", "Larus argentatus", Rank.SPECIES));
+    nm.create(TestEntityGenerator.newName(datasetKey, "bn-2", "Larus argentata", Rank.SPECIES));
+    nm.create(TestEntityGenerator.newName(datasetKey, "bn-3", "Larus argenteus", Rank.SPECIES));
+    var nrm = mapper(NameRelationMapper.class);
+    basionym(nrm, "bn-1", "name-2");
+    basionym(nrm, "bn-2", "bn-1");
+    basionym(nrm, "bn-3", "bn-1");
+    basionym(nrm, "bn-3", "name-3");
+    commit();
+
+    Map<String, Name> names = new HashMap<>();
+    mapper().processDatasetBareNames(datasetKey, null, null, true, false).forEach(bn -> names.put(bn.getName().getId(), bn.getName()));
+    // one row per bare name, the apple one without a relation included
+    assertEquals(4, names.size());
+    // a basionym with a usage
+    assertEquals("name-2", names.get("bn-1").getBasionymNameId());
+    assertEquals("root-2", names.get("bn-1").getBasionymUsageId());
+    // a basionym that is a bare name itself
+    assertEquals("bn-1", names.get("bn-2").getBasionymNameId());
+    assertNull(names.get("bn-2").getBasionymUsageId());
+    // two basionyms, a data error: the one with a usage wins
+    assertEquals("name-3", names.get("bn-3").getBasionymNameId());
+    assertEquals("s1", names.get("bn-3").getBasionymUsageId());
+    // no relation
+    names.values().stream()
+      .filter(n -> !n.getId().startsWith("bn-"))
+      .forEach(n -> {
+        assertNull(n.getBasionymNameId());
+        assertNull(n.getBasionymUsageId());
+      });
+  }
+
+  private void basionym(NameRelationMapper nrm, String nameId, String relatedNameId) {
+    var rel = new NameRelation();
+    rel.applyUser(Users.IMPORTER);
+    rel.setDatasetKey(datasetKey);
+    rel.setNameId(nameId);
+    rel.setRelatedNameId(relatedNameId);
+    rel.setType(NomRelType.BASIONYM);
+    nrm.create(rel);
   }
 
   /**

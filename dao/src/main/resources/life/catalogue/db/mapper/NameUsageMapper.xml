@@ -201,6 +201,7 @@
        one name_rel lookup per exported usage. The subquery reads only the basionym rows, so it is built once
        and hash joined rather than probed per row. DISTINCT ON keeps a name carrying two basionym relations
        (a data error) from multiplying the exported usage; ORDER BY makes that pick deterministic.
+       Joining it once needs a well estimated outer side, so the bare names query takes BASIONYM_JOIN_LATERAL instead.
        ${dk} is the dataset key expression of the enclosing statement, ${nameIdCol} the name id to join on. -->
   <sql id="BASIONYM_JOIN">
     LEFT JOIN (
@@ -215,6 +216,23 @@
   <!-- paired with BASIONYM_JOIN, mapped onto Name.basionymNameId / Name.basionymUsageId -->
   <sql id="BASIONYM_COLS">
     bas.related_name_id AS n_basionym_name_id, bas.usage_id AS n_basionym_usage_id
+  </sql>
+
+  <!-- BASIONYM_JOIN as two index probes per row, picking the same relation: the lowest usage id, a basionym without
+       a usage last. For the bare names query, whose anti join postgres estimates at a single row even when a dataset
+       has hundreds of thousands of bare names (WFO: 182,760). On that estimate the generic plan, which a prepared
+       statement gets once pgjdbc prepares it on the server, joins BASIONYM_JOIN with a nested loop that runs the whole
+       subquery again for every bare name, and the export of WFO with bare names ran for more than a day. The custom plan
+       only narrowly chose a merge join. With a probe per row the bare names of WFO take 1.5s, whatever the plan. -->
+  <sql id="BASIONYM_JOIN_LATERAL">
+    LEFT JOIN LATERAL (
+      SELECT nr.related_name_id, bu.id AS usage_id
+      FROM name_rel nr
+        LEFT JOIN name_usage bu ON bu.dataset_key=${dk} AND bu.name_id=nr.related_name_id
+      WHERE nr.dataset_key=${dk} AND nr.name_id=${nameIdCol} AND nr.type='BASIONYM'::NOMRELTYPE
+      ORDER BY bu.id NULLS LAST
+      LIMIT 1
+    ) bas ON true
   </sql>
 
   <!-- DwC-A writes reference citations inline (dwc:namePublishedIn, dwc:nameAccordingTo) where ColDP writes
@@ -883,7 +901,7 @@
     FROM name n
     LEFT JOIN name_usage u ON u.dataset_key=#{datasetKey} AND n.id = u.name_id
     <if test="inclBasionym">
-      <include refid="BASIONYM_JOIN">
+      <include refid="BASIONYM_JOIN_LATERAL">
         <property name="dk" value="#{datasetKey}"/>
         <property name="nameIdCol" value="n.id"/>
       </include>
