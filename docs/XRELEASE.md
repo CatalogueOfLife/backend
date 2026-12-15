@@ -48,7 +48,9 @@ the `JobExecutor` parks it without occupying a worker. A source that is locked e
 imported, or that has no data, e.g. after an import failed while deleting the old data, is refused: its sectors are
 skipped as failed sectors.
 
-For each sector (ordered by priority):
+For each sector, in the order of `SectorMapper.listByPriority`: by their `priority`, then those without one - above
+all the articles of sector publishers - by the newest publication date of their source's citations, the newest first,
+and sources without a dated citation last, by sector id (#1474):
 1. Creates sector in temp project if missing, re-matching target taxon
 2. Runs `SectorSync` via `SyncFactory.release()` which traverses the source dataset tree:
    - Matches each source taxon against existing data via `UsageMatcher`
@@ -98,7 +100,7 @@ to their source dataset there was given by one of its other sectors.
 #### 2f. `homotypicGrouping()` — Post-Merge Consolidation
 Runs on the temporary project once all sectors are merged. Wherever sources compete, `SectorPriority` ranks them:
 data managed in the project first, then the sectors of the base release, then the merge sectors by their `priority`
-(lower is more trusted; merge sectors without one come last).
+(lower is more trusted; merge sectors without one come last, the most recently published source first).
 
 **`NameRelationCleaner`** runs first, always, on the whole temporary project. It removes source name relations that
 do not fit their names, contradict each other or merely repeat another one, so the grouping does not build on them,

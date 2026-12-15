@@ -26,7 +26,8 @@ import org.apache.ibatis.session.SqlSessionFactory;
  *   sector has to be synced after it, which the rank of the target gives. Their priority is ignored.</li>
  *   <li>Hierarchy sectors without a priority, by id.</li>
  *   <li>Hierarchy and merge sectors with a priority, by priority.</li>
- *   <li>Merge sectors without a priority, by id, the order an extended release merges them in.</li>
+ *   <li>Merge sectors without a priority, by id. An extended release merges them by the publication date of their
+ *   source instead, see {@link life.catalogue.db.mapper.SectorMapper#listByPriority}.</li>
  * </ol>
  * An attach sync copies its usages again with the parents and status of its source and so undoes what a hierarchy
  * sector did to them. The hierarchy sector therefore comes after them by default, and before the merges; a project

@@ -3,6 +3,7 @@ package life.catalogue.db.mapper;
 import life.catalogue.api.RandomUtils;
 import life.catalogue.api.TestEntityGenerator;
 import life.catalogue.api.jackson.ApiModule;
+import life.catalogue.api.model.Citation;
 import life.catalogue.api.model.DSID;
 import life.catalogue.api.model.DatasetImport;
 import life.catalogue.api.model.JobInfo;
@@ -19,6 +20,7 @@ import life.catalogue.api.model.VerbatimSource;
 import life.catalogue.api.model.VernacularName;
 import life.catalogue.api.search.SectorSearchRequest;
 import life.catalogue.api.vocab.*;
+import life.catalogue.common.date.FuzzyDate;
 import life.catalogue.junit.MybatisTestUtils;
 
 import org.gbif.nameparser.api.NameType;
@@ -142,6 +144,56 @@ public class SectorMapperTest extends BaseDecisionMapperTest<Sector, SectorSearc
     assertEquals(0, mapper().countSearch(req));
     assertTrue(mapper().duplicates(req, new Page()).isEmpty());
     assertEquals(0, mapper().countDuplicates(req));
+  }
+
+  /**
+   * Merge sectors without a priority come after the prioritised ones, ordered by the newest publication date of their
+   * source's citations, the newest first, and those without one last.
+   * See https://github.com/CatalogueOfLife/backend/issues/1474
+   */
+  @Test
+  public void listByPriority() {
+    MybatisTestUtils.populateDraftTree(session());
+    final var cm = mapper(CitationMapper.class);
+    int key = 100;
+    final int old = MybatisTestUtils.createDataset(session(), key++, DatasetOrigin.EXTERNAL).getKey();
+    cm.create(old, citation(FuzzyDate.of(2011, 5, 3)));
+    final int recent = MybatisTestUtils.createDataset(session(), key++, DatasetOrigin.EXTERNAL).getKey();
+    cm.create(recent, citation(FuzzyDate.of(2016)));
+    // the newest citation counts
+    cm.create(recent, citation(FuzzyDate.of(2022, 3, 1)));
+    final int year = MybatisTestUtils.createDataset(session(), key++, DatasetOrigin.EXTERNAL).getKey();
+    cm.create(year, citation(FuzzyDate.of(2016)));
+    // a citation without a date and none at all count the same
+    final int undated = MybatisTestUtils.createDataset(session(), key++, DatasetOrigin.EXTERNAL).getKey();
+    cm.create(undated, citation(null));
+    final int none = MybatisTestUtils.createDataset(session(), key, DatasetOrigin.EXTERNAL).getKey();
+
+    Sector sNone = sector(Sector.Mode.MERGE, none, null);
+    Sector sOld = sector(Sector.Mode.MERGE, old, null);
+    Sector sUndated = sector(Sector.Mode.MERGE, undated, null);
+    Sector sYear = sector(Sector.Mode.MERGE, year, null);
+    Sector sRecent = sector(Sector.Mode.MERGE, recent, null);
+    // an explicit priority comes first, whatever its source
+    Sector sPrio = createTestEntity(targetDatasetKey);
+    sPrio.setMode(Sector.Mode.MERGE);
+    sPrio.setSubjectDatasetKey(none);
+    sPrio.setSubject(null);
+    sPrio.setPriority(1);
+    mapper().create(sPrio);
+    Sector attach = sector(Sector.Mode.ATTACH, old, TestEntityGenerator.TAXON1.getId());
+    commit();
+
+    assertEquals(List.of(sPrio.getId(), sRecent.getId(), sYear.getId(), sOld.getId(), sNone.getId(), sUndated.getId()),
+      keys(mapper().listByPriority(targetDatasetKey, Sector.Mode.MERGE)));
+    assertEquals(List.of(attach.getId()), keys(mapper().listByPriority(targetDatasetKey, Sector.Mode.ATTACH)));
+  }
+
+  private static Citation citation(@Nullable FuzzyDate issued) {
+    Citation c = Citation.create("A new species of Aus");
+    c.setId(UUID.randomUUID().toString());
+    c.setIssued(issued);
+    return c;
   }
 
   private Sector sector(Sector.Mode mode, int sourceDatasetKey, @Nullable String subjectID) {

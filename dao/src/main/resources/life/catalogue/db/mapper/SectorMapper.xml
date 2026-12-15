@@ -392,6 +392,13 @@
     ORDER BY id
   </select>
 
+  <!--
+  The order an extended release merges its sectors in and ranks them by when sources compete.
+  Sectors without a priority, above all the articles of sector publishers, follow ordered by the newest publication
+  date of their source's citations, the newest first and those without one last. The issued date of an article dataset
+  is the date of its last processing, not of the article. Dates are ISO strings of varying precision, so they sort as
+  text. See https://github.com/CatalogueOfLife/backend/issues/1474
+  -->
   <select id="listByPriority" resultMap="sectorResultMap">
     SELECT <include refid="SELECT"/>
     FROM <include refid="FROM"/>
@@ -400,7 +407,9 @@
       AND s.mode IN
       <foreach item="m" collection="mode" open="(" separator=" OR " close=")">#{m}::SECTOR_MODE</foreach>
     </if>
-    <include refid="PRIORITY_ORDER"/>
+    ORDER BY s.priority NULLS LAST,
+      (SELECT max(c.issued) FROM dataset_citation c WHERE c.dataset_key = s.subject_dataset_key) DESC NULLS LAST,
+      s.id
   </select>
 
   <select id="listDescendantSectorKeys" resultType="Integer">
