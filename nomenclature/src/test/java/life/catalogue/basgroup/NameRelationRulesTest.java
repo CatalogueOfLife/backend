@@ -4,6 +4,7 @@ import life.catalogue.api.model.Name;
 import life.catalogue.api.model.VerbatimRecord;
 import life.catalogue.api.vocab.NomRelType;
 import life.catalogue.api.vocab.NomStatus;
+import life.catalogue.basgroup.NameRelationRules.BasionymRel;
 import life.catalogue.basgroup.NameRelationRules.Rel;
 import life.catalogue.basgroup.NameRelationRules.Verdict;
 import life.catalogue.parser.NameParser;
@@ -74,6 +75,59 @@ public class NameRelationRulesTest {
     // but not across groups: a species is never the basionym of a genus
     assertFalse(NameRelationRules.isPlausibleBasionym(genus("Crupina (Pers.) DC."), sp("Centaurea crupina L.")));
     assertFalse(NameRelationRules.isPlausibleBasionym(genus("Hydradendrium Carter, 1880"), sp("Hydradendrium spinosum Carter, 1880")));
+  }
+
+  @Test
+  public void fitsBasionym() throws Exception {
+    var chromis = sp("Chromis sparrmanii (Smith, 1840)");
+    assertTrue(NameRelationRules.fitsBasionym(chromis, sp("Tilapia sparrmanii Smith, 1840")));
+    // the gender may change
+    assertTrue(NameRelationRules.fitsBasionym(sp("Aus alba (Smith, 1900)"), sp("Bus albus Smith, 1900")));
+    // another author, another epithet or an author in brackets do not fit
+    assertFalse(NameRelationRules.fitsBasionym(chromis, sp("Tilapia sparrmanii Miller, 1840")));
+    assertFalse(NameRelationRules.fitsBasionym(chromis, sp("Tilapia capensis Smith, 1840")));
+    assertFalse(NameRelationRules.fitsBasionym(chromis, sp("Tilapia sparrmanii (Smith, 1840) Boulenger")));
+  }
+
+  /**
+   * https://github.com/CatalogueOfLife/backend/issues/1401
+   */
+  @Test
+  public void checkBasionyms() throws Exception {
+    var chromis = sp("Chromis sparrmanii (Smith, 1840)");
+    var tilapia = sp("Tilapia sparrmanii Smith, 1840");
+    var sparus = sp("Sparus sparrmanii Smith, 1840");
+    var capensis = sp("Tilapia capensis Smith, 1840");
+    var miller = sp("Tilapia sparrmanii Miller, 1838");
+
+    // the only basionym that fits stays, whatever the priority
+    assertBasionyms(chromis, List.of(bas(chromis, capensis, 1), bas(chromis, tilapia, 5)),
+      "remove BASIONYM Chromis sparrmanii>Tilapia capensis NAME_RELATION_CONFLICT");
+    // several fit: the most trusted source among them
+    assertBasionyms(chromis, List.of(bas(chromis, capensis, 1), bas(chromis, sparus, 3), bas(chromis, tilapia, 2)),
+      "remove BASIONYM Chromis sparrmanii>Tilapia capensis NAME_RELATION_CONFLICT",
+      "remove BASIONYM Chromis sparrmanii>Sparus sparrmanii NAME_RELATION_CONFLICT");
+    // none fits: the most trusted source
+    assertBasionyms(chromis, List.of(bas(chromis, capensis, 4), bas(chromis, miller, 2)),
+      "remove BASIONYM Chromis sparrmanii>Tilapia capensis NAME_RELATION_CONFLICT");
+    // nothing tells: all stay flagged
+    assertBasionyms(chromis, List.of(bas(chromis, sparus, 2), bas(chromis, tilapia, 2)),
+      "flag BASIONYM Chromis sparrmanii>Sparus sparrmanii MULTIPLE_BASIONYMS",
+      "flag BASIONYM Chromis sparrmanii>Tilapia sparrmanii MULTIPLE_BASIONYMS");
+    // the same basionym from several sources is one basionym, the best of its sources counts
+    assertBasionyms(chromis, List.of(bas(chromis, tilapia, 1), bas(chromis, tilapia, 9)));
+    assertBasionyms(chromis, List.of(bas(chromis, sparus, 2), bas(chromis, tilapia, 1), bas(chromis, tilapia, 9)),
+      "remove BASIONYM Chromis sparrmanii>Sparus sparrmanii NAME_RELATION_CONFLICT");
+  }
+
+  static BasionymRel bas(Name name, Name basionym, int priority) {
+    return new BasionymRel(rel(BASIONYM, name, basionym), basionym, priority);
+  }
+
+  static void assertBasionyms(Name name, List<BasionymRel> basionyms, String... expected) {
+    var verdicts = NameRelationRules.checkBasionyms(name, basionyms);
+    assertEquals(List.of(expected).stream().sorted().toList(),
+      verdicts.stream().map(NameRelationRulesTest::str).sorted().toList());
   }
 
   @Test

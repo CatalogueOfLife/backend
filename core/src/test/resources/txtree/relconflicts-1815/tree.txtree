@@ -25,3 +25,12 @@ Curculionidae [family] {ID=curc CODE=zoological}
 Termitidae [family] {ID=term CODE=zoological}
   Termes destructor Smeathman, 1781 [species] {ID=tdes PRIO=1}
   Termes destructor De Geer, 1778 [species] {ID=tdes2 PRIO=1}
+Muricidae [family] {ID=muri CODE=zoological}
+  Bolinus brandaris (Linnaeus, 1758) [species] {ID=bbra PRIO=1}
+    =Murex brandaris Linnaeus, 1758 [species] {ID=mbra PRIO=1}
+  Murex cornutus Linnaeus, 1758 [species] {ID=mcor PRIO=1}
+  Hexaplex trunculus (Linnaeus, 1758) [species] {ID=htru PRIO=1}
+    =Murex trunculus Linnaeus, 1758 [species] {ID=mtru PRIO=1}
+    =Purpura trunculus Linnaeus, 1758 [species] {ID=ptr2 PRIO=1}
+  Chicoreus ramosus (Linnaeus, 1758) [species] {ID=cram PRIO=1}
+    =Murex ramosus Linnaeus, 1758 [species] {ID=mram PRIO=1}

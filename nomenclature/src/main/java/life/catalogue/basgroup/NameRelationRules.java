@@ -4,7 +4,10 @@ import life.catalogue.api.model.Name;
 import life.catalogue.api.vocab.Issue;
 import life.catalogue.api.vocab.NomRelType;
 import life.catalogue.api.vocab.NomStatus;
+import life.catalogue.common.tax.AuthorshipNormalizer;
 import life.catalogue.common.tax.NameFormatter;
+import life.catalogue.common.tax.SciNameNormalizer;
+import life.catalogue.matching.authorship.AuthorComparator;
 import life.catalogue.matching.similarity.ModifiedDamerauLevenshtein;
 
 import org.gbif.nameparser.api.Authorship;
@@ -36,9 +39,13 @@ import javax.annotation.Nullable;
  *   <li>A homotypic relation next to a more specific one or given in both directions is redundant.</li>
  * </ol>
  * Exact duplicates are not judged here, callers collapse them.
+ * <p>
+ * The basionyms of a single name are judged apart from the pairs, as a name has one basionym at most,
+ * see {@link #checkBasionyms(Name, Collection)}.
  */
 public class NameRelationRules {
   private static final int MIN_SPELLING_EDITS = 3;
+  private static final AuthorComparator AUTHOR_COMPARATOR = new AuthorComparator(AuthorshipNormalizer.INSTANCE);
   private static final ModifiedDamerauLevenshtein SPELLING_DISTANCE = new ModifiedDamerauLevenshtein();
   private static final Pattern YEAR = Pattern.compile("(\\d{4})");
   // the types that relate a basionym to the same name as the basionym itself would
@@ -68,6 +75,99 @@ public class NameRelationRules {
    * @param remove true if the relation should go, false if it only deserves a flag as nothing tells which relation is right
    */
   public record Verdict(Rel rel, Issue issue, boolean remove) {
+  }
+
+  /**
+   * A basionym relation of a name together with its basionym and the priority of the source that gave it.
+   *
+   * @param rel the relation from the name to its basionym
+   * @param basionym the name the relation points to
+   * @param priority of the source of the relation, lower is more trusted
+   */
+  public record BasionymRel(Rel rel, Name basionym, int priority) {
+  }
+
+  /**
+   * Judges the basionym relations of a single name that point to different names, as a name has one basionym at most.
+   * <ol>
+   *   <li>The only basionym that fits the name stays, see {@link #fitsBasionym(Name, Name)}.</li>
+   *   <li>Otherwise the basionym of the most trusted source stays, chosen among those that fit if several do.</li>
+   *   <li>If no single source is the most trusted, all stay and are flagged.</li>
+   * </ol>
+   * Several relations to the same basionym count as one and share its fate, callers collapse exact duplicates.
+   * See https://github.com/CatalogueOfLife/backend/issues/1401
+   *
+   * @param name the name with the basionym relations
+   * @param basionyms all basionym relations of the name, given from the name to its basionym
+   * @return the verdicts, none if all relations point to the same basionym
+   */
+  public static List<Verdict> checkBasionyms(Name name, Collection<BasionymRel> basionyms) {
+    final Map<String, List<BasionymRel>> byBasionym = new LinkedHashMap<>();
+    for (var b : basionyms) {
+      byBasionym.computeIfAbsent(b.rel().to(), k -> new ArrayList<>()).add(b);
+    }
+    if (byBasionym.size() < 2) {
+      return List.of();
+    }
+    Set<String> candidates = new LinkedHashSet<>();
+    byBasionym.forEach((id, rels) -> {
+      if (fitsBasionym(name, rels.get(0).basionym())) {
+        candidates.add(id);
+      }
+    });
+    final String keep;
+    if (candidates.size() == 1) {
+      keep = candidates.iterator().next();
+    } else {
+      keep = mostTrusted(candidates.isEmpty() ? byBasionym.keySet() : candidates, byBasionym);
+    }
+    final List<Verdict> verdicts = new ArrayList<>();
+    byBasionym.forEach((id, rels) -> {
+      for (var b : rels) {
+        if (keep == null) {
+          verdicts.add(new Verdict(b.rel(), Issue.MULTIPLE_BASIONYMS, false));
+        } else if (!id.equals(keep)) {
+          verdicts.add(new Verdict(b.rel(), Issue.NAME_RELATION_CONFLICT, true));
+        }
+      }
+    });
+    return verdicts;
+  }
+
+  /**
+   * @return the basionym id among the candidates given by the most trusted source, null if several share it
+   */
+  @Nullable
+  private static String mostTrusted(Collection<String> candidates, Map<String, List<BasionymRel>> byBasionym) {
+    String best = null;
+    int bestPriority = Integer.MAX_VALUE;
+    boolean tie = false;
+    for (var id : candidates) {
+      int priority = byBasionym.get(id).stream().mapToInt(BasionymRel::priority).min().orElse(Integer.MAX_VALUE);
+      if (priority < bestPriority) {
+        best = id;
+        bestPriority = priority;
+        tie = false;
+      } else if (priority == bestPriority) {
+        tie = true;
+      }
+    }
+    return tie ? null : best;
+  }
+
+  /**
+   * A basionym fits a name if it is plausible, see {@link #isPlausibleBasionym(Name, Name)}, its authors are the bracket
+   * authors of the name, and their terminal epithets share their stem, if both have one: the gender may change.
+   */
+  public static boolean fitsBasionym(Name name, Name basionym) {
+    if (!isPlausibleBasionym(name, basionym)
+      || !AUTHOR_COMPARATOR.compare(name.getBasionymAuthorship(), basionym.getCombinationAuthorship()).isEqual()) {
+      return false;
+    }
+    String e1 = name.getTerminalEpithet();
+    String e2 = basionym.getTerminalEpithet();
+    return e1 == null || e2 == null
+      || SciNameNormalizer.stemEpithet(e1.toLowerCase()).equals(SciNameNormalizer.stemEpithet(e2.toLowerCase()));
   }
 
   /**

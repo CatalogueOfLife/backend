@@ -132,6 +132,14 @@ subtree. Per pair of names:
 6. A `HOMOTYPIC` relation next to a more specific homotypic one, or given in both directions, is redundant and goes,
    `NAME_RELATION_REDUNDANT`.
 
+Once the pairs are judged, a name with `BASIONYM` relations to several other names keeps one of them, as a name has
+one basionym at most (#1401). The only basionym that *fits* stays: a plausible basionym whose authors are the bracket
+authors of the name and whose terminal epithet shares its stem, so a gender change is fine. If several or none fit, the
+basionym from the most trusted source stays, among those that fit, by its sector's priority: project data first, merge
+sectors by priority, the grouper's own relations last. The others go with `NAME_RELATION_CONFLICT`. If no single source
+is the most trusted, all stay and get `MULTIPLE_BASIONYMS`. Unlike the pair rules this also judges the relations of
+the grouper.
+
 A **plausible basionym** relates two names of the same rank group, i.e. species and below, the genus group or the
 family group; the rank itself may change, e.g. a subspecies raised to species or a subgenus to genus (ICN Art. 6.10).
 The name having the basionym cites its basionym authorship in brackets, the basionym itself has none.
@@ -181,7 +189,8 @@ the genus. Species placed in a higher taxon without any genus are never grouped.
 
    No relation is created between two names the data already relates as homotypic, directly or through a single
    other name such as the correct spelling two misspellings both point to. It would only add a second, possibly
-   contradicting claim about the same group. Names the data relates as later homonyms get no relation either.
+   contradicting claim about the same group. Names the data relates as later homonyms get no relation either, and a
+   name that has a basionym already, from the data or an earlier grouping, gets no second `BASIONYM` (#1401).
 6. Turns every usage of a less trusted source, accepted or synonym, into a synonym of the primary's accepted name,
    moving its descendants along and flagging `HOMOTYPIC_CONSOLIDATION`. A converted name identical to that accepted
    name or to one of its synonyms is deleted. Usages from a source as trusted as the primary's are kept as they are.

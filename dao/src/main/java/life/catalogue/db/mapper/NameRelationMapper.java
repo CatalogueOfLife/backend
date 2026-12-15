@@ -72,6 +72,12 @@ public interface NameRelationMapper extends Create<NameRelation>,
   List<NameRelation> listConflictCandidates(@Param("datasetKey") int datasetKey);
 
   /**
+   * Lists the basionym relations of all names of a dataset that have basionym relations to more than one other name.
+   * Relations of a name to itself are left out.
+   */
+  List<NameRelation> listMultipleBasionyms(@Param("datasetKey") int datasetKey);
+
+  /**
    * Deletes a single name relation.
    * @return number of deleted name relations
    */

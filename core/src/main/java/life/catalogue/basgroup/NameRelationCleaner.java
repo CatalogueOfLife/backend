@@ -6,6 +6,7 @@ import life.catalogue.api.model.NameRelation;
 import life.catalogue.api.model.TreeTraversalParameter;
 import life.catalogue.api.vocab.Issue;
 import life.catalogue.api.vocab.Users;
+import life.catalogue.basgroup.NameRelationRules.BasionymRel;
 import life.catalogue.basgroup.NameRelationRules.Rel;
 import life.catalogue.common.collection.CountMap;
 import life.catalogue.dao.IssueAdder;
@@ -36,6 +37,10 @@ import com.google.common.collect.Iterables;
  * matching an existing usage onto that usage's name, so a source relation between two such names can end up as one,
  * e.g. the genus Trionyx as its own basionym four times in the extended release 317037.
  * Other relations created by the homotypic grouper are left alone.
+ * <p>
+ * A name has one basionym at most: once the pairs are judged, the basionyms of a name that has several are judged
+ * together, see {@link NameRelationRules#checkBasionyms}. The source priority that settles them is the sector's,
+ * project data first and relations of the homotypic grouper last.
  * With a root taxon only pairs of names are judged of which at least one name has a usage in its subtree.
  */
 public class NameRelationCleaner {
@@ -124,6 +129,50 @@ public class NameRelationCleaner {
         }
       }
       session.commit();
+
+      // names with basionyms of different names, only now that the pairs are judged
+      var multiple = nrm.listMultipleBasionyms(datasetKey);
+      if (taxonID != null) {
+        limitToSubtree(session, multiple);
+      }
+      if (!multiple.isEmpty()) {
+        LOG.info("Check {} basionym relations of names with several basionyms in dataset {}", multiple.size(), datasetKey);
+        var prio = new SectorPriority(datasetKey, factory);
+        var bnames = loadNames(session, multiple);
+        Map<String, List<NameRelation>> byName = new LinkedHashMap<>();
+        for (var nr : multiple) {
+          byName.computeIfAbsent(nr.getNameId(), k -> new ArrayList<>()).add(nr);
+        }
+        for (var entry : byName.entrySet()) {
+          var name = bnames.get(entry.getKey());
+          if (name == null) continue;
+          Map<Rel, NameRelation> relations = new HashMap<>();
+          List<BasionymRel> basionyms = new ArrayList<>();
+          for (var nr : entry.getValue()) {
+            var basionym = bnames.get(nr.getRelatedNameId());
+            if (basionym == null) continue;
+            var rel = new Rel(nr.getType(), nr.getNameId(), nr.getRelatedNameId());
+            relations.put(rel, nr);
+            basionyms.add(new BasionymRel(rel, basionym, priority(nr, prio)));
+          }
+          for (var v : NameRelationRules.checkBasionyms(name, basionyms)) {
+            var nr = relations.get(v.rel());
+            if (v.remove()) {
+              LOG.debug("Remove basionym {} of {}: {}", bnames.get(nr.getRelatedNameId()).getLabel(), name.getLabel(), v.issue());
+              nrm.delete(DSID.of(datasetKey, nr.getId()));
+              removed.inc(v.issue());
+            } else {
+              flagged.inc(v.issue());
+            }
+            issues.computeIfAbsent(nr.getNameId(), k -> EnumSet.noneOf(Issue.class)).add(v.issue());
+            issues.computeIfAbsent(nr.getRelatedNameId(), k -> EnumSet.noneOf(Issue.class)).add(v.issue());
+          }
+          if (++judged % BATCH_SIZE == 0) {
+            session.commit();
+          }
+        }
+        session.commit();
+      }
     }
     addIssues(issues);
     LOG.info("Removed {} name relations of a name to itself in dataset {}", self, datasetKey);
@@ -131,6 +180,14 @@ public class NameRelationCleaner {
     removed.forEach((issue, cnt) -> LOG.info("Removed {} name relations with {} in dataset {}", cnt, issue, datasetKey));
     flagged.forEach((issue, cnt) -> LOG.info("Kept {} name relations flagged with {} in dataset {}", cnt, issue, datasetKey));
     return self + duplicates + removed.values().stream().mapToInt(Integer::intValue).sum();
+  }
+
+  /**
+   * The priority of the source of a relation: its sector, the project for relations without one, but last for
+   * relations the homotypic grouper created, which are no data at all.
+   */
+  private static int priority(NameRelation nr, SectorPriority prio) {
+    return Objects.equals(nr.getCreatedBy(), Users.HOMOTYPIC_GROUPER) ? Integer.MAX_VALUE : prio.priority(nr.getSectorKey());
   }
 
   /**

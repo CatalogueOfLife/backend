@@ -229,6 +229,18 @@
       )
   </select>
 
+  <select id="listMultipleBasionyms" resultMap="nameRelResultMap">
+    SELECT <include refid="SELECT"/>
+    FROM <include refid="FROM"/>
+    WHERE nr.dataset_key = #{datasetKey} AND nr.type = 'BASIONYM' AND nr.name_id != nr.related_name_id
+      AND EXISTS (
+        SELECT NULL FROM name_rel o
+        WHERE o.dataset_key = nr.dataset_key AND o.name_id = nr.name_id AND o.type = 'BASIONYM'
+          AND o.related_name_id != nr.related_name_id AND o.related_name_id != o.name_id
+      )
+    ORDER BY nr.name_id, nr.id
+  </select>
+
   <delete id="delete" parameterType="map">
     DELETE FROM name_rel
     WHERE dataset_key = #{key.datasetKey} AND id = #{key.id}

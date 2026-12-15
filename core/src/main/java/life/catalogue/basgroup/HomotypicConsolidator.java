@@ -796,12 +796,18 @@ public class HomotypicConsolidator {
      * Creates a relation unless one of that type exists or the data links both names already,
      * which would only add a second, possibly contradicting claim about the same homotypic group.
      * Names the data relates as later homonyms are never homotypic and get no relation either.
+     * A name has one basionym at most, so a name with a basionym already, from the data or an earlier grouping,
+     * gets no other: https://github.com/CatalogueOfLife/backend/issues/1401
      *
      * @return true if a relation was created
      */
     private boolean createRelationIfNotExisting(LinneanNameUsage from, LinneanNameUsage to, NomRelType relType, NameRelationMapper mapper) {
       if (linkedByData(from, to)) {
         LOG.debug("Data links {} and {} already, skip {} relation", from.getLabel(), to.getLabel(), relType);
+        return false;
+      }
+      if (relType == NomRelType.BASIONYM && hasOtherBasionym(from, to, mapper)) {
+        LOG.debug("{} has another basionym already, skip basionym {}", from.getLabel(), to.getLabel());
         return false;
       }
       if (dataRelations(from.getNameId()).homonyms().contains(to.getNameId())) {
@@ -818,6 +824,16 @@ public class HomotypicConsolidator {
         nr.setModifiedBy(Users.HOMOTYPIC_GROUPER);
         mapper.create(nr);
         return true;
+      }
+      return false;
+    }
+
+    private boolean hasOtherBasionym(LinneanNameUsage from, LinneanNameUsage to, NameRelationMapper mapper) {
+      for (var nr : mapper.listByName(DSID.of(datasetKey, from.getNameId()))) {
+        if (nr.getType() == NomRelType.BASIONYM && !nr.getRelatedNameId().equals(to.getNameId())
+          && !nr.getRelatedNameId().equals(from.getNameId())) {
+          return true;
+        }
       }
       return false;
     }

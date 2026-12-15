@@ -4,8 +4,11 @@ import life.catalogue.api.exception.NotFoundException;
 import life.catalogue.api.model.DSID;
 import life.catalogue.api.model.NameRelation;
 import life.catalogue.api.vocab.Issue;
+import life.catalogue.api.vocab.NomRelType;
+import life.catalogue.api.vocab.Users;
 import life.catalogue.db.mapper.NameMapper;
 import life.catalogue.db.mapper.NameRelationMapper;
+import life.catalogue.db.mapper.NameUsageMapper;
 import life.catalogue.db.mapper.VerbatimSourceMapper;
 import life.catalogue.junit.*;
 
@@ -35,6 +38,8 @@ import static org.junit.Assert.*;
  *   <li>A recombination the data relates as later homonym, which the grouper must not relate as basionym.</li>
  *   <li>A name related to itself, twice as its own basionym and once homotypic by the grouper, as a merge left
  *   the genus Trionyx in the extended release 317037.</li>
+ *   <li>Names with two basionyms (#1401): Bolinus brandaris keeps the one that fits, Hexaplex trunculus has two
+ *   that fit equally well and keeps both, flagged.</li>
  * </ul>
  */
 public class NameRelationCleanerIT {
@@ -57,7 +62,7 @@ public class NameRelationCleanerIT {
   public void clean() throws Exception {
     HomotypicConsolidatorIT.loadRelations(datasetKey, DIR + "relations.tsv");
     var factory = SqlSessionFactoryRule.getSqlSessionFactory();
-    assertEquals(15, new NameRelationCleaner(factory, datasetKey).clean());
+    assertEquals(16, new NameRelationCleaner(factory, datasetKey).clean());
     assertNoSelfRelation();
 
     assertEquals(Set.of(
@@ -73,7 +78,11 @@ public class NameRelationCleanerIT {
       "Neuquenina Rosas Costa, 1959 REPLACEMENT_NAME Neuquenia Rehn, 1943",
       "Eupholus Guérin-Méneville, 1838 LATER_HOMONYM Eupholus Boisduval, 1835",
       "Termes destructor Smeathman, 1781 LATER_HOMONYM Termes destructor De Geer, 1778",
-      "Bus bus (Smith, 1850) LATER_HOMONYM Aus bus Smith, 1850"
+      "Bus bus (Smith, 1850) LATER_HOMONYM Aus bus Smith, 1850",
+      "Bolinus brandaris (Linnaeus, 1758) BASIONYM Murex brandaris Linnaeus, 1758",
+      "Hexaplex trunculus (Linnaeus, 1758) BASIONYM Murex trunculus Linnaeus, 1758",
+      "Hexaplex trunculus (Linnaeus, 1758) BASIONYM Purpura trunculus Linnaeus, 1758",
+      "Chicoreus ramosus (Linnaeus, 1758) BASIONYM Murex ramosus Linnaeus, 1758"
     ), relations());
 
     // the usages of both names explain why a relation is gone
@@ -84,6 +93,12 @@ public class NameRelationCleanerIT {
     assertIssues("eup2", Issue.NAME_RELATION_CONFLICT);
     assertIssues("tdes2", Issue.NAME_RELATION_CONFLICT);
     assertIssues("cori");
+    assertIssues("bbra", Issue.NAME_RELATION_CONFLICT);
+    assertIssues("mcor", Issue.NAME_RELATION_CONFLICT);
+    assertIssues("mbra");
+    assertIssues("htru", Issue.MULTIPLE_BASIONYMS);
+    assertIssues("ptr2", Issue.MULTIPLE_BASIONYMS);
+    assertIssues("cram");
 
     // nothing left to clean
     assertEquals(0, new NameRelationCleaner(factory, datasetKey).clean());
@@ -119,6 +134,34 @@ public class NameRelationCleanerIT {
     assertTrue(after.contains("Coriphaena hippurus Linnaeus, 1758 BASIONYM Coriphaena hippurus Linnaeus, 1758"));
   }
 
+  /**
+   * A name that has a basionym already gets no second one from the grouper, even if it would fit better (#1401).
+   * Here an earlier grouping gave Chicoreus ramosus a wrong basionym.
+   */
+  @Test
+  public void noSecondBasionym() throws Exception {
+    var factory = SqlSessionFactoryRule.getSqlSessionFactory();
+    try (SqlSession session = factory.openSession(true)) {
+      var num = session.getMapper(NameUsageMapper.class);
+      var nr = new NameRelation();
+      nr.setDatasetKey(datasetKey);
+      nr.setNameId(num.get(DSID.of(datasetKey, "cram")).getName().getId());
+      nr.setRelatedNameId(num.get(DSID.of(datasetKey, "mcor")).getName().getId());
+      nr.setType(NomRelType.BASIONYM);
+      nr.setCreatedBy(Users.HOMOTYPIC_GROUPER);
+      nr.setModifiedBy(Users.HOMOTYPIC_GROUPER);
+      session.getMapper(NameRelationMapper.class).create(nr);
+    }
+    HomotypicConsolidator.entireDataset(factory, datasetKey,
+      lnu -> lnu.getSectorKey() == null ? Integer.MAX_VALUE : lnu.getSectorKey()
+    ).consolidate();
+    var rels = relations();
+    assertTrue(rels.contains("Chicoreus ramosus (Linnaeus, 1758) BASIONYM Murex cornutus Linnaeus, 1758"));
+    assertFalse(rels.contains("Chicoreus ramosus (Linnaeus, 1758) BASIONYM Murex ramosus Linnaeus, 1758"));
+    // the grouper still relates names that have no basionym yet
+    assertTrue(rels.contains("Bolinus brandaris (Linnaeus, 1758) BASIONYM Murex brandaris Linnaeus, 1758"));
+  }
+
   @Test
   public void jobs() throws Exception {
     var factory = SqlSessionFactoryRule.getSqlSessionFactory();
@@ -139,7 +182,8 @@ public class NameRelationCleanerIT {
       var v = session.getMapper(VerbatimSourceMapper.class).getByUsage(DSID.of(datasetKey, usageID));
       Set<Issue> issues = v == null ? Set.of() : v.getIssues();
       Set<Issue> relIssues = issues.stream()
-        .filter(i -> i == Issue.NAME_RELATION_CONFLICT || i == Issue.NAME_RELATION_REDUNDANT || i == Issue.SPELLING_CORRECTION_IMPLAUSIBLE)
+        .filter(i -> i == Issue.NAME_RELATION_CONFLICT || i == Issue.NAME_RELATION_REDUNDANT || i == Issue.SPELLING_CORRECTION_IMPLAUSIBLE
+          || i == Issue.MULTIPLE_BASIONYMS)
         .collect(Collectors.toSet());
       assertEquals(usageID, Set.of(expected), relIssues);
     }
