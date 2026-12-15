@@ -3,6 +3,7 @@ package life.catalogue.es;
 import life.catalogue.api.model.DSID;
 import life.catalogue.api.search.NameUsageSearchParameter;
 import life.catalogue.api.search.NameUsageWrapper;
+import life.catalogue.api.vocab.NomStatus;
 import life.catalogue.api.vocab.TaxonomicStatus;
 import life.catalogue.common.lang.InterruptedRuntimeException;
 import life.catalogue.config.IndexConfig;
@@ -30,6 +31,7 @@ import com.fasterxml.jackson.databind.node.ObjectNode;
 
 import co.elastic.clients.elasticsearch.ElasticsearchClient;
 import co.elastic.clients.elasticsearch._types.ElasticsearchException;
+import co.elastic.clients.elasticsearch._types.FieldValue;
 import co.elastic.clients.elasticsearch._types.Script;
 import co.elastic.clients.elasticsearch._types.query_dsl.Query;
 import co.elastic.clients.elasticsearch.core.CountResponse;
@@ -50,6 +52,7 @@ public class EsUtil {
   private static final String DATASET_KEY_FIELD = FieldLookup.INSTANCE.lookupSingle(NameUsageSearchParameter.DATASET_KEY);
   private static final String SECTOR_KEY_FIELD = FieldLookup.INSTANCE.lookupSingle(NameUsageSearchParameter.SECTOR_KEY);
   private static final String STATUS_FIELD = FieldLookup.INSTANCE.lookupSingle(NameUsageSearchParameter.STATUS);
+  private static final String NOM_STATUS_FIELD = FieldLookup.INSTANCE.lookupSingle(NameUsageSearchParameter.NOM_STATUS);
   private static final String TAXON_ID_FIELD = FieldLookup.INSTANCE.lookupSingle(NameUsageSearchParameter.TAXON_ID);
   private static final String USAGE_ID_FIELD = FieldLookup.INSTANCE.lookupSingle(NameUsageSearchParameter.USAGE_ID);
 
@@ -176,13 +179,25 @@ public class EsUtil {
 
   /**
    * Removes bare names for the dataset.
+   * @param keepStatus bare names with a sector key and one of these nomenclatural status are kept. Empty removes all
    */
-  public static int deleteBareNames(ElasticsearchClient client, String index, int datasetKey) {
-    return deleteByQuery(client, index,
-      Query.of(q -> q.bool(b -> b
-        .filter(f -> f.term(t -> t.field(DATASET_KEY_FIELD).value(datasetKey)))
-        .filter(f -> f.term(t -> t.field(STATUS_FIELD).value(TaxonomicStatus.BARE_NAME.name())))
-      )));
+  public static int deleteBareNames(ElasticsearchClient client, String index, int datasetKey, Collection<NomStatus> keepStatus) {
+    return deleteByQuery(client, index, bareNamesQuery(datasetKey, keepStatus));
+  }
+
+  static Query bareNamesQuery(int datasetKey, Collection<NomStatus> keepStatus) {
+    return Query.of(q -> q.bool(b -> {
+      b.filter(f -> f.term(t -> t.field(DATASET_KEY_FIELD).value(datasetKey)));
+      b.filter(f -> f.term(t -> t.field(STATUS_FIELD).value(TaxonomicStatus.BARE_NAME.name())));
+      if (keepStatus != null && !keepStatus.isEmpty()) {
+        var status = keepStatus.stream().map(st -> FieldValue.of(st.name())).toList();
+        b.mustNot(mn -> mn.bool(k -> k
+          .filter(f -> f.exists(e -> e.field(SECTOR_KEY_FIELD)))
+          .filter(f -> f.terms(t -> t.field(NOM_STATUS_FIELD).terms(tv -> tv.value(status))))
+        ));
+      }
+      return b;
+    }));
   }
 
   /**

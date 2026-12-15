@@ -125,6 +125,13 @@ public enum Setting implements Described {
     "If true no merge syncs into the project will be allowed.",
     PROJECT),
 
+  // https://github.com/CatalogueOfLife/backend/issues/1604
+  UNAVAILABLE_BARE_NAMES(Boolean.class, false,
+    "If true sector syncs also copy the bare names of their source that have an authorship and a nomenclatural status of " +
+      "not established or rejected. A merge then does not create a taxon whose name a source at least as trusted as its own " +
+      "lists as such an unavailable name, and base and extended releases keep these bare names. Defaults to false.",
+    PROJECT),
+
   /**
    * <p>The identifier scope is taken from the configured scope registry for the project/dataset key,
    * or falls back to {@code clb{resolvedDatasetKey}}.

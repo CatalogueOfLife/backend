@@ -4,6 +4,7 @@ import life.catalogue.api.model.*;
 import life.catalogue.api.util.ObjectUtils;
 import life.catalogue.api.vocab.Origin;
 import life.catalogue.api.vocab.TaxonomicStatus;
+import life.catalogue.basgroup.SectorPriority;
 import life.catalogue.db.mapper.NameMapper;
 import life.catalogue.db.mapper.NameUsageMapper;
 import life.catalogue.db.mapper.TaxonMapper;
@@ -32,6 +33,8 @@ public class TreeMergeHandlerConfig {
   public final int user;
   // resolved usage ids of the protected group root taxa in the sync target dataset
   private final Set<String> protectedUsageIds = new HashSet<>();
+  private UnavailableNames unavailableNames;
+  private SectorPriority sectorPriority;
 
   public TreeMergeHandlerConfig(SqlSessionFactory factory, XReleaseConfig rcfg, int datasetKey, int user) {
     this.factory = factory;
@@ -83,6 +86,27 @@ public class TreeMergeHandlerConfig {
         }
       }
     }
+  }
+
+  /**
+   * @return the unavailable bare names of the sync target, loaded when first asked for and shared by all merges
+   * using this config, which add the ones they copy.
+   */
+  public synchronized UnavailableNames unavailableNames() {
+    if (unavailableNames == null) {
+      unavailableNames = UnavailableNames.load(factory, datasetKey);
+    }
+    return unavailableNames;
+  }
+
+  /**
+   * @return the sector priorities of the given project, loaded when first asked for
+   */
+  public synchronized SectorPriority sectorPriority(int projectKey) {
+    if (sectorPriority == null) {
+      sectorPriority = new SectorPriority(projectKey, factory);
+    }
+    return sectorPriority;
   }
 
   public boolean hasProtectedGroups() {

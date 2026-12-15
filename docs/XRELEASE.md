@@ -35,6 +35,12 @@ The key innovation is a **two-phase copy**: base release → temporary project (
 - Copies all data from the base release into `tmpProjectKey`, preserving original identifiers
 - `SectorPublisher` entities are copied from the project (not base release)
 
+With the project setting `UNAVAILABLE_BARE_NAMES` on, the base release holds the unavailable bare names of its
+sources (see [Unavailable bare names](#unavailable-bare-names)) and they are copied with everything else.
+**Temporary:** with `baseSourceBareNames` in the config, `copyBaseSourceBareNames()` then reads these names from the
+sources of all attach and union sectors of the base release itself, each under a shared `DatasetLock`. It exists for
+the extended release on the annual base release 2026, which was built before the setting, and is removed after it.
+
 #### 2d. Merge infrastructure setup
 - Creates `TreeMergeHandlerConfig` — sets up incertae sedis placeholder taxon, blocked name filters
 - Loads the `UsageMatcher` store with data from the now-populated temp project
@@ -249,7 +255,8 @@ Detects and fixes four categories of structural problems:
 4. **Missing parents** — usages referencing non-existent parent IDs → repoint to incertae sedis (or null)
 
 #### 2i. Cleanup & ID Stabilization
-- **`removeOrphans()`** — deletes names and references not linked to any usage
+- **`removeOrphans()`** — deletes names and references not linked to any usage. With the project setting
+  `UNAVAILABLE_BARE_NAMES` on, the unavailable bare names of sectors stay and are published
 - **`mapTmpIDs()`** — `XIdProvider.mapTempIds()` maps every usage whose id is not yet a stable release id
   (`IdProvider.isStableId`: at most 7 LATIN29 characters) to a stable ID. Every merged usage arrives here with a
   temporary ShortUUID: `XIdProvider.issue()` mints nothing but temp ids, so the whole canonical group is scored at once
@@ -340,6 +347,7 @@ Key options loaded from the project's `XRELEASE_CONFIG` setting URI:
 | `flagDuplicatesAsProvisional` | true | Mark lower-priority homonyms as provisional |
 | `removeEmptyGenera` | true | Remove genera with no species after merge |
 | `sourceDatasetExclusion` | null | Dataset keys to exclude from publisher sectors |
+| `baseSourceBareNames` | false | Temporary: read the unavailable bare names of the base release's sources before merging |
 | `basionymExclusions` | empty | Epithet exclusions per group name (family, or family-less subfamily, tribe or genus) |
 
 Names and issues to exclude from the merges are not part of this config: they are sector profile settings
@@ -401,6 +409,34 @@ for every sector, which kept the filter from ever firing until [#1636](https://g
 a merged match below it patches the classification of the existing base usage, so TaiCOL's family
 `0` pulled the Species Fungorum genus *Yamadazyma* below itself. The children of a dropped name attach
 to its closest matched ancestor instead. See [data#1730](https://github.com/CatalogueOfLife/data/issues/1730).
+
+### Unavailable bare names
+
+Off unless the project has the setting `UNAVAILABLE_BARE_NAMES` on ([#1604](https://github.com/CatalogueOfLife/backend/issues/1604)).
+
+Curated sources list names they know to be unavailable as bare names, names without a usage, with a nomenclatural
+status of `not established` (a nomen nudum above all) or `rejected`. With the setting on, every sector sync copies
+those of its source that have an authorship into its target as bare names of the sector, with their names index match,
+verbatim source and published in reference. A source with several sectors has them copied by the first of its sectors
+that is synced. Releases and the editors' orphan removal keep them, so the base release passes those of the base
+sources on to the extended release, which adds those of each merge source as it merges it.
+
+A merge then does not create a taxon whose name is such a bare name (`TreeMergeHandler.blockingUnavailableName`), if
+the bare name
+
+- belongs to another sector whose source is at least as trusted as the merged one (`SectorPriority`: attach and union
+  sectors before merge sectors, those by priority),
+- has the same rank, and
+- has an equal authorship (`AuthorComparator`), or the merged name has none. An authorless name still gets through if
+  the source of the bare name also has an available name of the same names index id and rank, a homonym it cannot be
+  told apart from.
+
+The taxon is skipped with its descendants and counted as `IgnoreReason.UNAVAILABLE_NAME` in the sector metrics, the
+descendants as `IGNORED_PARENT`. Synonyms and matches to existing usages are never blocked, and neither are attach and
+union syncs. All unavailable bare names of the target are kept in memory by their names index id (`UnavailableNames`),
+loaded once for an extended release and shared by its merges through `TreeMergeHandlerConfig`.
+
+Bare names have no stable identifier, see [IDENTIFIER.md](IDENTIFIER.md).
 
 ### Uninomials with the suffix of another rank
 

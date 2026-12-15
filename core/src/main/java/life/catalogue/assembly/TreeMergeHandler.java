@@ -2,10 +2,11 @@ package life.catalogue.assembly;
 
 import life.catalogue.api.model.*;
 import life.catalogue.api.vocab.*;
-import life.catalogue.common.tax.AuthorshipNormalizer;
+import life.catalogue.basgroup.SectorPriority;
 import life.catalogue.dao.CopyUtil;
 import life.catalogue.db.mapper.NameMapper;
 import life.catalogue.db.mapper.NameUsageMapper;
+import life.catalogue.db.mapper.SectorMapper;
 import life.catalogue.db.mapper.TaxonExtensionMapper;
 import life.catalogue.db.mapper.TypeMaterialMapper;
 import life.catalogue.db.mapper.VernacularNameMapper;
@@ -13,7 +14,6 @@ import life.catalogue.interpreter.InterpreterUtils;
 import life.catalogue.matching.*;
 import life.catalogue.matching.authorship.AuthorComparator;
 import life.catalogue.matching.nidx.NameIndex;
-import life.catalogue.matching.nidx.NameIndexImpl;
 import life.catalogue.release.UsageIdGen;
 
 import org.gbif.nameparser.api.NameType;
@@ -50,7 +50,6 @@ public class TreeMergeHandler extends TreeBaseHandler {
   private final MatchedParentStack parents;
   private final UsageMatcher matcher;
   private final MatchingUtils utils;
-  private final AuthorComparator authComp;
   private final TaxGroupAnalyzer groupAnalyzer;
   // the lowest group the whole source covers, a fallback for usages whose own classification tells none
   private final @Nullable TaxGroup sourceGroup;
@@ -73,6 +72,11 @@ public class TreeMergeHandler extends TreeBaseHandler {
   private boolean nameTypesBySector;
   private Throwable exception;
   private final @Nullable TreeMergeHandlerConfig cfg;
+  // the unavailable bare names of the target that block new taxa. Null unless useUnavailableBareNames() was called
+  private @Nullable UnavailableNames unavailable;
+  private SectorPriority priorities;
+  // source dataset keys of the sectors unavailable bare names came from
+  private final Map<Integer, Integer> sectorSources = new HashMap<>();
   private final String nameIdScope;
   private final String usageIdScope;
   SqlSessionFactory factory;
@@ -94,12 +98,6 @@ public class TreeMergeHandler extends TreeBaseHandler {
       placementConflicts = Set.copyOf(vrmRO.listKeysByIssue(sector.getSubjectDatasetKey(), Issue.PLACEMENT_CONFLICT));
       LOG.info("Source {} covers taxonomic group {} and has {} genera with a placement conflict", sector.getSubjectDatasetKey(), sourceGroup, placementConflicts.size());
       utils = new MatchingUtils(nameIndex);
-      // same construction as UsageMatcher: reuse the names index own comparator when available so
-      // author matching (used to disambiguate bare-name merge candidates) behaves identically
-      this.authComp = nameIndex instanceof NameIndexImpl
-        ? ((NameIndexImpl) nameIndex).getAuthComp()
-        : new AuthorComparator(AuthorshipNormalizer.INSTANCE);
-
       // figure out the lowest insertion point in the project/release
       // a) a target is given
       // b) a subject is given. Match it and see if it is lower and inside the target
@@ -466,6 +464,16 @@ public class TreeMergeHandler extends TreeBaseHandler {
     } else {
       // *** CREATE ***
       if ( nu.isTaxon() && syncTaxa && !isAmbiguousGenus(nu) ||  nu.isSynonym() && syncSynonyms) {
+        // a more trusted source knows the name to be unavailable, so the taxon is dropped with its subtree
+        final Name unavailableName = nu.isTaxon() ? blockingUnavailableName(nu, nusn.getNamesIndexId()) : null;
+        if (unavailableName != null) {
+          LOG.info("Skip {} {} [{}] from {} and its entire subtree: sector {} lists {} as a name with status {}",
+            nu.getName().getRank(), nu.getName().getLabel(), nu.getId(), sector, unavailableName.getSectorKey(),
+            unavailableName.getLabel(), unavailableName.getNomStatus());
+          parents.markSubtreeAsSkipped();
+          incIgnored(IgnoreReason.UNAVAILABLE_NAME, nu);
+          return;
+        }
         try {
           sn = create(nu, parent, mod);
           if (sn != null) {
@@ -573,9 +581,79 @@ public class TreeMergeHandler extends TreeBaseHandler {
           batchSession.commit();
         }
       }
+    } else if (candidates.isEmpty() && isUnavailable(n) && copiesBareNames()) {
+      // a name the source knows to be unavailable and the target does not have: keep it as a bare name,
+      // so it blocks less trusted sources from creating it
+      createBareName(n);
+      if (unavailable != null) {
+        unavailable.add(n);
+      }
     } else {
       LOG.debug("Cannot merge bare name {}. {} match candidates", n, candidates.size());
     }
+  }
+
+  /**
+   * A merge must not create a taxon whose name a source at least as trusted as its own lists as an unavailable bare name,
+   * a nomen nudum above all. The bare name has to be of the same rank and by the same author. A name without authorship
+   * is blocked too, unless the source of the bare name also has an available name of the same names index id and rank:
+   * a homonym the authorless name cannot be told apart from.
+   * The bare names of the sector itself never block: an extended release knows them only after it merged the tree of
+   * the sector, a repeated project sync before, and the outcome must not depend on that.
+   * See https://github.com/CatalogueOfLife/backend/issues/1604
+   *
+   * @return the unavailable bare name that blocks the usage or null
+   */
+  private @Nullable Name blockingUnavailableName(NameUsageBase nu, @Nullable Integer nidx) {
+    if (unavailable == null || nidx == null) {
+      return null;
+    }
+    final Name n = nu.getName();
+    for (Name un : unavailable.get(nidx)) {
+      if (Objects.equals(un.getSectorKey(), sector.getId()) || un.getRank() != n.getRank()) {
+        continue;
+      }
+      // a lower number is a higher priority
+      if (priorities().priority(un.getSectorKey()) > priorities().priority(sector.getId())) {
+        continue;
+      }
+      if (n.hasAuthorship()) {
+        if (authComp.compare(n, un) == Equality.EQUAL) {
+          return un;
+        }
+      } else if (!sourceHasAvailableHomonym(un)) {
+        return un;
+      }
+    }
+    return null;
+  }
+
+  private SectorPriority priorities() {
+    if (priorities == null) {
+      // the sectors of an extended release live in the project until they were merged, so ask the project
+      priorities = cfg != null ? cfg.sectorPriority(sector.getDatasetKey()) : new SectorPriority(sector.getDatasetKey(), factory);
+    }
+    return priorities;
+  }
+
+  /**
+   * @return true if the source dataset the unavailable bare name was copied from
+   * holds another name of the same names index id and rank that is not unavailable.
+   */
+  private boolean sourceHasAvailableHomonym(Name un) {
+    Integer sourceKey = sectorSources.computeIfAbsent(un.getSectorKey(), sk -> {
+      var s = session.getMapper(SectorMapper.class).get(DSID.of(targetDatasetKey, sk));
+      return s == null ? null : s.getSubjectDatasetKey();
+    });
+    if (sourceKey == null) {
+      return false;
+    }
+    for (Name c : session.getMapper(NameMapper.class).listByNidx(sourceKey, un.getNamesIndexId())) {
+      if (c.getRank() == un.getRank() && (c.getNomStatus() == null || !BareName.UNAVAILABLE_STATUS.contains(c.getNomStatus()))) {
+        return true;
+      }
+    }
+    return false;
   }
 
   private SimpleNameWithNidx create(NameUsageBase nu, Usage parent, ModifiedUsage mod) {
@@ -1440,6 +1518,16 @@ public class TreeMergeHandler extends TreeBaseHandler {
    */
   void trackUpdatedUsages() {
     updatedUsageIds = new HashSet<>();
+  }
+
+  /**
+   * Besides copying the unavailable bare names of the source, a merge is blocked by the ones the target holds.
+   * An extended release shares them through its merge config, a project sync loads them from the project.
+   */
+  @Override
+  void useUnavailableBareNames() {
+    super.useUnavailableBareNames();
+    unavailable = cfg != null ? cfg.unavailableNames() : UnavailableNames.load(factory, targetDatasetKey);
   }
 
   /**

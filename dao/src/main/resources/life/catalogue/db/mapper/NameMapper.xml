@@ -353,7 +353,54 @@
     DELETE FROM name n
     <include refid="orphanWhere"/>
     AND dataset_key=#{datasetKey}
+    <if test="keepStatus != null and !keepStatus.isEmpty()">
+      AND (n.sector_key IS NULL OR n.nom_status IS NULL OR n.nom_status NOT IN
+        <foreach item="st" collection="keepStatus" open="(" separator="," close=")">#{st}::NOMSTATUS</foreach>
+      )
+    </if>
   </delete>
+
+  <!-- bare names with a sector key and one of the given status -->
+  <sql id="sectorBareNameWhere">
+    n.sector_key IS NOT NULL AND n.nom_status IN
+    <foreach item="st" collection="status" open="(" separator="," close=")">#{st}::NOMSTATUS</foreach>
+    AND NOT EXISTS (
+      SELECT NULL
+      FROM name_usage u
+      WHERE n.id = u.name_id AND n.dataset_key=u.dataset_key
+    )
+  </sql>
+
+  <select id="hasBareNamesOfSource" resultType="boolean">
+    SELECT exists(
+      SELECT 1
+      FROM name n JOIN sector s ON s.dataset_key=n.dataset_key AND s.id=n.sector_key
+      WHERE n.dataset_key=#{datasetKey}
+        AND s.subject_dataset_key=#{sourceDatasetKey}
+        AND s.id != #{sectorKey}
+        AND <include refid="sectorBareNameWhere"/>
+    )
+  </select>
+
+  <select id="processSectorBareNames" resultMap="nameResultMap" resultOrdered="true" fetchSize="5000" resultSetType="FORWARD_ONLY">
+    SELECT <include refid="SELECT_NIDX"/>
+    FROM <include refid="FROM_NIDX"/>
+    WHERE n.dataset_key=#{datasetKey}
+      AND <include refid="sectorBareNameWhere"/>
+  </select>
+
+  <select id="deleteSectorBareNames" parameterType="map" resultType="int" flushCache="true">
+    WITH del AS (
+      DELETE FROM name n
+      WHERE n.dataset_key=#{key.datasetKey} AND n.sector_key=#{key.id}
+        AND <include refid="sectorBareNameWhere"/>
+      RETURNING n.id
+    ), delm AS (
+      DELETE FROM name_match m USING del
+      WHERE m.dataset_key=#{key.datasetKey} AND m.name_id=del.id
+    )
+    SELECT count(*) FROM del
+  </select>
 
   <select id="listOrphans" parameterType="map" resultMap="nameResultMap">
     SELECT <include refid="SELECT"/>

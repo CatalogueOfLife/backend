@@ -267,6 +267,10 @@ A name used by several usages takes the identifier of one of them, in this order
 > default. Where it is off, the `nameID` column is not stable across releases: treat it as a within-release
 > link only.
 
+A **bare name**, a name without any usage, never has a stable identifier, as there is no usage to take one
+from. Releases hold bare names only where a project keeps the names its sources list as unavailable, nomina
+nuda above all, and their identifiers change from one release to the next.
+
 ## Further reading
 
 - [ChecklistBank API guide](https://www.checklistbank.org/about/API) — datasets, projects, releases,

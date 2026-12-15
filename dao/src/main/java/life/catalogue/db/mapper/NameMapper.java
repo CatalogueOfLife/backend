@@ -1,6 +1,7 @@
 package life.catalogue.db.mapper;
 
 import life.catalogue.api.model.*;
+import life.catalogue.api.vocab.NomStatus;
 import life.catalogue.db.*;
 
 import org.gbif.api.vocabulary.NomenclaturalStatus;
@@ -8,6 +9,7 @@ import org.gbif.nameparser.api.NameType;
 import org.gbif.nameparser.api.Rank;
 
 import java.time.LocalDateTime;
+import java.util.Collection;
 import java.util.List;
 import java.util.Set;
 
@@ -102,7 +104,41 @@ public interface NameMapper extends CRUD<DSID<String>, Name>, DatasetProcessable
    * @param before optional timestamp to restrict deletions to orphans before the given time
    * @return number of deleted names
    */
-  int deleteOrphans(@Param("datasetKey") int datasetKey, @Param("before") @Nullable LocalDateTime before);
+  default int deleteOrphans(int datasetKey, @Nullable LocalDateTime before) {
+    return deleteOrphans(datasetKey, before, null);
+  }
+
+  /**
+   * Deletes all names that do not have at least one name usage, i.e. remove all bare names,
+   * but spares the bare names a sector sync copied: those with a sector key and one of the given nomenclatural status.
+   * @param keepStatus the status of the sector bare names to keep, e.g. BareName.UNAVAILABLE_STATUS. Null or empty keeps none
+   * @return number of deleted names
+   */
+  int deleteOrphans(@Param("datasetKey") int datasetKey,
+                    @Param("before") @Nullable LocalDateTime before,
+                    @Param("keepStatus") @Nullable Collection<NomStatus> keepStatus);
+
+  /**
+   * @return true if the dataset holds a bare name with one of the given status
+   * that belongs to another sector of the same source dataset than the one given.
+   */
+  boolean hasBareNamesOfSource(@Param("datasetKey") int datasetKey,
+                               @Param("sourceDatasetKey") int sourceDatasetKey,
+                               @Param("sectorKey") int sectorKey,
+                               @Param("status") Collection<NomStatus> status);
+
+  /**
+   * Iterates over all bare names of a dataset that have a sector key and one of the given status, with their names index id.
+   */
+  Cursor<Name> processSectorBareNames(@Param("datasetKey") int datasetKey,
+                                      @Param("status") Collection<NomStatus> status);
+
+  /**
+   * Deletes the bare names of a sector with one of the given status and their names index matches.
+   * @return number of deleted names
+   */
+  int deleteSectorBareNames(@Param("key") DSID<Integer> sectorKey,
+                            @Param("status") Collection<NomStatus> status);
 
   List<Name> listOrphans(@Param("datasetKey") int datasetKey,
                          @Param("before") @Nullable LocalDateTime before,

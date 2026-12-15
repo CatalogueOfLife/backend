@@ -271,12 +271,16 @@ public class ProjectRelease extends AbstractProjectCopy {
   }
 
   /**
+   * Removes names without a usage and the references and verbatim sources nothing refers to anymore.
+   * The unavailable bare names sector syncs copied stay if the project has Setting.UNAVAILABLE_BARE_NAMES on:
+   * they are published, and an extended release reads them from its base release to block merged names.
+   *
    * @param dKey datasetKey to remove name & reference orphans from.
    */
   void removeOrphans(int dKey) throws InterruptedException {
     checkIfCancelled();
     final LocalDateTime start = LocalDateTime.now();
-    nDao.deleteOrphans(dKey, null, user);
+    nDao.deleteOrphans(dKey, null, user, settings.isEnabled(Setting.UNAVAILABLE_BARE_NAMES));
     rDao.deleteOrphans(dKey, null, user);
     vDao.deleteOrphans(dKey, user);
     DateUtils.logDuration(LOG, "Removing orphans", start);

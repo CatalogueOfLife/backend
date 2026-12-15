@@ -3,6 +3,7 @@ package life.catalogue.assembly;
 import life.catalogue.api.model.*;
 import life.catalogue.api.vocab.EntityType;
 import life.catalogue.api.vocab.ImportState;
+import life.catalogue.api.vocab.Setting;
 import life.catalogue.common.lang.InterruptedRuntimeException;
 import life.catalogue.dao.EstimateDao;
 import life.catalogue.dao.SectorDao;
@@ -10,6 +11,7 @@ import life.catalogue.dao.SectorImportDao;
 import life.catalogue.dao.SectorSettingsResolver;
 import life.catalogue.db.PgUtils;
 import life.catalogue.db.SectorProcessable;
+import life.catalogue.db.mapper.DatasetMapper;
 import life.catalogue.db.mapper.NameMapper;
 import life.catalogue.db.mapper.NameUsageMapper;
 import life.catalogue.db.mapper.SectorMapper;
@@ -71,6 +73,8 @@ public class SectorSync extends SectorRunnable {
   private final @Nullable IdentifierScopeResolver scopeResolver;
   // existing usages a merge sector enriched. They are not part of the sector, so indexSector does not reindex them
   private Set<String> updatedUsageIds = Set.of();
+  // true if the project has Setting.UNAVAILABLE_BARE_NAMES on
+  private boolean unavailableBareNames;
   private Throwable exception;
 
   SectorSync(DSID<Integer> sectorKey, int targetDatasetKey, boolean projectTarget, @Nullable TreeMergeHandlerConfig mergeCfg,
@@ -239,6 +243,11 @@ public class SectorSync extends SectorRunnable {
   void init() throws Exception {
     super.init(true);
     loadForeignChildren();
+    // the setting of the project, also when syncing into the temporary project of an extended release
+    try (SqlSession session = factory.openSession()) {
+      var projectSettings = session.getMapper(DatasetMapper.class).getSettings(sectorKey.getDatasetKey());
+      unavailableBareNames = projectSettings != null && projectSettings.isEnabled(Setting.UNAVAILABLE_BARE_NAMES);
+    }
     if (!disableAutoBlocking && insertsUsages(sector)) {
       // also load all sector subjects of the same source to auto block them
       // do not include merge subjects for non merge sectors
@@ -433,7 +442,7 @@ public class SectorSync extends SectorRunnable {
     }
   }
 
-  private TreeHandler sectorHandler(){
+  private TreeBaseHandler sectorHandler(){
     final TreeBaseHandler handler;
     if (sector.getMode() == Sector.Mode.MERGE) {
       var merger = new TreeMergeHandler(targetDatasetKey, subjectDatasetKey, decisions, factory, matcherSupplier, nameIndex, user, sector, state, mergeCfg, nameIdGen, typeMaterialIdGen, usageIdGen, scopeResolver);
@@ -450,6 +459,9 @@ public class SectorSync extends SectorRunnable {
     }
     if (previousIds != null) {
       handler.reuseIds(previousIds);
+    }
+    if (unavailableBareNames) {
+      handler.useUnavailableBareNames();
     }
     return handler;
   }
@@ -544,9 +556,21 @@ public class SectorSync extends SectorRunnable {
     return exception;
   }
 
+  /**
+   * A merge enriches existing names with the bare names of its source.
+   * If the project wants them, every sync also copies the bare names its source knows to be unavailable,
+   * see Setting.UNAVAILABLE_BARE_NAMES. A merge does both in one pass.
+   */
   private void processBareNames() throws InterruptedException {
-    // we only merge bare names
-    if (sector.getMode() == Sector.Mode.MERGE) {
+    if (sector.getMode() != Sector.Mode.MERGE) {
+      if (unavailableBareNames) {
+        try (TreeBaseHandler treeHandler = sectorHandler()) {
+          treeHandler.copyBareNames(factory);
+        } catch (InterruptedRuntimeException e) {
+          throw e.asChecked();
+        }
+      }
+    } else {
       try (SqlSession session = factory.openSession(false);
            TreeMergeHandler treeHandler = (TreeMergeHandler) sectorHandler()
       ){

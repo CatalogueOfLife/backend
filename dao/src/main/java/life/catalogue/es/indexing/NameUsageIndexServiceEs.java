@@ -4,6 +4,7 @@ import life.catalogue.api.exception.NotFoundException;
 import life.catalogue.api.model.DSID;
 import life.catalogue.api.model.Sector;
 import life.catalogue.api.model.SimpleNameClassification;
+import life.catalogue.api.vocab.NomStatus;
 import life.catalogue.api.search.NameUsageWrapper;
 import life.catalogue.common.func.BatchConsumer;
 import life.catalogue.common.util.LoggingUtils;
@@ -259,11 +260,11 @@ public class NameUsageIndexServiceEs implements NameUsageIndexService {
   }
 
   @Override
-  public int deleteBareNames(int datasetKey) {
+  public int deleteBareNames(int datasetKey, Collection<NomStatus> keepStatus) {
     try {
       LoggingUtils.setDatasetMDC(datasetKey);
-      int cnt = EsUtil.deleteBareNames(client, esConfig.index.name, datasetKey);
-      LOG.info("Deleted all {} bare name documents from dataset {} from index {}", cnt, datasetKey, esConfig.index.name);
+      int cnt = EsUtil.deleteBareNames(client, esConfig.index.name, datasetKey, keepStatus);
+      LOG.info("Deleted {} bare name documents from dataset {} from index {}", cnt, datasetKey, esConfig.index.name);
       EsUtil.refreshIndex(client, esConfig.index.name);
       return cnt;
     } finally {

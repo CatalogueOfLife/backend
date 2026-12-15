@@ -1,10 +1,12 @@
 package life.catalogue.api.model;
 
 import life.catalogue.api.jackson.LabelPropertyFilter;
+import life.catalogue.api.vocab.NomStatus;
 import life.catalogue.api.vocab.Origin;
 import life.catalogue.api.vocab.TaxonomicStatus;
 
 import java.util.Objects;
+import java.util.Set;
 
 import org.apache.commons.lang3.StringUtils;
 import org.slf4j.Logger;
@@ -18,6 +20,12 @@ import com.fasterxml.jackson.annotation.JsonFilter;
  */
 public class BareName implements NameUsage {
   private static final Logger LOG = LoggerFactory.getLogger(BareName.class);
+  /**
+   * The nomenclatural status a bare name of a source needs to be copied into a project that has
+   * {@link life.catalogue.api.vocab.Setting#UNAVAILABLE_BARE_NAMES} on, where it blocks merges from creating the name.
+   * Deliberately not {@link NomStatus#MANUSCRIPT} nor any other status.
+   */
+  public static final Set<NomStatus> UNAVAILABLE_STATUS = Set.of(NomStatus.NOT_ESTABLISHED, NomStatus.REJECTED);
 
   @JsonFilter(LabelPropertyFilter.NAME)
   private Name name;

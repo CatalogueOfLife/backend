@@ -1,7 +1,8 @@
 # Unavailable bare names of sources block merged names
 
 Date: 2026-12-15
-Status: proposed, not implemented. The open questions of the first draft are decided, see Decisions.
+Status: implemented on the branch `feat/unavailable-bare-names`, not merged or deployed. See Outcome for what differs
+from the design and what is not verified yet.
 Issue: https://github.com/CatalogueOfLife/backend/issues/1604
 
 ## Why
@@ -176,3 +177,40 @@ Taken with Markus on 2026-12-15 on the open questions of the first draft.
 - **A third mode that blocks but drops the names from the releases.** The base release would then have nothing to
   pass on, so the extended release would have to read the names from the project or from the base sources instead of
   its own base release. Publishing them is simpler and tells users why a name is missing.
+
+## Outcome
+
+Implemented as designed, with these additions and deviations:
+
+- **The homonym exception also needs the same rank.** An authorless name is let through if the source of the bare name
+  has an available name of the same names index id and rank, not just the same names index id.
+- **A bare name needs a names index match** to be copied, so names in a non Latin script are left out.
+- **Hierarchy sectors copy nothing.** A `HierarchySync` is a job of its own that copies no names.
+- **Deleting a sector deletes its bare names**, also the deletion that keeps the higher taxa of a sector. Those lose
+  their sector key, and a bare name without one would be a plain orphan that keeps the next sector of the source from
+  copying the names again.
+- **`DELETE /dataset/{key}/name/orphans` follows the setting.** With it on, the editors' orphan removal keeps the
+  copied bare names like a release does. Otherwise a cleanup in the project would silently take them out of the next
+  base release.
+- **The search index** keeps the documents of the spared bare names when the others are removed
+  (`NameUsageIndexService.deleteBareNames` with the statuses to keep).
+- **Identifiers.** A bare name copied by a project sync or by the temporary copy of section 6 has a ShortUUID, one
+  created by a merge of the extended release a `~` id. Neither is mapped to a stable id.
+- The registry is `UnavailableNames`, shared by all merges of an extended release through `TreeMergeHandlerConfig`
+  together with one `SectorPriority`. A project merge sync loads its own from the project.
+- Section 6 is `BaseSourceBareNames`, called by `XRelease.copyBaseSourceBareNames` when
+  `XReleaseConfig.baseSourceBareNames` is set. It asks every attach and union sector, not just the first of a source:
+  the first one that copies names owns them, and a sector that does not sync names must not keep the next from it.
+
+Tested by `SectorSyncUnavailableNamesIT` on syncs into a project: ownership by the first sector, repeated syncs and
+both sector deletions, the block with its exceptions (homonym by another author, other rank, authorless name with an
+available homonym in the source, a less trusted source), the merge config shared by several merges, the orphan removal
+and the temporary copy of section 6. `EsUtilIT` covers the search index and
+`ProjectReleaseIT.removeOrphansKeepsUnavailableBareNames` the orphan removal of a release.
+
+Not verified:
+
+- **Releases end to end.** `ProjectReleaseIT.releaseKeepsUnavailableBareNames` builds a base release with the setting
+  on, but it has not run yet: the release integration tests need to write below `/tmp/col`, which the session the code
+  was written in could not. No test builds an extended release with the setting on or with `baseSourceBareNames`.
+- **The portal, the ChecklistBank UI and taxon-ws** with bare names in a release, as said above.

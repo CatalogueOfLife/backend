@@ -1,5 +1,6 @@
 package life.catalogue.assembly;
 
+import life.catalogue.api.model.BareName;
 import life.catalogue.api.model.DSID;
 import life.catalogue.api.model.Sector;
 import life.catalogue.api.model.SimpleName;
@@ -106,6 +107,11 @@ public class SectorDelete extends SectorRunnable {
       session.commit();
 
       // TODO: remove refs and name rels
+
+      // the unavailable bare names of the sector go with it. Without their sector they would be plain orphans
+      // that keep another sector of the same source from copying them again
+      int bare = session.getMapper(NameMapper.class).deleteSectorBareNames(sectorKey, BareName.UNAVAILABLE_STATUS);
+      LOG.info("Deleted {} unavailable bare names from sector {}", bare, sectorKey);
 
       // remove sector from all entities left
       SectorProcessable.MAPPERS.forEach(mc -> {

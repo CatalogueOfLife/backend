@@ -8,6 +8,9 @@ import life.catalogue.api.vocab.EntityType;
 import life.catalogue.api.vocab.ImportState;
 import life.catalogue.api.vocab.Issue;
 import life.catalogue.api.vocab.JobStatus;
+import life.catalogue.api.vocab.NomStatus;
+import life.catalogue.api.vocab.Origin;
+import life.catalogue.api.vocab.Setting;
 import life.catalogue.api.vocab.Users;
 import life.catalogue.assembly.SectorSyncIT;
 import life.catalogue.assembly.SyncFactoryRule;
@@ -25,6 +28,7 @@ import life.catalogue.dao.NameUsageArchiver;
 import life.catalogue.dao.ReferenceDao;
 import life.catalogue.db.mapper.DatasetMapper;
 import life.catalogue.db.mapper.DatasetSourceMapper;
+import life.catalogue.db.mapper.NameMapper;
 import life.catalogue.db.mapper.NameUsageMapper;
 import life.catalogue.db.mapper.SectorMapper;
 import life.catalogue.db.mapper.VerbatimSourceMapper;
@@ -226,6 +230,92 @@ public class ProjectReleaseIT extends ProjectBaseIT {
     DatasetImport imp = new DatasetImportDao(release.factory, new File("/tmp")).getLast(projectKey);
     assertTrue(imp.getIssuesCount().getOrDefault(Issue.MISSING_AUTHORSHIP, 0) > 0);
     assertFalse(imp.getIssuesCount().containsKey(Issue.WRONG_MONOMIAL_CASE));
+  }
+
+  /**
+   * The bare names a sector copied because its source lists them as unavailable are not removed with the other
+   * orphans if the project uses them.
+   * https://github.com/CatalogueOfLife/backend/issues/1604
+   */
+  @Test
+  public void removeOrphansKeepsUnavailableBareNames() throws Exception {
+    createBareNames();
+    setUnavailableBareNames(true);
+    // the settings are read when the release is built
+    buildRelease().removeOrphans(projectKey);
+    assertEquals(List.of("nudum"), bareNameIds(projectKey));
+
+    setUnavailableBareNames(false);
+    buildRelease().removeOrphans(projectKey);
+    assertTrue(bareNameIds(projectKey).isEmpty());
+  }
+
+  /**
+   * ... and they are published with the release.
+   */
+  @Test
+  public void releaseKeepsUnavailableBareNames() throws Exception {
+    createBareNames();
+    setUnavailableBareNames(true);
+
+    ProjectRelease release = buildRelease();
+    release.run();
+    assertEquals("release failed: " + release.getError(), JobStatus.FINISHED, release.getStatus());
+
+    assertEquals(List.of("nudum"), bareNameIds(projectKey));
+    assertEquals(List.of("nudum"), bareNameIds(release.newDatasetKey));
+    try (SqlSession session = SqlSessionFactoryRule.getSqlSessionFactory().openSession(true)) {
+      Name n = session.getMapper(NameMapper.class).get(DSID.of(release.newDatasetKey, "nudum"));
+      assertEquals(NomStatus.NOT_ESTABLISHED, n.getNomStatus());
+      assertEquals(Integer.valueOf(1), n.getSectorKey());
+      assertEquals("Vilbaste, 1980", n.getAuthorship());
+    }
+  }
+
+  /**
+   * Creates 3 bare names in the project: a nomen nudum of sector 1, one without a sector and a sector name without status.
+   */
+  private void createBareNames() {
+    try (SqlSession session = SqlSessionFactoryRule.getSqlSessionFactory().openSession(true)) {
+      var nm = session.getMapper(NameMapper.class);
+      nm.create(bareName("nudum", "Chloriona jegoroviensis", "Vilbaste, 1980", 1, NomStatus.NOT_ESTABLISHED));
+      nm.create(bareName("orphan", "Chloriona orphana", "Vilbaste, 1981", null, NomStatus.NOT_ESTABLISHED));
+      nm.create(bareName("plain", "Chloriona plana", "Vilbaste, 1982", 1, null));
+    }
+    assertEquals(List.of("nudum", "orphan", "plain"), bareNameIds(projectKey));
+  }
+
+  private Name bareName(String id, String name, String authorship, Integer sectorKey, NomStatus status) {
+    Name n = new Name();
+    n.setDatasetKey(projectKey);
+    n.setId(id);
+    n.setScientificName(name);
+    n.setAuthorship(authorship);
+    n.setRank(org.gbif.nameparser.api.Rank.SPECIES);
+    n.setType(org.gbif.nameparser.api.NameType.SCIENTIFIC);
+    n.setOrigin(Origin.SOURCE);
+    n.setSectorKey(sectorKey);
+    n.setNomStatus(status);
+    n.applyUser(Users.TESTER);
+    return n;
+  }
+
+  private static List<String> bareNameIds(int datasetKey) {
+    try (SqlSession session = SqlSessionFactoryRule.getSqlSessionFactory().openSession(true)) {
+      return session.getMapper(NameMapper.class).listOrphans(datasetKey, null, new Page(0, 100)).stream()
+        .map(Name::getId)
+        .sorted()
+        .toList();
+    }
+  }
+
+  private void setUnavailableBareNames(boolean value) {
+    try (SqlSession session = SqlSessionFactoryRule.getSqlSessionFactory().openSession(true)) {
+      var dm = session.getMapper(DatasetMapper.class);
+      var settings = dm.getSettings(projectKey);
+      settings.put(Setting.UNAVAILABLE_BARE_NAMES, value);
+      dm.updateSettings(projectKey, settings, Users.TESTER);
+    }
   }
 
   private ProjectRelease buildRelease() {

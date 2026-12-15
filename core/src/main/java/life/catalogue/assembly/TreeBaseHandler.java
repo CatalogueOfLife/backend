@@ -4,13 +4,17 @@ import life.catalogue.api.model.*;
 import life.catalogue.api.vocab.*;
 import life.catalogue.common.collection.CollectionUtils;
 import life.catalogue.common.lang.InterruptedRuntimeException;
+import life.catalogue.common.tax.AuthorshipNormalizer;
 import life.catalogue.common.tax.LatinNumerals;
 import life.catalogue.dao.CopyUtil;
 import life.catalogue.dao.ReferenceDao;
 import life.catalogue.dao.TypeMaterialIds;
 import life.catalogue.db.mapper.*;
+import life.catalogue.matching.Equality;
 import life.catalogue.matching.NameValidator;
+import life.catalogue.matching.authorship.AuthorComparator;
 import life.catalogue.matching.nidx.NameIndex;
+import life.catalogue.matching.nidx.NameIndexImpl;
 import life.catalogue.parser.NameParser;
 import life.catalogue.release.UsageIdGen;
 
@@ -97,6 +101,12 @@ public abstract class TreeBaseHandler implements TreeHandler {
   protected final Map<String, String> nameIds = new HashMap<>();
   // from name to related name with given type
 
+  protected final AuthorComparator authComp;
+  // true if the project has Setting.UNAVAILABLE_BARE_NAMES on, see useUnavailableBareNames()
+  private boolean unavailableBareNames;
+  // whether this sector is the one of its source to copy the unavailable bare names. Decided when first needed
+  private Boolean copiesBareNames;
+  protected int bareNameCounter = 0;
   protected int sCounter = 0;
   protected int tCounter = 0;
   protected int decisionCounter = 0;
@@ -115,6 +125,11 @@ public abstract class TreeBaseHandler implements TreeHandler {
     this.usageIdGen = usageIdGen;
     this.typeMaterialIdGen = typeMaterialIdGen;
     this.typeMaterialIds = new TypeMaterialIds(typeMaterialIdGen);
+    // same construction as UsageMatcher: reuse the names index own comparator when available so
+    // author matching, used to tell bare names apart, behaves identically
+    this.authComp = nameIndex instanceof NameIndexImpl
+      ? ((NameIndexImpl) nameIndex).getAuthComp()
+      : new AuthorComparator(AuthorshipNormalizer.INSTANCE);
     this.entities = new HashSet<>(Preconditions.checkNotNull(sector.getSettings().getEntities(), "Sector entities required"));
     LOG.info("Include entities: {}", Joiner.on(", ").join(entities));
     syncNames = entities.contains(EntityType.NAME) || entities.contains(EntityType.NAME_USAGE);
@@ -1042,6 +1057,115 @@ public abstract class TreeBaseHandler implements TreeHandler {
       }
       batchSession.commit();
       LOG.info("Created {} implicit {} name relations for sector {}", counter, type.getKey(), sector.getKey());
+    }
+  }
+
+  /**
+   * Makes the handler copy the unavailable bare names of its source, see Setting.UNAVAILABLE_BARE_NAMES.
+   * To be called if the project has the setting on.
+   */
+  void useUnavailableBareNames() {
+    unavailableBareNames = true;
+  }
+
+  /**
+   * A bare name has no classification, so it cannot be placed in one of several sectors of the same source.
+   * The first sector of a source that is synced copies them, a later one finds them here and leaves them alone.
+   * A repeated sync of the owning sector has deleted its own copies before.
+   *
+   * @return true if this sector copies the unavailable bare names of its source
+   */
+  protected boolean copiesBareNames() {
+    if (copiesBareNames == null) {
+      copiesBareNames = unavailableBareNames && syncNames
+        && !nm.hasBareNamesOfSource(targetDatasetKey, sector.getSubjectDatasetKey(), sector.getId(), BareName.UNAVAILABLE_STATUS);
+      if (unavailableBareNames) {
+        LOG.info("Sector {} {} the unavailable bare names of source {}", sector.getKey(),
+          copiesBareNames ? "copies" : "does not copy", sector.getSubjectDatasetKey());
+      }
+    }
+    return copiesBareNames;
+  }
+
+  /**
+   * @return true if the name is one a source knows to be unavailable: not established or rejected.
+   * A name without authorship does not count, it cannot be told apart from a homonym.
+   */
+  protected static boolean isUnavailable(Name n) {
+    return n.getNomStatus() != null && BareName.UNAVAILABLE_STATUS.contains(n.getNomStatus()) && n.hasAuthorship();
+  }
+
+  /**
+   * Copies all unavailable bare names of the source into the target dataset,
+   * unless another sector of the same source holds them already.
+   * @return number of bare names created
+   */
+  public int copyBareNames(SqlSessionFactory factory) throws InterruptedException {
+    if (!copiesBareNames()) {
+      return 0;
+    }
+    try (SqlSession srcSession = factory.openSession(false);
+         var cursor = srcSession.getMapper(NameUsageMapper.class).processDatasetBareNames(sector.getSubjectDatasetKey(), null, null)
+    ) {
+      for (var bn : cursor) {
+        copyBareName(bn.getName());
+      }
+    } catch (java.io.IOException e) {
+      throw new RuntimeException(e);
+    }
+    LOG.info("Copied {} unavailable bare names from sector {}", bareNameCounter, sector.getKey());
+    return bareNameCounter;
+  }
+
+  /**
+   * Copies a bare name of the source if it is unavailable, matches the names index
+   * and the target does not hold the same name already.
+   * @return true if the name was created
+   */
+  protected boolean copyBareName(Name n) throws InterruptedException {
+    if (!isUnavailable(n)) {
+      return false;
+    }
+    matchName(n);
+    if (n.getNamesIndexId() == null) {
+      return false;
+    }
+    for (Name c : nm.listByNidx(targetDatasetKey, n.getNamesIndexId())) {
+      if (c.getRank() == n.getRank() && authComp.compare(n, c) == Equality.EQUAL) {
+        LOG.debug("Unavailable bare name {} exists already: {}", n.getLabel(), c.getId());
+        return false;
+      }
+    }
+    createBareName(n);
+    return true;
+  }
+
+  /**
+   * Creates a bare name of the source in the target dataset with its names index match, verbatim source
+   * and published in reference. The name must have been matched before.
+   */
+  protected void createBareName(Name n) throws InterruptedException {
+    final String origID = n.getId();
+    VerbatimSource v = new VerbatimSource(
+      targetDatasetKey, vsIdGen++, sector.getId(), sector.getSubjectDatasetKey(), origID, EntityType.NAME
+    );
+    vsm.create(v);
+
+    n.setPublishedInId(lookupOrCreateReference(n.getPublishedInId()));
+    n.setDatasetKey(targetDatasetKey);
+    n.setSectorKey(sector.getId());
+    n.setVerbatimKey(null);
+    n.setVerbatimSourceKey(v.getId());
+    n.setId(nameIdGen.get());
+    n.setOrigin(Origin.SOURCE);
+    n.applyUser(user, true);
+    nm.create(n);
+    persistMatch(n);
+    LOG.debug("Created unavailable bare name {} [ID={}] from source {}:{}", n.getLabel(), n.getId(), sector.getSubjectDatasetKey(), origID);
+
+    if (++bareNameCounter % 1000 == 0) {
+      interruptIfCancelled();
+      batchSession.commit();
     }
   }
 

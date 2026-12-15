@@ -4,6 +4,7 @@ import life.catalogue.api.exception.NotFoundException;
 import life.catalogue.api.model.*;
 import life.catalogue.api.search.SectorSearchRequest;
 import life.catalogue.api.vocab.*;
+import life.catalogue.assembly.BaseSourceBareNames;
 import life.catalogue.assembly.SectorSync;
 import life.catalogue.assembly.SyncException;
 import life.catalogue.assembly.SyncFactory;
@@ -221,6 +222,9 @@ public class XRelease extends ProjectRelease {
     final int xreleaseDatasetKey = newDatasetKey;
     newDatasetKey = tmpProjectKey;
     copyData();
+
+    // TEMPORARY: the base release has no unavailable bare names yet, read them from its sources
+    copyBaseSourceBareNames();
 
     // prepare configs, create incertae sedis
     mergeCfg = new TreeMergeHandlerConfig(factory, xCfg, newDatasetKey, user);
@@ -551,6 +555,48 @@ public class XRelease extends ProjectRelease {
       }
     }
     DateUtils.logDuration(LOG, "Building sector metrics", start);
+  }
+
+  /**
+   * TEMPORARY, to be removed with XReleaseConfig.baseSourceBareNames once the extended release on the annual base
+   * release 2026 is published.
+   * Copies the unavailable bare names of the sources of all attach and union sectors of the base release into the
+   * temporary project, so they block merged names and end up in the release. The sources are read as they are now,
+   * which can be a newer import than the one the base release synced. A source that is being imported is skipped.
+   */
+  private void copyBaseSourceBareNames() throws InterruptedException {
+    if (!xCfg.baseSourceBareNames) {
+      return;
+    }
+    if (!settings.isEnabled(Setting.UNAVAILABLE_BARE_NAMES)) {
+      LOG.warn("The release config asks for the bare names of the base sources, but the project has the setting {} off. None are read",
+        Setting.UNAVAILABLE_BARE_NAMES);
+      return;
+    }
+    checkIfCancelled();
+    final LocalDateTime start = LocalDateTime.now();
+    int names = 0;
+    int skipped = 0;
+    var baseSectors = BaseSourceBareNames.sectors(factory, tmpProjectKey);
+    LOG.info("Read the unavailable bare names of the sources of {} base sectors", baseSectors.size());
+    for (Sector s : baseSectors) {
+      checkIfCancelled();
+      final int sourceKey = s.getSubjectDatasetKey();
+      var holder = DatasetLock.tryLock(sourceKey, getKey(), DatasetLock.Mode.SHARED);
+      if (holder != null) {
+        LOG.warn("Skip the bare names of base source {} for sector {}: it is being changed by job {}, e.g. an import",
+          sourceKey, s.getId(), holder);
+        skipped++;
+        continue;
+      }
+      try {
+        names += BaseSourceBareNames.copy(factory, ni, s, user);
+      } finally {
+        DatasetLock.unlock(sourceKey, getKey());
+      }
+    }
+    LOG.info("Copied {} unavailable bare names from the sources of {} base sectors, {} skipped", names, baseSectors.size(), skipped);
+    DateUtils.logDuration(LOG, "Reading bare names of base sources", start);
   }
 
   protected void mergeSectors() throws Exception {

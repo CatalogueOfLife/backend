@@ -1,11 +1,13 @@
 package life.catalogue.es.indexing;
 
 import life.catalogue.api.model.DSID;
+import life.catalogue.api.vocab.NomStatus;
 import life.catalogue.api.search.NameUsageWrapper;
 import life.catalogue.common.func.BatchConsumer;
 
 import java.util.Collection;
 import java.util.List;
+import java.util.Set;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -53,7 +55,16 @@ public interface NameUsageIndexService {
    * Remove all bare name documents for the given dataset from the index.
    * @return number of removed bare names
    */
-  int deleteBareNames(int datasetKey);
+  default int deleteBareNames(int datasetKey) {
+    return deleteBareNames(datasetKey, Set.of());
+  }
+
+  /**
+   * Remove the bare name documents for the given dataset from the index,
+   * but keep those with a sector key and one of the given nomenclatural status.
+   * @return number of removed bare names
+   */
+  int deleteBareNames(int datasetKey, Collection<NomStatus> keepStatus);
 
   /**
    * Removes a given root taxon and all its descendants (taxa & synonyms) from ElasticSearch.
@@ -152,7 +163,7 @@ public interface NameUsageIndexService {
       }
 
       @Override
-      public int deleteBareNames(int datasetKey) {
+      public int deleteBareNames(int datasetKey, Collection<NomStatus> keepStatus) {
         LOG.info("No Elastic Search configured, pass through dataset {}", datasetKey);
         return 0;
       }

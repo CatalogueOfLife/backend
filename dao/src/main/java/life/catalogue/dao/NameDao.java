@@ -2,6 +2,8 @@ package life.catalogue.dao;
 
 import life.catalogue.api.model.*;
 import life.catalogue.api.vocab.NomRelType;
+import life.catalogue.api.vocab.NomStatus;
+import life.catalogue.api.vocab.Setting;
 import life.catalogue.db.mapper.*;
 import life.catalogue.es.indexing.NameUsageIndexService;
 import life.catalogue.matching.nidx.NameIndex;
@@ -120,10 +122,26 @@ public class NameDao extends SectorEntityDao<Name, NameMapper> {
   }
 
   public int deleteOrphans(int datasetKey, @Nullable LocalDateTime before, int userKey) {
+    // a project that copies the unavailable bare names of its sources keeps them, they belong to a sector
+    final boolean keepUnavailable;
+    try (SqlSession session = factory.openSession()) {
+      var settings = session.getMapper(DatasetMapper.class).getSettings(datasetKey);
+      keepUnavailable = settings != null && settings.isEnabled(Setting.UNAVAILABLE_BARE_NAMES);
+    }
+    return deleteOrphans(datasetKey, before, userKey, keepUnavailable);
+  }
+
+  /**
+   * @param keepUnavailable if true the unavailable bare names a sector sync copied are kept,
+   *                        see Setting.UNAVAILABLE_BARE_NAMES and BareName.UNAVAILABLE_STATUS
+   */
+  public int deleteOrphans(int datasetKey, @Nullable LocalDateTime before, int userKey, boolean keepUnavailable) {
     final int cnt;
-    LOG.info("Remove orphaned names data from dataset {}", datasetKey);
+    final Set<NomStatus> keepStatus = keepUnavailable ? BareName.UNAVAILABLE_STATUS : Set.of();
+    LOG.info("Remove orphaned names data from dataset {}{}", datasetKey,
+      keepUnavailable ? ", keeping the unavailable bare names of sectors" : "");
     try (SqlSession session = factory.openSession(false)) {
-      cnt = session.getMapper(NameMapper.class).deleteOrphans(datasetKey, before);
+      cnt = session.getMapper(NameMapper.class).deleteOrphans(datasetKey, before, keepStatus);
       LOG.info("Removed {} orphan names from dataset {} by user {}", cnt, datasetKey, userKey);
       // also remove orphaned name relations and type material in the same session to not break the FK constraints
       int cnt2 = session.getMapper(NameRelationMapper.class).deleteOrphans(datasetKey, before);
@@ -135,7 +153,7 @@ public class NameDao extends SectorEntityDao<Name, NameMapper> {
       session.commit();
     }
     // also remove from ES
-    int cnt2 = indexService.deleteBareNames(datasetKey);
+    int cnt2 = indexService.deleteBareNames(datasetKey, keepStatus);
     LOG.info("Removed {} bare names from ES index for dataset {}", cnt2, datasetKey);
     return cnt;
   }

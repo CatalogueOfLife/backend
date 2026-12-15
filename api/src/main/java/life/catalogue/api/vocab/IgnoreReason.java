@@ -48,6 +48,11 @@ public enum IgnoreReason implements Described {
     "its children attach there.",
     u -> u.getName().getRank()),
 
+  // https://github.com/CatalogueOfLife/backend/issues/1604
+  UNAVAILABLE_NAME("A taxon a merge would have created, whose name a source at least as trusted lists as a bare name with a " +
+    "nomenclatural status of not established or rejected. Skipped with its subtree.",
+    u -> u.getName().getLabel()),
+
   BLOCKED_NAME("The name is on the blockedNames list or matches one of the blockedNamePatterns of the sector or its profiles.",
     u -> u.getName().getLabel()),
 

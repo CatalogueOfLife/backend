@@ -31,6 +31,16 @@ public class XReleaseConfig extends ProjectReleaseConfig {
   public boolean failOnSyncErrors = true;
 
   /**
+   * TEMPORARY, to be removed once the extended release on the annual base release 2026 is published.
+   * If true the extended release reads the unavailable bare names of the sources of all attach and union sectors
+   * of its base release itself, before it merges. A base release built with the project setting
+   * UNAVAILABLE_BARE_NAMES on holds these names already, the annual base release 2026 was built before.
+   * It only has an effect if the project has that setting on.
+   * See https://github.com/CatalogueOfLife/backend/issues/1604
+   */
+  public boolean baseSourceBareNames = false;
+
+  /**
    * Selected list of CLB dataset keys to exclude as sectors being created for aboves source publisher keys
    */
   public Set<Integer> sourceDatasetExclusion;
