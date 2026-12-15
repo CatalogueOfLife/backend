@@ -555,6 +555,23 @@
     WHERE nm.dataset_key = #{datasetKey} AND nm.index_id=#{nidx}
   </select>
 
+  <!-- one aggregation over all synonyms instead of a lookup per synonym: an extended release holds millions of them -->
+  <select id="listSharedSynonyms" resultMap="simpleCachedResultMap">
+    SELECT <include refid="SELECT_SIMPLE_CACHED"/>
+    FROM <include refid="FROM_SIMPLE_CACHED"/>
+      JOIN (
+        SELECT nm2.index_id, n2.rank, n2.code
+        FROM name_usage u2
+          JOIN name n2 ON n2.dataset_key=u2.dataset_key AND n2.id=u2.name_id
+          JOIN name_match nm2 ON nm2.dataset_key=u2.dataset_key AND nm2.name_id=u2.name_id
+        WHERE u2.dataset_key = #{datasetKey} AND u2.status IN ('SYNONYM', 'AMBIGUOUS_SYNONYM') AND n2.code IS NOT NULL
+        GROUP BY nm2.index_id, n2.rank, n2.code
+        HAVING count(DISTINCT u2.parent_id) > 1
+      ) g ON g.index_id=nm.index_id AND g.rank=n.rank AND g.code=n.code
+    WHERE u.dataset_key = #{datasetKey} AND u.status IN ('SYNONYM', 'AMBIGUOUS_SYNONYM')
+    ORDER BY nm.index_id, n.rank, n.code, u.id
+  </select>
+
   <select id="listByNamesIndexOrCanonicalID" resultMap="usageResultMap">
     SELECT <include refid="SELECT"/>
     FROM <include refid="FROM_NIDX"/>

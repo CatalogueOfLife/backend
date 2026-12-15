@@ -332,6 +332,8 @@ public class ProjectRelease extends AbstractProjectCopy {
    */
   protected void validateRelease() throws InterruptedException {
     checkIfCancelled();
+    new AmbiguousSynonymMarker(factory, newDatasetKey, user).mark();
+    checkIfCancelled();
     LOG.info("Remove copied issues and validate release {}", newDatasetKey);
     final LocalDateTime start = LocalDateTime.now();
     // the tree streams through its own session: with autocommit on the postgres driver buffers the whole release

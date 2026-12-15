@@ -265,6 +265,14 @@ public interface NameUsageMapper extends SectorProcessable<NameUsageBase>, CopyD
   List<SimpleNameCached> listByCanonNIDX(@Param("datasetKey") int datasetKey, @Param("nidx") int canonicalNidx);
 
   /**
+   * Lists the synonyms and ambiguous synonyms of a dataset whose names index id, rank and nomenclatural code
+   * are shared by synonyms of other accepted names, ordered by names index id, rank and code.
+   * Names without a code or names index match are never listed.
+   * The parent property is filled with the parent ID, not the name!
+   */
+  List<SimpleNameCached> listSharedSynonyms(@Param("datasetKey") int datasetKey);
+
+  /**
    * List all usages across all datasets with the given names index id, excluding usages from project datasets (origin=PROJECT).
    * Same as listByNamesIndexIDGlobal, but returns a classified version of the simple name with the classification list filled.
    */

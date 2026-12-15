@@ -392,6 +392,9 @@ public class XRelease extends ProjectRelease {
     }
     // make sure we dont have synonym chains - sth we should really prevent in homotypic grouping itself!
     moveSynonymChains("post homotypic grouping");
+    // a name that is a synonym of several accepted names now is an ambiguous synonym
+    checkIfCancelled();
+    new AmbiguousSynonymMarker(factory, newDatasetKey, user).mark();
   }
 
   private void updateMetadata() throws InterruptedException {

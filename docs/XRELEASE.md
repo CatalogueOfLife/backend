@@ -214,6 +214,13 @@ with different authors as well as duplicates the consolidation left alone. A fai
 
 **`moveSynonymChains()`** repoints synonyms of synonyms to their accepted name, in up to 10 passes.
 
+**`AmbiguousSynonymMarker`** then turns every plain synonym into an `AMBIGUOUS_SYNONYM` if a synonym of another
+accepted name shares its names index id, rank and nomenclatural code and has an equal authorship (`AuthorComparator`),
+or both have none (#1378). A name that is a synonym of several accepted names is a pro parte synonym mostly, which
+sources often list as a plain synonym under each, WFO the family Blepharocaryaceae Airy Shaw under Anacardiaceae and
+Thyrsodieae for example. Names without a code are left alone. Base releases run the same step on the release before
+they validate it.
+
 #### 2g. `validateAndCleanTree()` — Validation & Metrics
 Traverses the entire accepted name tree depth-first:
 - **Name validation** — parsing issues, code compliance

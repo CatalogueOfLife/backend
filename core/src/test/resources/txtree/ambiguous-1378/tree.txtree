@@ -1,0 +1,21 @@
+Plantae [kingdom] {ID=plan CODE=botanical}
+  Sapindales Juss. ex Bercht. & J.Presl [order] {ID=sapi}
+    Anacardiaceae R.Br. [family] {ID=anac}
+      =Blepharocaryaceae Airy Shaw [family] {ID=blep1}
+      =Aceraceae Juss. [family] {ID=acer1}
+      =Amyridaceae [family] {ID=amyr1}
+    Picramniaceae Fernando & Quinn [family] {ID=picr}
+      =Blepharocaryaceae Airy Shaw [family] {ID=blep2}
+      =Amyridaceae [family] {ID=amyr2}
+      =Spondiadaceae Martinov [family] {ID=spon1}
+    Rutaceae Juss. [family] {ID=ruta}
+      =Aurantiaceae Juss. [family] {ID=aura1}
+      =Aceraceae Juss. [genus] {ID=acer2}
+      =Spondiadaceae Martinov [family] {ID=spon2}
+    Simaroubaceae DC. [family] {ID=sima}
+      =Aurantiaceae Bercht. & J.Presl [family] {ID=aura2}
+      =Amyridaceae Kunth [family] {ID=amyr3}
+Animalia [kingdom] {ID=anim CODE=zoological}
+  Lepidoptera Linnaeus, 1758 [order] {ID=lepi}
+    Noctuidae Latreille, 1809 [family] {ID=noct}
+      =Aceraceae Juss. [family] {ID=acer3}
