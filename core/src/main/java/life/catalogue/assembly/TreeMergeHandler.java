@@ -374,10 +374,14 @@ public class TreeMergeHandler extends TreeBaseHandler {
     if (match.isMatch() && Objects.equals(sector.getId(), match.sectorKey) &&
         (match.usage.getStatus().isSynonym() || nu.getStatus().isSynonym())
     ) {
+      // compare the parent the usage would be created under: a source parent which is a synonym in the project hands
+      // its children to its accepted name, so the earlier copy hangs there, see
+      // https://github.com/CatalogueOfLife/backend/issues/1555
+      final Usage createParent = acceptedParent(nu, parent);
       // verify parents are different
-      if (parent == null ||
+      if (createParent == null ||
           // different parents, but not the same as the match, we dont want synonyms that point to themselves as accepted
-          (!parent.id.equals(match.usage.getParent()) && !parent.id.equals(match.usage.getId()))
+          (!createParent.id.equals(match.usage.getParent()) && !createParent.id.equals(match.usage.getId()))
       ) {
         LOG.debug("Ignore match to potential pro parte synonym complex from the same source: {}", match.usage.getLabel());
         match = UsageMatch.empty(targetDatasetKey);
@@ -581,21 +585,13 @@ public class TreeMergeHandler extends TreeBaseHandler {
       nu.setStatus(TaxonomicStatus.PROVISIONALLY_ACCEPTED);
     }
     if (parent != null && parent.status.isSynonym()) {
-      // use accepted instead. Read through the batch session: the synonym may have been created by this sync
-      var p = num.getSimpleParent(targetKey.id(parent.id));
-      // make sure rank hierarchy makes sense - can be distorted by synonyms
-      if (p == null || (nu.isTaxon() && nu.getRank().notOtherOrUnranked() && p.getRank().lowerOrEqualsTo(nu.getRank()))) {
-        while (p != null && p.getRank().lowerOrEqualsTo(nu.getRank())) {
-          p = num.getSimpleParent(targetKey.id(p.getId()));
-        }
-        if (p == null) {
-          // nothing to attach to. Better skip this taxon, but include children
-          LOG.info("Ignore name which links to a synonym and for which we cannot find a suitable parent: {}", nu.getLabel());
-          ignored++;
-          return null;
-        }
+      parent = acceptedParent(nu, parent);
+      if (parent == null) {
+        // nothing to attach to. Better skip this taxon, but include children
+        LOG.info("Ignore name which links to a synonym and for which we cannot find a suitable parent: {}", nu.getLabel());
+        ignored++;
+        return null;
       }
-      parent = usage(p);
 
     } else if (nu.isSynonym() && parent == null) {
       LOG.warn("Ignore synonym without a parent: {}", nu.getLabel());
@@ -637,6 +633,27 @@ public class TreeMergeHandler extends TreeBaseHandler {
     parents.setMatch(sn);
     matcher.store().add(sn);
     return sn;
+  }
+
+  /**
+   * The parent a usage is created under: a parent which is a synonym in the project is replaced by its accepted name,
+   * or for a taxon by the next one above it that is ranked higher than the taxon.
+   * The parents are read through the batch session, as the synonym may have been created by this sync.
+   *
+   * @return the given parent unless it is a synonym, null if a synonym parent leads to no suitable accepted name
+   */
+  private Usage acceptedParent(NameUsageBase nu, Usage parent) {
+    if (parent == null || !parent.status.isSynonym()) {
+      return parent;
+    }
+    var p = num.getSimpleParent(targetKey.id(parent.id));
+    // make sure rank hierarchy makes sense - can be distorted by synonyms
+    if (p == null || (nu.isTaxon() && nu.getRank().notOtherOrUnranked() && p.getRank().lowerOrEqualsTo(nu.getRank()))) {
+      while (p != null && p.getRank().lowerOrEqualsTo(nu.getRank())) {
+        p = num.getSimpleParent(targetKey.id(p.getId()));
+      }
+    }
+    return p == null ? null : usage(p);
   }
 
   private static boolean sameLowClassification(List<SimpleNameCached> cl1, List<MatchedParentStack.MatchedUsage> cl2) {
