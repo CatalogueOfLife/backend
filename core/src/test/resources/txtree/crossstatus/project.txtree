@@ -1,0 +1,9 @@
+Animalia [kingdom] {CODE=zoological}
+  Mollusca [phylum]
+    Gastropoda [class]
+      Helicidae [family]
+        Helix Linnaeus, 1758 [genus]
+          Helix lucorum Linnaeus, 1758 [species]
+          Helix pomatia Linnaeus, 1758 [species]
+            =Helix pomaria Müller, 1774 [species]
+            =Helix sylvatica [species]

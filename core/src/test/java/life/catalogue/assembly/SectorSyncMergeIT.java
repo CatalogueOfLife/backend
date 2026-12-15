@@ -130,7 +130,8 @@ public class SectorSyncMergeIT extends SectorSyncTestBase {
       {"placeholder-anchor", List.of("src")}, // placeholders snap to the taxon they are anchored on, see readme.md
       {"suffixrank", List.of("zoobank", "src", "insects")}, // uninomials with the suffix of another rank snap to that name, see readme.md
       {"numerals", List.of("src", "src2")}, // numerals in zoological epithets written out in Latin, see readme.md
-      {"numerals-off", List.of("src", "src2")} // the same with the correction switched off in the XRelease config
+      {"numerals-off", List.of("src", "src2")}, // the same with the correction switched off in the XRelease config
+      {"crossstatus", List.of("src")} // a match of another status still adds name facts, never the authorship, see readme.md
     });
   }
 
@@ -968,6 +969,48 @@ public class SectorSyncMergeIT extends SectorSyncTestBase {
         assertFalse(name, vs2 != null && vs2.getIssues().contains(Issue.POTENTIALLY_EXTINCT));
       }
     }
+  }
+
+  /**
+   * A source usage matching a project usage of another status adds the published in reference and type material of the
+   * shared name, but not its authorship. See https://github.com/CatalogueOfLife/backend/issues/1429
+   */
+  public void crossstatusValidate() {
+    final int srcKey = info.sectors.get(0).getSubjectDatasetKey();
+    try (SqlSession session = SqlSessionFactoryRule.getSqlSessionFactory().openSession(true)) {
+      var nm = session.getMapper(NameMapper.class);
+      var rm = session.getMapper(ReferenceMapper.class);
+      var tmm = session.getMapper(TypeMaterialMapper.class);
+      var vsm = session.getMapper(VerbatimSourceMapper.class);
+
+      // a project synonym gets the published in reference and holotype of the accepted source name
+      var pomaria = getByName(Datasets.COL, Rank.SPECIES, "Helix pomaria");
+      assertTrue(pomaria.isSynonym());
+      Name n = nm.get(pomaria.getName());
+      assertTrue(citation(rm, n).startsWith("Müller, O. F. (1774). Vermium terrestrium et fluviatilium."));
+      var types = tmm.listDesignations(n);
+      assertEquals(1, types.size());
+      assertEquals(TypeStatus.HOLOTYPE, types.get(0).getStatus());
+      assertEquals("ZMUC GAS-1774", types.get(0).getTypeMaterial().getCitation());
+      var sources = vsm.getSources(DSID.of(Datasets.COL, n.getVerbatimSourceKey()));
+      assertEquals(srcKey, (int) sources.get(InfoGroup.PUBLISHED_IN).getDatasetKey());
+
+      // an accepted project name gets the published in reference of the source synonym
+      var lucorum = getByName(Datasets.COL, Rank.SPECIES, "Helix lucorum");
+      assertTrue(lucorum.isTaxon());
+      assertTrue(citation(rm, nm.get(lucorum.getName())).startsWith("Linnaeus, C. (1758). Systema naturae"));
+
+      // the published in reference, but never the authorship, which would make it another name
+      var sylvatica = getByName(Datasets.COL, Rank.SPECIES, "Helix sylvatica");
+      n = nm.get(sylvatica.getName());
+      assertNull(n.getAuthorship());
+      assertTrue(citation(rm, n).startsWith("Draparnaud, J. (1801). Tableau des mollusques"));
+    }
+  }
+
+  private static String citation(ReferenceMapper rm, Name n) {
+    assertNotNull(n.getScientificName() + " has no published in reference", n.getPublishedInId());
+    return rm.get(DSID.of(n.getDatasetKey(), n.getPublishedInId())).getCitation();
   }
 
   /**

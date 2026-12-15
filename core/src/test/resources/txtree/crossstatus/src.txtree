@@ -1,0 +1,9 @@
+Animalia [kingdom] {CODE=zoological}
+  Mollusca [phylum]
+    Gastropoda [class]
+      Helicidae [family]
+        Helix Linnaeus, 1758 [genus]
+          Helix pomaria Müller, 1774 [species] {PUB=muller1774 TM=holotype:ZMUC_GAS-1774}
+          Helix sylvatica Draparnaud, 1801 [species] {PUB=draparnaud1801}
+          Helix taurica Krynicki, 1833 [species]
+            =Helix lucorum Linnaeus, 1758 [species] {PUB=linnaeus1758}

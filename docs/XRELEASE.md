@@ -54,7 +54,10 @@ and sources without a dated citation last, by sector id (#1474):
 1. Creates sector in temp project if missing, re-matching target taxon
 2. Runs `SectorSync` via `SyncFactory.release()` which traverses the source dataset tree:
    - Matches each source taxon against existing data via `UsageMatcher`
-   - Creates new usages or updates existing matches
+   - Creates new usages or updates existing matches. An update only fills in what is missing. A match of the same
+     major status adds taxon and name information. A match of another status, accepted against synonym, adds only facts
+     of the shared name: published in reference, type material, etymology and gender, never authorship or rank, and
+     nothing at all when either is a misapplied name (#1429)
    - Applies editorial decisions (BLOCK, MERGE, etc.)
    - Uses `TreeMergeHandlerConfig` for incertae sedis placement and name blocking
 3. On success: copies merge decisions, records sync attempt

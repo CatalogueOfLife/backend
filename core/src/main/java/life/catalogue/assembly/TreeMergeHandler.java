@@ -557,7 +557,7 @@ public class TreeMergeHandler extends TreeBaseHandler {
     if (candidates.size() == 1) {
       Name existing = candidates.getFirst();
       VerbatimSource vs = new VerbatimSource(targetDatasetKey, null, sector.getId(), sector.getSubjectDatasetKey(), n.getId(), EntityType.NAME);
-      var pn = updateName(existing, n, vs, upd, null);
+      var pn = updateName(existing, n, vs, upd, null, false);
 
       if (!upd.isEmpty()) {
         updated++;
@@ -911,9 +911,26 @@ public class TreeMergeHandler extends TreeBaseHandler {
     upd.add(InfoGroup.PARENT);
   }
 
+  /**
+   * Updates an existing usage with what the matching source usage adds to it.
+   * Taxon information - the parent, vernacular names, distributions, media, properties, environments - only comes from a
+   * usage of the same major status, as it describes the taxon concept. The name is shared whatever the status, so a
+   * source usage of a different one still adds the facts of the name it lacks: its published in reference, type material,
+   * etymology and gender, but never its authorship or rank, which make the name and its identifier.
+   * A misapplied name on either side adds nothing then: its published in reference is mostly the misapplying sensu.
+   * See https://github.com/CatalogueOfLife/backend/issues/1429
+   */
   private void update(NameUsageBase nu, UsageMatch existing) {
-    if (nu.getStatus().getMajorStatus() == existing.usage.getStatus().getMajorStatus()) {
-      LOG.debug("Update {} {} {} from source {}:{} with status {}", existing.usage.getStatus(), existing.usage.getRank(), existing.usage.getLabel(), sector.getSubjectDatasetKey(), nu.getId(), nu.getStatus());
+    final boolean sameStatus = nu.getStatus().getMajorStatus() == existing.usage.getStatus().getMajorStatus();
+    if (!sameStatus && (nu.getStatus() == TaxonomicStatus.MISAPPLIED || existing.usage.getStatus() == TaxonomicStatus.MISAPPLIED)) {
+      LOG.debug("Ignore update of {} {} {} from source {}:{} with status {}", existing.usage.getStatus(), existing.usage.getRank(), existing.usage.getLabel(), sector.getSubjectDatasetKey(), nu.getId(), nu.getStatus());
+
+    } else {
+      if (sameStatus) {
+        LOG.debug("Update {} {} {} from source {}:{} with status {}", existing.usage.getStatus(), existing.usage.getRank(), existing.usage.getLabel(), sector.getSubjectDatasetKey(), nu.getId(), nu.getStatus());
+      } else {
+        LOG.debug("Update the name of {} {} {} from source {}:{} with different status {}", existing.usage.getStatus(), existing.usage.getRank(), existing.usage.getLabel(), sector.getSubjectDatasetKey(), nu.getId(), nu.getStatus());
+      }
 
       // we need to
       // 1) load the primary source and add secondary sources if we update anything
@@ -925,7 +942,7 @@ public class TreeMergeHandler extends TreeBaseHandler {
       // set targetKey to the existing usage
       final var existingUsageKey = DSID.of(targetDatasetKey, existing.usage.getId());
       boolean potentiallyExtinct = false;
-      if (existing.usage.getStatus().isTaxon()) {
+      if (sameStatus && existing.usage.getStatus().isTaxon()) {
         // patch classification of accepted names if direct parent adds to it
         if (syncTaxa) {
           var matchedParents = parents.matchedParentsOnly(existing.usage.getId());
@@ -999,7 +1016,7 @@ public class TreeMergeHandler extends TreeBaseHandler {
       // try to also update the name - conditional checks within the subroutine
       // this can change the existing usage ID if the authorship changes !!!
       // null if names are not synced and nothing loaded the name
-      Name pn = updateName(null, nu.getName(), vs, upd, existing);
+      Name pn = updateName(null, nu.getName(), vs, upd, existing, !sameStatus);
 
       if (!upd.isEmpty() || potentiallyExtinct) {
         if (!upd.isEmpty()) {
@@ -1034,8 +1051,6 @@ public class TreeMergeHandler extends TreeBaseHandler {
         }
       }
 
-    } else {
-      LOG.debug("Ignore update of {} {} {} from source {}:{} with different status {}", existing.usage.getStatus(), existing.usage.getRank(), existing.usage.getLabel(), sector.getSubjectDatasetKey(), nu.getId(), nu.getStatus());
     }
 
     // add well know name and usage ids
@@ -1136,15 +1151,18 @@ public class TreeMergeHandler extends TreeBaseHandler {
    * @param upd set of info groups that have been updated from this verbatim source. Will be persisted in the calling method.
    * @param existingUsage usage match instance corresponding to Name n - only used to update the matcher cache to be in sync with the name.
    *                 Not needed for bare name merging
+   * @param nameFactsOnly if true neither the authorship nor the rank are taken, which make the name and its identifier,
+   *                      only facts about the same name, see {@link #update(NameUsageBase, UsageMatch)}
    * @return
    */
-  private Name updateName(@Nullable Name n, Name src, VerbatimSource vs, Set<InfoGroup> upd, @Nullable UsageMatch existingUsage) {
+  private Name updateName(@Nullable Name n, Name src, VerbatimSource vs, Set<InfoGroup> upd, @Nullable UsageMatch existingUsage,
+                          boolean nameFactsOnly) {
     if (n == null && existingUsage == null) return null;
 
     if (syncNames) {
       n = lazilyLoad(n, existingUsage);
       final int updSizeStart = upd.size();
-      if (src.hasParsedAuthorship() && !n.hasAuthorship()) {
+      if (!nameFactsOnly && src.hasParsedAuthorship() && !n.hasAuthorship()) {
         upd.add(InfoGroup.AUTHORSHIP);
         n.setCombinationAuthorship(src.getCombinationAuthorship());
         n.setBasionymAuthorship(src.getBasionymAuthorship());
@@ -1165,7 +1183,7 @@ public class TreeMergeHandler extends TreeBaseHandler {
         n.setGenderAgreement(src.hasGenderAgreement());
         LOG.debug("Updated {} with gender {}", n.getScientificName(), n.getGender());
       }
-      if (!src.getRank().isUncomparable() && n.getRank().isUncomparable()
+      if (!nameFactsOnly && !src.getRank().isUncomparable() && n.getRank().isUncomparable()
         && RankComparator.compare(n.getRank(), src.getRank()) != Equality.DIFFERENT
       ) {
         upd.add(InfoGroup.RANK);
@@ -1176,7 +1194,7 @@ public class TreeMergeHandler extends TreeBaseHandler {
         LOG.debug("Updated {} with rank {}", n.getScientificName(), n.getRank());
       }
       // also update the original match as we cache and reuse that
-      if (upd.size() != updSizeStart) {
+      if (!nameFactsOnly && upd.size() != updSizeStart) {
         if (!Objects.equals(src.getNamesIndexId(), n.getNamesIndexId())) {
           // update name match in db
           n.setNamesIndexId(src.getNamesIndexId());

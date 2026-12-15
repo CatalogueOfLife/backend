@@ -15,6 +15,7 @@ import life.catalogue.parser.NameParser;
 import life.catalogue.parser.NomCodeParser;
 import life.catalogue.parser.NomStatusParser;
 import life.catalogue.parser.RankParser;
+import life.catalogue.parser.TypeStatusParser;
 import life.catalogue.parser.UnparsableException;
 import life.catalogue.printer.PrinterFactory;
 import life.catalogue.printer.TextTreePrinter;
@@ -30,6 +31,8 @@ import java.io.Writer;
 import java.util.*;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Supplier;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 import org.apache.ibatis.session.SqlSession;
 import org.apache.ibatis.session.SqlSessionFactory;
@@ -56,6 +59,8 @@ public class TxtTreeDataRule extends ExternalResource implements AutoCloseable {
   private static final String KEY_PRIO = "PRIO";
   // issues to flag on a verbatim record of the usage, e.g. {ISSUE=PLACEMENT_CONFLICT}
   private static final String KEY_ISSUE = "ISSUE";
+  // type material as status:citation, underscores for spaces, as read by the production TxtTreeInterpreter
+  private static final Pattern TYPE_MATERIAL = Pattern.compile("([a-z]{5,}):(.+)");
 
   final private boolean keepOrder;
   final private boolean buildMetrics;
@@ -70,7 +75,9 @@ public class TxtTreeDataRule extends ExternalResource implements AutoCloseable {
   private SectorMapper secm;
   private VernacularNameMapper vm;
   private VerbatimRecordMapper vrm;
+  private TypeMaterialMapper tmm;
   private AtomicInteger refID = new AtomicInteger(0);
+  private AtomicInteger typeMaterialID = new AtomicInteger(0);
   private Map<Long, String> usageIDs = new HashMap<>();
 
   public enum TreeData {
@@ -272,6 +279,24 @@ public class TxtTreeDataRule extends ExternalResource implements AutoCloseable {
     n.setOrigin(Origin.SOURCE);
     n.applyUser(Users.DB_INIT);
     nm.create(n);
+    if (tn.infos.containsKey(TxtTreeTerm.TM.name())) {
+      for (var val : tn.infos.get(TxtTreeTerm.TM.name())) {
+        TypeMaterial tm = new TypeMaterial();
+        tm.setId("tm" + typeMaterialID.incrementAndGet());
+        tm.setDatasetKey(src.key);
+        Matcher m = TYPE_MATERIAL.matcher(val);
+        TypeStatus status = null;
+        if (m.find()) {
+          status = TypeStatusParser.PARSER.parseOrNull(m.group(1));
+          tm.setCitation(m.group(2).replace('_', ' '));
+        } else {
+          tm.setCitation(val.replace('_', ' '));
+        }
+        tm.addName(n.getId(), status);
+        tm.applyUser(Users.DB_INIT);
+        tmm.create(tm);
+      }
+    }
 
     Integer sk = null;
     if (src.origin.isProjectOrRelease() && tn.infos.containsKey(KEY_PRIO)) {
@@ -395,6 +420,7 @@ public class TxtTreeDataRule extends ExternalResource implements AutoCloseable {
       rm = session.getMapper(ReferenceMapper.class);
       vm = session.getMapper(VernacularNameMapper.class);
       vrm = session.getMapper(VerbatimRecordMapper.class);
+      tmm = session.getMapper(TypeMaterialMapper.class);
     }
   }
 

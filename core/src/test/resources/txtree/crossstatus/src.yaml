@@ -1,0 +1,5 @@
+settings:
+  entities:
+    - name_usage
+    - type_material
+    - reference
