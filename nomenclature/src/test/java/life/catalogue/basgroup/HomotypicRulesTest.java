@@ -17,12 +17,31 @@ public class HomotypicRulesTest {
 
   @Test
   public void isSameName() throws Exception {
-    compare("Abies", "Abies", true);
-    compare("Abies alba", "Abies alba", true);
-    compare("Abies alba", "Abies alpa", true);
-    compare("Abies alba", "Apia alba", false);
-    compare("Mesolecanium nigrofasciatum", "Mesolecanium nigrofaciatum", true);
-    compare("Mesolecanium nigrofasciatum", "Mesolecanium nicrofaciatum", false);
+    compare("Abies", "Mill.", "Abies", "Mill.", true);
+    compare("Abies alba", "Mill.", "Abies alba", "Mill.", true);
+    compare("Abies alba", "Mill.", "Abies alpa", "Mill.", true);
+    compare("Abies alba", "Mill.", "Apia alba", "Mill.", false);
+    compare("Mesolecanium nigrofasciatum", "Pergande, 1898", "Mesolecanium nigrofaciatum", "Pergande, 1898", true);
+    compare("Mesolecanium nigrofasciatum", "Pergande, 1898", "Mesolecanium nicrofaciatum", "Pergande, 1898", false);
+    // the subgenus is not part of the name, https://github.com/CatalogueOfLife/backend/issues/1492
+    compare("Acrotona (Acrotona) guangdongensis", "(Pace, 1998)", "Acrotona guandongensis", "(Pace, 1998)", true);
+    compare("Oxypoda (Podoxya) kaohsiungensis", "Pace, 2010", "Oxypoda kaohsiungnesis", "Pace, 2010", true);
+    // equal authorship cited differently
+    compare("Stenus jugalis", "Erichson, 1840", "Stenus iugalis", "ERICHSON, 1840", true);
+    compare("Aloconota aegaea", "Assing, 2016", "Aloconota aegea", "ASSING, 2016", true);
+    // a misspelled genus
+    compare("Thiasophila wickhami", "Casey, 1911", "Thyasophila wickhami", "Casey, 1911", true);
+    // other authors are other species
+    compare("Agrilus barberi", "Fisher, 1928", "Agrilus barkeri", "Obenberger, 1931", false);
+    // the same author in another year, or without a year
+    compare("Oxytelus japonicus", "Fisher, 1911", "Oxytelus jjponicus", "Fisher, 1920", false);
+    compare("Oxytelus japonicus", "Fisher, 1911", "Oxytelus jjponicus", "Fisher", false);
+    compare("Oxytelus japonicus", "Author1, 1911", "Oxytelus jjponicus", "Author10, 1920", false);
+    // brackets differently placed
+    compare("Acrotona guangdongensis", "(Pace, 1998)", "Acrotona guandongensis", "Pace, 1998", true);
+    // names without authorship never
+    compare("Trissemus antennatus", "(Aubé, 1833)", "Trissemus atennatus", null, false);
+    compare("Aus bus", null, "Aus cus", null, false);
   }
 
   @Test
@@ -78,11 +97,16 @@ public class HomotypicRulesTest {
     return NameParser.PARSER.parse(name, rank, null, VerbatimRecord.VOID).get().getName();
   }
 
-  void compare(String n1, String n2, boolean same) {
+  void compare(String n1, String a1, String n2, String a2, boolean same) {
     var cn1 = new ConsolidationName();
     cn1.setName(n1);
+    cn1.setAuthorship(a1);
+    cn1.setRank(Rank.SPECIES);
     var cn2 = new ConsolidationName();
     cn2.setName(n2);
-    assertEquals(same, HomotypicRules.isSameName(cn1, cn2, new ModifiedDamerauLevenshtein()));
+    cn2.setAuthorship(a2);
+    cn2.setRank(Rank.SPECIES);
+    assertEquals(n1 + " vs " + n2, same, HomotypicRules.isSameName(cn1, cn2, new ModifiedDamerauLevenshtein()));
+    assertEquals(n2 + " vs " + n1, same, HomotypicRules.isSameName(cn2, cn1, new ModifiedDamerauLevenshtein()));
   }
 }

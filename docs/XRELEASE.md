@@ -197,15 +197,22 @@ the genus. Species placed in a higher taxon without any genus are never grouped.
 
 Issues are written once all groups are done.
 
-**Misspelling consolidation** (`misspellingConsolidation`) runs in the same per group task afterwards. It walks the
-group's accepted bi- and trinomials in alphabetical order and compares each one with the 10 before it: same rank,
-identical authorship string, full names at most one edit apart (`ModifiedDamerauLevenshtein`), code compliant name types
-only. Uninomials are never compared - genera or families one letter apart are too often distinct names, see
-[#1363](https://github.com/CatalogueOfLife/backend/issues/1363) - and neither are virus names.
+**Misspelling consolidation** (`misspellingConsolidation`) runs in the same per group task afterwards. It compares
+every accepted bi- and trinomial of the group with all others whose name, without a subgenus, is at most one edit apart
+(`ModifiedDamerauLevenshtein`), so *Acrotona (Acrotona) guangdongensis* and *Acrotona guandongensis* are compared too.
+The pairs are found with a `OneEditIndex`, which files every name under itself and each string left after deleting one
+of its characters: two names a single edit apart always share such a key, wherever they sort. Two names are the same
+name if they have the same rank, both have an authorship, their years agree and the `AuthorComparator` finds the
+authors `EQUAL` (*Erichson, 1840* and *ERICHSON, 1840*, a bracket placed differently), and the name type is code
+compliant. The comparator alone ignores years, and one author often describes similar epithets of a genus in other
+years. A name without authorship is never consolidated. Uninomials are never compared - genera or families one letter
+apart are too often distinct names, see [#1363](https://github.com/CatalogueOfLife/backend/issues/1363) - and neither
+are virus names. Until [#1492](https://github.com/CatalogueOfLife/backend/issues/1492) only the 10 alphabetical
+predecessors of a name were compared, with identical authorship strings and the subgenus as part of the name.
 The less trusted name becomes a synonym of the other with `MISSPELLING_CONSOLIDATION` through `convertToSynonym`, which
 moves its descendants to the correctly spelled name; no relation is created. Two equally
-trusted names from the project or from the base release are both kept, see Known Issues for merge sources. As only
-alphabetical neighbours are compared, a misspelling in the first letters is never found.
+trusted names from the project or from the base release are both kept, see Known Issues for merge sources. Names with
+other authors are left alone: one letter apart, they are mostly distinct species.
 
 **`flagDuplicatesAsProvisional()`** (`flagDuplicatesAsProvisional`) groups the accepted names by scientific name,
 ignoring case and authorship, if the names of a group share one rank and code. All but the most trusted become

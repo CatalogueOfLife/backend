@@ -571,37 +571,46 @@ public class HomotypicConsolidator {
       }
     };
 
+    /**
+     * Compares every accepted bi- and trinomial of the group with all others a single edit apart, found with a
+     * {@link OneEditIndex} on the names without subgenus, see {@link HomotypicRules#isSameName}.
+     * It used to compare each name with its 10 alphabetical predecessors only, which missed misspellings in the
+     * first letters, in big genera and in names with a subgenus, which sorts them apart.
+     * See https://github.com/CatalogueOfLife/backend/issues/1492
+     */
     private void misspellingConsolidation() {
       synCounter = 0;
       LOG.info("Detect misspellings within {}", tax);
-      int windowSize = 10;
-      final LinkedList<ConsolidationName> window = new LinkedList<>();
+      final List<ConsolidationName> names = new ArrayList<>();
+      final OneEditIndex index = new OneEditIndex();
       NameUsageMapper num = session.getMapper(NameUsageMapper.class);
       PgUtils.consume(() -> num.processTreeConsolidationName(DSID.of(datasetKey, tax.getId())), sn -> {
         // ICTV names parse as scientific names without authorship, and valid ones are often a single edit apart,
-        // e.g. Batravirus ranidallo1 and ranidallo2. Keep them out of the window too, so no other name can absorb them.
+        // e.g. Batravirus ranidallo1 and ranidallo2. Keep them out of the index too, so no other name can absorb them.
         if (sn.getCode() == NomCode.VIRUS) {
           return;
         }
         // only bi- and trinomials: uninomials one letter apart are far too often distinct genera or families,
         // and a genus would take its whole subtree along. See https://github.com/CatalogueOfLife/backend/issues/1363
-        if (sn.getRank() == null || !sn.getRank().isSpeciesOrBelow()) {
+        if (sn.getRank() == null || !sn.getRank().isSpeciesOrBelow() || sn.getName() == null) {
           return;
         }
-        if (NomCodeParser.isCodeCompliant(sn.getType())) {
-          consolidateMisspelling(sn, window);
-        }
-        window.add(sn);
-        if (window.size() > windowSize) {
-          window.removeFirst();
+        // names come in alphabetical order and each one is compared with the names before it, so every pair once
+        final int idx = names.size();
+        names.add(sn);
+        var candidates = index.addAndFind(idx, HomotypicRules.withoutSubgenus(sn.getName()));
+        if (!candidates.isEmpty() && NomCodeParser.isCodeCompliant(sn.getType())) {
+          List<ConsolidationName> earlier = new ArrayList<>(candidates.size());
+          candidates.forEach(i -> earlier.add(names.get(i)));
+          consolidateMisspelling(sn, earlier);
         }
       });
       session.commit();
       LOG.info("Discovered {} misspellings in {}", synCounter, tax);
     }
 
-    private void consolidateMisspelling(ConsolidationName n1, LinkedList<ConsolidationName> window) {
-      for (var n2 : window) {
+    private void consolidateMisspelling(ConsolidationName n1, List<ConsolidationName> candidates) {
+      for (var n2 : candidates) {
         if (!n2.isConsolidated() && isSameName(n1, n2)) {
           // synonymise to highest prio
           var p1 = prio(n1);
@@ -626,7 +635,7 @@ public class HomotypicConsolidator {
               session.commit();
             }
             if (syn == n1) {
-              // a synonym now, it must not be moved again to another name of the window
+              // a synonym now, it must not be moved again to another candidate
               break;
             }
           }

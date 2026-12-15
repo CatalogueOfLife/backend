@@ -9,3 +9,34 @@ Chrysomelidae [family] {ID=chr CODE=ZOOLOGICAL}
     Cephaloleia sulcipes Baly, 1885 [species] {ID=sul PRIO=1}
     Cephaloleia fulcipes Baly, 1885 [species] {ID=ful3 PRIO=5}
       Cephaloleia fulcipes minor Uhmann, 1930 [subspecies] {ID=fulmin PRIO=5}
+Staphylinidae [family] {ID=sta CODE=ZOOLOGICAL}
+  Acrotona Thomson, 1859 [genus] {ID=acr PRIO=1}
+    Acrotona (Acrotona) guangdongensis (Pace, 1998) [species] {ID=gua PRIO=1}
+    Acrotona guandongensis (Pace, 1998) [species] {ID=gua2 PRIO=5}
+  Stenus Latreille, 1797 [genus] {ID=ste PRIO=1}
+    Stenus jugalis Erichson, 1840 [species] {ID=jug PRIO=1}
+    Stenus iugalis ERICHSON, 1840 [species] {ID=jug2 PRIO=5}
+  Trissemus Jeannel, 1949 [genus] {ID=tri PRIO=1}
+    Trissemus antennatus (Aubé, 1833) [species] {ID=ant PRIO=1}
+    Trissemus atennatus [species] {ID=ant2 PRIO=5}
+  Thiasophila Kraatz, 1856 [genus] {ID=thi PRIO=1}
+    Thiasophila wickhami Casey, 1911 [species] {ID=wic PRIO=1}
+  Thyasophila Kraatz, 1856 [genus] {ID=thy PRIO=5}
+    Thyasophila wickhami Casey, 1911 [species] {ID=wic2 PRIO=5}
+  Oxytelus Gravenhorst, 1802 [genus] {ID=oxy PRIO=1}
+    Oxytelus lucidulus Cameron, 1929 [species] {ID=luc PRIO=1}
+    Oxytelus iucidulus Cameron, 1929 [species] {ID=luc2 PRIO=5}
+    Oxytelus barberi Fisher, 1928 [species] {ID=bar PRIO=1}
+    Oxytelus barkeri Obenberger, 1931 [species] {ID=bar2 PRIO=5}
+    Oxytelus japonicus Fauvel, 1911 [species] {ID=f1 PRIO=1}
+    Oxytelus jbponicus Fauvel, 1912 [species] {ID=f2 PRIO=1}
+    Oxytelus jcponicus Fauvel, 1913 [species] {ID=f3 PRIO=1}
+    Oxytelus jdponicus Fauvel, 1914 [species] {ID=f4 PRIO=1}
+    Oxytelus jeponicus Fauvel, 1915 [species] {ID=f5 PRIO=1}
+    Oxytelus jfponicus Fauvel, 1916 [species] {ID=f6 PRIO=1}
+    Oxytelus jgponicus Fauvel, 1917 [species] {ID=f7 PRIO=1}
+    Oxytelus jhponicus Fauvel, 1918 [species] {ID=f8 PRIO=1}
+    Oxytelus jiponicus Fauvel, 1919 [species] {ID=f9 PRIO=1}
+    Oxytelus jjponicus Fauvel, 1920 [species] {ID=f10 PRIO=1}
+    Oxytelus jkponicus Fauvel, 1921 [species] {ID=f11 PRIO=1}
+    Oxytelus jlponicus Fauvel, 1922 [species] {ID=f12 PRIO=1}

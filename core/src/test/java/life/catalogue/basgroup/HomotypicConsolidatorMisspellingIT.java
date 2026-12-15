@@ -25,6 +25,9 @@ import static org.junit.Assert.assertTrue;
  * Sylvilagus, while its species already became a synonym in the homotypic pass, which used to leave the misspelling
  * pass without its usage map.
  * https://github.com/CatalogueOfLife/backend/issues/1633
+ * The Staphylinidae hold the cases of #1492: a subgenus, authorship cited differently, a misspelled genus, a pair more
+ * than 10 names apart, and pairs that must stay - a name without authorship, other authors, one author in other years.
+ * https://github.com/CatalogueOfLife/backend/issues/1492
  * https://github.com/CatalogueOfLife/backend/wiki/Orthographic-Variants
  */
 public class HomotypicConsolidatorMisspellingIT {
@@ -71,6 +74,32 @@ public class HomotypicConsolidatorMisspellingIT {
       assertTrue(v.getIssues().contains(Issue.MISSPELLING_CONSOLIDATION));
       // the subspecies must not stay below a synonym
       assertEquals("sul", num.get(DSID.of(datasetKey, "fulmin")).getParentId());
+
+      // https://github.com/CatalogueOfLife/backend/issues/1492
+      // a subgenus is not part of the name
+      assertMisspelling(num, vsm, "gua2", "gua");
+      // the same authorship cited differently
+      assertMisspelling(num, vsm, "jug2", "jug");
+      // a misspelled genus, already caught by the homotypic pass
+      assertEquals(TaxonomicStatus.SYNONYM, num.get(DSID.of(datasetKey, "wic2")).getStatus());
+      assertEquals("wic", num.get(DSID.of(datasetKey, "wic2")).getParentId());
+      // more than 10 names apart, which the former window of 10 names never compared
+      assertMisspelling(num, vsm, "luc2", "luc");
+      // a name without authorship is never consolidated
+      assertEquals(TaxonomicStatus.ACCEPTED, num.get(DSID.of(datasetKey, "ant2")).getStatus());
+      // other authors, other species
+      assertEquals(TaxonomicStatus.ACCEPTED, num.get(DSID.of(datasetKey, "bar2")).getStatus());
+      // the same author in other years, also other species
+      for (int i = 1; i <= 12; i++) {
+        assertEquals(TaxonomicStatus.ACCEPTED, num.get(DSID.of(datasetKey, "f" + i)).getStatus());
+      }
     }
+  }
+
+  private void assertMisspelling(NameUsageMapper num, VerbatimSourceMapper vsm, String id, String acceptedId) {
+    var u = num.get(DSID.of(datasetKey, id));
+    assertEquals(id, TaxonomicStatus.SYNONYM, u.getStatus());
+    assertEquals(id, acceptedId, u.getParentId());
+    assertTrue(id, vsm.getByUsage(DSID.of(datasetKey, id)).getIssues().contains(Issue.MISSPELLING_CONSOLIDATION));
   }
 }
