@@ -242,6 +242,12 @@
     AND tn.dataset_key=#{datasetKey}
   </delete>
 
+  <delete id="deleteOrphanTableNames" parameterType="map">
+    DELETE FROM type_material_name tn
+    USING _orphan_name o
+    WHERE tn.dataset_key=#{datasetKey} AND tn.name_id=o.id
+  </delete>
+
   <delete id="deleteOrphanSpecimens" parameterType="map">
     DELETE FROM type_material t
     WHERE NOT EXISTS (SELECT NULL FROM type_material_name tn WHERE tn.dataset_key=t.dataset_key AND tn.type_material_id = t.id)

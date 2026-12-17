@@ -31,6 +31,14 @@ of the first deploy and the commit of the last.
 
 ## Not yet in production
 
+### Fixed
+- *(editors)* `DELETE /dataset/{key}/name/orphans?before=` deletes the name relations of every orphan name it deletes,
+  also those edited after `before`. They were left behind pointing to the deleted name.
+
+## 2026-12-14 · 828b54f
+Live since 2026-12-14 13:11 UTC. Diff:
+[eeec44e…828b54f](https://github.com/CatalogueOfLife/backend/compare/eeec44e3fcce...828b54f39579).
+
 ### Added
 - A project setting `unavailable bare names`, off by default
   ([#1604](https://github.com/CatalogueOfLife/backend/issues/1604)). With it on, sector syncs also copy the bare names
@@ -41,10 +49,6 @@ of the first deploy and the commit of the last.
   name counts of the release metrics include them, and exports leave them out unless bare names are requested. They
   have no stable identifier.
 - *(editors)* `DELETE /dataset/{key}/name/orphans` keeps these bare names in a project that has the setting on.
-
-## 2026-12-14 · 7cfde82
-Live since 2026-12-14 13:11 UTC. Diff:
-[eeec44e…7cfde82](https://github.com/CatalogueOfLife/backend/compare/eeec44e3fcce...7cfde8289730).
 
 ### Fixed
 - Matching (`/match`, OpenRefine reconciliation) of a name with a number too long for an int at the start of an

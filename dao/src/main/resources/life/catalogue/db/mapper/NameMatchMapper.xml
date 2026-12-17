@@ -65,6 +65,12 @@
     )
   </delete>
 
+  <delete id="deleteOrphanTableNames" parameterType="map">
+    DELETE FROM name_match nm
+    USING _orphan_name o
+    WHERE nm.dataset_key=#{datasetKey} AND nm.name_id=o.id
+  </delete>
+
   <delete id="deleteByTemp" parameterType="map">
     DELETE FROM name_match
     USING _tmp_nu tmp

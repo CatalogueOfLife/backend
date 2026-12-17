@@ -5,13 +5,16 @@ import life.catalogue.api.model.*;
 import life.catalogue.api.vocab.NomRelType;
 import life.catalogue.api.vocab.Users;
 import life.catalogue.db.mapper.NameMapper;
+import life.catalogue.db.mapper.NameMatchMapper;
 import life.catalogue.db.mapper.NameRelationMapper;
+import life.catalogue.db.mapper.TypeMaterialMapper;
 import life.catalogue.es.indexing.NameUsageIndexService;
 import life.catalogue.junit.SqlSessionFactoryRule;
 import life.catalogue.matching.nidx.NameIndexFactory;
 
 import java.util.*;
 
+import org.apache.ibatis.session.SqlSession;
 import org.junit.Assert;
 import org.junit.Test;
 
@@ -128,6 +131,60 @@ public class NameDaoTest extends DaoTestBase {
     assertEquals(Set.of(names.get(1), names.get(3), names.get(4)), Set.copyOf(upMatch(dao.homotypicGroup(DSID.of(n.getDatasetKey(), "n2")))));
     assertEquals(Set.of(names.get(6)), Set.copyOf(upMatch(dao.homotypicGroup(DSID.of(n.getDatasetKey(), "n5")))));
     assertEquals(Collections.emptySet(), Set.copyOf(upMatch(dao.homotypicGroup(DSID.of(n.getDatasetKey(), "n7")))));
+  }
+
+  /**
+   * The matches, relations and type material of orphan names are removed before the names,
+   * so orphan removal also works with the immediate foreign keys prod had, which failed XRelease 672 of COL.
+   */
+  @Test
+  public void deleteOrphansWithImmediateForeignKeys() throws Exception {
+    final Name n1 = TestEntityGenerator.NAME1;
+    final int dk = n1.getDatasetKey();
+    final int relsBefore = dao.relations(n1, false).size();
+    final int inverseRelsBefore = dao.relations(n1, true).size();
+    // created with a names index match
+    Name o1 = TestEntityGenerator.newName("orphan1");
+    dao.create(o1, Users.IMPORTER);
+    Name o2 = TestEntityGenerator.newName("orphan2");
+    dao.create(o2, Users.IMPORTER);
+
+    NameRelationMapper nrm = mapper(NameRelationMapper.class);
+    NameRelation rel = new NameRelation();
+    rel.applyUser(Users.IMPORTER);
+    rel.setDatasetKey(dk);
+    rel.setType(NomRelType.BASIONYM);
+    rel.setNameId(n1.getId());
+    rel.setRelatedNameId(o1.getId());
+    nrm.create(rel);
+    rel.setNameId(o2.getId());
+    rel.setRelatedNameId(n1.getId());
+    nrm.create(rel);
+    TypeMaterial tm = TestEntityGenerator.newType(dk, o1.getId());
+    mapper(TypeMaterialMapper.class).create(tm);
+    commit();
+    Assert.assertNotNull(mapper(NameMatchMapper.class).get(o1));
+    assertEquals(relsBefore + 1, dao.relations(n1, false).size());
+    assertEquals(inverseRelsBefore + 1, dao.relations(n1, true).size());
+
+    try (SqlSession s = SqlSessionFactoryRule.getSqlSessionFactory().openSession(false)) {
+      try (var st = s.getConnection().createStatement()) {
+        st.execute("SET CONSTRAINTS ALL IMMEDIATE");
+      }
+      int cnt = NameDao.deleteOrphans(s, dk, null, Set.of(), Users.TESTER);
+      s.commit();
+      Assert.assertTrue(cnt >= 2);
+    }
+
+    var nm = mapper(NameMapper.class);
+    Assert.assertNull(nm.get(o1));
+    Assert.assertNull(nm.get(o2));
+    Assert.assertNotNull(nm.get(n1));
+    Assert.assertNull(mapper(NameMatchMapper.class).get(o1));
+    Assert.assertNull(mapper(NameMatchMapper.class).get(o2));
+    assertEquals(relsBefore, dao.relations(n1, false).size());
+    assertEquals(inverseRelsBefore, dao.relations(n1, true).size());
+    Assert.assertNull(mapper(TypeMaterialMapper.class).get(tm.getKey()));
   }
 
   @Test

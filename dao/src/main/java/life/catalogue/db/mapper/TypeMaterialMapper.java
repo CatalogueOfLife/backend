@@ -136,6 +136,13 @@ public interface TypeMaterialMapper extends CRUD<DSID<String>, TypeMaterial>,
 
   int deleteOrphanLinks(@Param("datasetKey") int datasetKey);
 
+  /**
+   * Deletes the links of type material to the names listed in the temporary table _orphan_name,
+   * see NameMapper.createOrphanTable. The type material itself goes with deleteOrphans once it has no name left.
+   * @return number of deleted links
+   */
+  int deleteOrphanTableNames(@Param("datasetKey") int datasetKey);
+
   int deleteOrphanSpecimens(@Param("datasetKey") int datasetKey, @Param("before") @Nullable LocalDateTime before);
 
   /**

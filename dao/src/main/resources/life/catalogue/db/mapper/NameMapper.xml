@@ -349,15 +349,31 @@
     WHERE dataset_key = #{key.datasetKey} AND id = #{key.id}
   </update>
 
-  <delete id="deleteOrphans" parameterType="map">
-    DELETE FROM name n
+  <!-- the orphan names of a dataset, see addOrphans -->
+  <update id="createOrphanTable">
+    CREATE TEMP TABLE _orphan_name (id text PRIMARY KEY) ON COMMIT DROP
+  </update>
+
+  <insert id="addOrphans" parameterType="map">
+    INSERT INTO _orphan_name
+    SELECT n.id FROM name n
     <include refid="orphanWhere"/>
-    AND dataset_key=#{datasetKey}
+    AND n.dataset_key=#{datasetKey}
     <if test="keepStatus != null and !keepStatus.isEmpty()">
       AND (n.sector_key IS NULL OR n.nom_status IS NULL OR n.nom_status NOT IN
         <foreach item="st" collection="keepStatus" open="(" separator="," close=")">#{st}::NOMSTATUS</foreach>
       )
     </if>
+  </insert>
+
+  <update id="analyzeOrphanTable">
+    ANALYZE _orphan_name
+  </update>
+
+  <delete id="deleteOrphanTableNames" parameterType="map">
+    DELETE FROM name n
+    USING _orphan_name o
+    WHERE n.dataset_key=#{datasetKey} AND n.id=o.id
   </delete>
 
   <!-- bare names with a sector key and one of the given status -->

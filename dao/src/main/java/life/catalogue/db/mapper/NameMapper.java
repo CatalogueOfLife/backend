@@ -99,24 +99,34 @@ public interface NameMapper extends CRUD<DSID<String>, Name>, DatasetProcessable
   void updateVerbatimSourceKey(@Param("key") DSID<String> key, @Param("vsKey") Integer verbatimSourceKey);
 
   /**
-   * Deletes all names that do not have at least one name usage, i.e. remove all bare names.
-   * @param datasetKey the datasetKey to restrict the deletion to
-   * @param before optional timestamp to restrict deletions to orphans before the given time
-   * @return number of deleted names
+   * Creates the temporary table _orphan_name of name ids, dropped on commit.
+   * Fill it with addOrphans and delete what refers to the names before the names themselves with deleteOrphanTableNames,
+   * so it works with immediate foreign keys too.
    */
-  default int deleteOrphans(int datasetKey, @Nullable LocalDateTime before) {
-    return deleteOrphans(datasetKey, before, null);
-  }
+  void createOrphanTable();
 
   /**
-   * Deletes all names that do not have at least one name usage, i.e. remove all bare names,
+   * Adds all names without a single name usage, i.e. all bare names, to the temporary table _orphan_name,
    * but spares the bare names a sector sync copied: those with a sector key and one of the given nomenclatural status.
+   * @param datasetKey the datasetKey to restrict the orphans to
+   * @param before optional timestamp to restrict the orphans to names last modified before the given time
    * @param keepStatus the status of the sector bare names to keep, e.g. BareName.UNAVAILABLE_STATUS. Null or empty keeps none
+   * @return number of orphan names added
+   */
+  int addOrphans(@Param("datasetKey") int datasetKey,
+                 @Param("before") @Nullable LocalDateTime before,
+                 @Param("keepStatus") @Nullable Collection<NomStatus> keepStatus);
+
+  /**
+   * Gives the planner statistics of the temporary table _orphan_name.
+   */
+  void analyzeOrphanTable();
+
+  /**
+   * Deletes the names listed in the temporary table _orphan_name.
    * @return number of deleted names
    */
-  int deleteOrphans(@Param("datasetKey") int datasetKey,
-                    @Param("before") @Nullable LocalDateTime before,
-                    @Param("keepStatus") @Nullable Collection<NomStatus> keepStatus);
+  int deleteOrphanTableNames(@Param("datasetKey") int datasetKey);
 
   /**
    * @return true if the dataset holds a bare name with one of the given status

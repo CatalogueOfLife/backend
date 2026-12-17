@@ -11,6 +11,18 @@ and done it manually. So we can as well log changes here.
 
 ### PROD changes
 
+#### 2026-12-17 name match key to names deferred
+Prod had the foreign key of `name_match` to `name` as `DEFERRABLE INITIALLY IMMEDIATE`, not deferred as `dbschema.sql`
+declares it, and XRelease 672 of COL failed on it when removing the orphan names of its temporary project, which then
+still had their matches. `NameDao.deleteOrphans` now deletes matches, relations and type material links before the
+names, so it works either way. Run on prod on 2026-12-17; check that every trigger of the key reports `tginitdeferred`:
+```sql
+ALTER TABLE name_match ALTER CONSTRAINT name_match_dataset_key_name_id_fkey DEFERRABLE INITIALLY DEFERRED;
+SELECT t.tgrelid::regclass, c.conname, t.tginitdeferred
+FROM pg_trigger t JOIN pg_constraint c ON c.oid = t.tgconstraint
+WHERE c.conname LIKE 'name_match_dataset_key_name_id_fkey%';
+```
+
 #### 2026-12-07 numeral and umlaut spelling variants
 Extended releases write out numerals in the epithets of merged zoological names, e.g. Libellula 4-maculata becomes
 Libellula quadrimaculata, and flag them with a new issue, see data#1916. Run before the deploy:

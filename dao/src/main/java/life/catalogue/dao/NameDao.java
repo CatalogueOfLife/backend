@@ -20,6 +20,7 @@ import org.apache.ibatis.session.SqlSessionFactory;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+import com.google.common.annotations.VisibleForTesting;
 import com.google.common.base.Preconditions;
 
 import jakarta.validation.Validator;
@@ -141,20 +142,50 @@ public class NameDao extends SectorEntityDao<Name, NameMapper> {
     LOG.info("Remove orphaned names data from dataset {}{}", datasetKey,
       keepUnavailable ? ", keeping the unavailable bare names of sectors" : "");
     try (SqlSession session = factory.openSession(false)) {
-      cnt = session.getMapper(NameMapper.class).deleteOrphans(datasetKey, before, keepStatus);
-      LOG.info("Removed {} orphan names from dataset {} by user {}", cnt, datasetKey, userKey);
-      // also remove orphaned name relations and type material in the same session to not break the FK constraints
-      int cnt2 = session.getMapper(NameRelationMapper.class).deleteOrphans(datasetKey, before);
-      LOG.info("Removed {} orphan name relations from dataset {} by user {}", cnt2, datasetKey, userKey);
-      cnt2 = session.getMapper(TypeMaterialMapper.class).deleteOrphans(datasetKey, before);
-      LOG.info("Removed {} orphan type materials from dataset {} by user {}", cnt2, datasetKey, userKey);
-      cnt2 = session.getMapper(NameMatchMapper.class).deleteOrphans(datasetKey);
-      LOG.info("Removed {} orphan name matches from dataset {} by user {}", cnt2, datasetKey, userKey);
+      cnt = deleteOrphans(session, datasetKey, before, keepStatus, userKey);
       session.commit();
     }
     // also remove from ES
     int cnt2 = indexService.deleteBareNames(datasetKey, keepStatus);
     LOG.info("Removed {} bare names from ES index for dataset {}", cnt2, datasetKey);
+    return cnt;
+  }
+
+  /**
+   * Deletes the orphan names of a dataset in the given transaction, the matches, relations and type material links
+   * of each name before the name itself: prod has foreign keys that are checked immediately, not deferred as
+   * dbschema.sql declares them, see XRelease 672 of COL. The orphans are found once, as the anti join on the usages
+   * is the expensive part. Afterwards the matches, relations and type material that were already dangling are removed
+   * too, as prod lacks most foreign keys on the partitioned tables.
+   *
+   * @return number of deleted names
+   */
+  @VisibleForTesting
+  static int deleteOrphans(SqlSession session, int datasetKey, @Nullable LocalDateTime before, Set<NomStatus> keepStatus, int userKey) {
+    var nm = session.getMapper(NameMapper.class);
+    var nrm = session.getMapper(NameRelationMapper.class);
+    var tmm = session.getMapper(TypeMaterialMapper.class);
+    var nmm = session.getMapper(NameMatchMapper.class);
+
+    nm.createOrphanTable();
+    final int orphans = nm.addOrphans(datasetKey, before, keepStatus);
+    nm.analyzeOrphanTable();
+    LOG.info("Found {} orphan names in dataset {}", orphans, datasetKey);
+
+    int matches = nmm.deleteOrphanTableNames(datasetKey);
+    int rels = nrm.deleteOrphanTableNames(datasetKey);
+    int types = tmm.deleteOrphanTableNames(datasetKey);
+    LOG.info("Removed {} name matches, {} name relations and {} type material links of orphan names from dataset {}",
+      matches, rels, types, datasetKey);
+    final int cnt = nm.deleteOrphanTableNames(datasetKey);
+    LOG.info("Removed {} orphan names from dataset {} by user {}", cnt, datasetKey, userKey);
+
+    // what was dangling already
+    rels = nrm.deleteOrphans(datasetKey, before);
+    types = tmm.deleteOrphans(datasetKey, before);
+    matches = nmm.deleteOrphans(datasetKey);
+    LOG.info("Removed {} dangling name relations, {} type materials without names and {} dangling name matches from dataset {}",
+      rels, types, matches, datasetKey);
     return cnt;
   }
 

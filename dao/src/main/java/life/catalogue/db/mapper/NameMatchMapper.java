@@ -71,4 +71,10 @@ public interface NameMatchMapper extends MatchMapper, CopyDataset, NameProcessab
    */
   List<LabelCount> labelCounts(@Param("indexId") int indexId);
 
+  /**
+   * Deletes the matches of the names listed in the temporary table _orphan_name, see NameMapper.createOrphanTable.
+   * @return number of deleted matches
+   */
+  int deleteOrphanTableNames(@Param("datasetKey") int datasetKey);
+
 }

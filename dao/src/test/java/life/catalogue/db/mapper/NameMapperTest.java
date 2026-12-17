@@ -209,14 +209,20 @@ public class NameMapperTest extends CRUDDatasetScopedStringTestBase<Name, NameMa
     commit();
     assertNotNull(nameMapper.get(n2.getKey()));
 
-    int dels = nameMapper.deleteOrphans(n1.getDatasetKey(), bFirst);
+    // the temp table is dropped on commit
+    nameMapper.createOrphanTable();
+    assertEquals(1, nameMapper.addOrphans(n1.getDatasetKey(), bFirst, null));
+    nameMapper.analyzeOrphanTable();
+    int dels = nameMapper.deleteOrphanTableNames(n1.getDatasetKey());
     assertEquals(1, dels);
     commit();
     // should still be there
     assertNotNull(nameMapper.get(n1.getKey()));
     assertNotNull(nameMapper.get(n2.getKey()));
 
-    dels = nameMapper.deleteOrphans(n1.getDatasetKey(), null);
+    nameMapper.createOrphanTable();
+    assertEquals(2, nameMapper.addOrphans(n1.getDatasetKey(), null, null));
+    dels = nameMapper.deleteOrphanTableNames(n1.getDatasetKey());
     assertEquals(2, dels);
     commit();
     // all should be gone now

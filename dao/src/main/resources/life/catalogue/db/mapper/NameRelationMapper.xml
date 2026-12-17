@@ -258,6 +258,12 @@
     AND r.dataset_key=#{datasetKey}
   </delete>
 
+  <delete id="deleteOrphanTableNames" parameterType="map">
+    DELETE FROM name_rel r
+    WHERE r.dataset_key=#{datasetKey}
+      AND (r.name_id IN (SELECT id FROM _orphan_name) OR r.related_name_id IN (SELECT id FROM _orphan_name))
+  </delete>
+
   <select id="entityExists" parameterType="map" resultType="boolean">
     SELECT EXISTS (
       SELECT TRUE FROM name_rel WHERE dataset_key=#{datasetKey}

@@ -90,4 +90,11 @@ public interface NameRelationMapper extends Create<NameRelation>,
    * @return number of deleted name relations
    */
   int deleteOrphans(@Param("datasetKey") int datasetKey, @Param("before") @Nullable LocalDateTime before);
+
+  /**
+   * Deletes all relations from or to the names listed in the temporary table _orphan_name,
+   * see NameMapper.createOrphanTable.
+   * @return number of deleted name relations
+   */
+  int deleteOrphanTableNames(@Param("datasetKey") int datasetKey);
 }
