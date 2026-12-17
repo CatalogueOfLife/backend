@@ -8,7 +8,6 @@ import org.gbif.api.vocabulary.NomenclaturalStatus;
 import org.gbif.nameparser.api.NameType;
 import org.gbif.nameparser.api.Rank;
 
-import java.time.LocalDateTime;
 import java.util.Collection;
 import java.util.List;
 import java.util.Set;
@@ -109,12 +108,10 @@ public interface NameMapper extends CRUD<DSID<String>, Name>, DatasetProcessable
    * Adds all names without a single name usage, i.e. all bare names, to the temporary table _orphan_name,
    * but spares the bare names a sector sync copied: those with a sector key and one of the given nomenclatural status.
    * @param datasetKey the datasetKey to restrict the orphans to
-   * @param before optional timestamp to restrict the orphans to names last modified before the given time
    * @param keepStatus the status of the sector bare names to keep, e.g. BareName.UNAVAILABLE_STATUS. Null or empty keeps none
    * @return number of orphan names added
    */
   int addOrphans(@Param("datasetKey") int datasetKey,
-                 @Param("before") @Nullable LocalDateTime before,
                  @Param("keepStatus") @Nullable Collection<NomStatus> keepStatus);
 
   /**
@@ -151,7 +148,6 @@ public interface NameMapper extends CRUD<DSID<String>, Name>, DatasetProcessable
                             @Param("status") Collection<NomStatus> status);
 
   List<Name> listOrphans(@Param("datasetKey") int datasetKey,
-                         @Param("before") @Nullable LocalDateTime before,
                          @Param("page") Page page);
 
   class NameSearchRequest {

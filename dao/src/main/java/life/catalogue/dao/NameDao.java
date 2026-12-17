@@ -8,7 +8,6 @@ import life.catalogue.db.mapper.*;
 import life.catalogue.es.indexing.NameUsageIndexService;
 import life.catalogue.matching.nidx.NameIndex;
 
-import java.time.LocalDateTime;
 import java.util.Collections;
 import java.util.List;
 import java.util.Set;
@@ -113,36 +112,36 @@ public class NameDao extends SectorEntityDao<Name, NameMapper> {
     return null;
   }
 
-  public ResultPage<Name> listOrphans(int datasetKey, @Nullable LocalDateTime before, @Nullable Page page) {
+  public ResultPage<Name> listOrphans(int datasetKey, @Nullable Page page) {
     Page p = page == null ? new Page() : page;
     try (SqlSession session = factory.openSession()) {
       NameMapper nm = session.getMapper(NameMapper.class);
-      List<Name> result = nm.listOrphans(datasetKey, before, p);
+      List<Name> result = nm.listOrphans(datasetKey, p);
       return new ResultPage<>(p, result, () -> page.getLimit()+1);
     }
   }
 
-  public int deleteOrphans(int datasetKey, @Nullable LocalDateTime before, int userKey) {
+  public int deleteOrphans(int datasetKey, int userKey) {
     // a project that copies the unavailable bare names of its sources keeps them, they belong to a sector
     final boolean keepUnavailable;
     try (SqlSession session = factory.openSession()) {
       var settings = session.getMapper(DatasetMapper.class).getSettings(datasetKey);
       keepUnavailable = settings != null && settings.isEnabled(Setting.UNAVAILABLE_BARE_NAMES);
     }
-    return deleteOrphans(datasetKey, before, userKey, keepUnavailable);
+    return deleteOrphans(datasetKey, userKey, keepUnavailable);
   }
 
   /**
    * @param keepUnavailable if true the unavailable bare names a sector sync copied are kept,
    *                        see Setting.UNAVAILABLE_BARE_NAMES and BareName.UNAVAILABLE_STATUS
    */
-  public int deleteOrphans(int datasetKey, @Nullable LocalDateTime before, int userKey, boolean keepUnavailable) {
+  public int deleteOrphans(int datasetKey, int userKey, boolean keepUnavailable) {
     final int cnt;
     final Set<NomStatus> keepStatus = keepUnavailable ? BareName.UNAVAILABLE_STATUS : Set.of();
     LOG.info("Remove orphaned names data from dataset {}{}", datasetKey,
       keepUnavailable ? ", keeping the unavailable bare names of sectors" : "");
     try (SqlSession session = factory.openSession(false)) {
-      cnt = deleteOrphans(session, datasetKey, before, keepStatus, userKey);
+      cnt = deleteOrphans(session, datasetKey, keepStatus, userKey);
       session.commit();
     }
     // also remove from ES
@@ -161,14 +160,14 @@ public class NameDao extends SectorEntityDao<Name, NameMapper> {
    * @return number of deleted names
    */
   @VisibleForTesting
-  static int deleteOrphans(SqlSession session, int datasetKey, @Nullable LocalDateTime before, Set<NomStatus> keepStatus, int userKey) {
+  static int deleteOrphans(SqlSession session, int datasetKey, Set<NomStatus> keepStatus, int userKey) {
     var nm = session.getMapper(NameMapper.class);
     var nrm = session.getMapper(NameRelationMapper.class);
     var tmm = session.getMapper(TypeMaterialMapper.class);
     var nmm = session.getMapper(NameMatchMapper.class);
 
     nm.createOrphanTable();
-    final int orphans = nm.addOrphans(datasetKey, before, keepStatus);
+    final int orphans = nm.addOrphans(datasetKey, keepStatus);
     nm.analyzeOrphanTable();
     LOG.info("Found {} orphan names in dataset {}", orphans, datasetKey);
 
@@ -181,8 +180,8 @@ public class NameDao extends SectorEntityDao<Name, NameMapper> {
     LOG.info("Removed {} orphan names from dataset {} by user {}", cnt, datasetKey, userKey);
 
     // what was dangling already
-    rels = nrm.deleteOrphans(datasetKey, before);
-    types = tmm.deleteOrphans(datasetKey, before);
+    rels = nrm.deleteOrphans(datasetKey);
+    types = tmm.deleteOrphans(datasetKey);
     matches = nmm.deleteOrphans(datasetKey);
     LOG.info("Removed {} dangling name relations, {} type materials without names and {} dangling name matches from dataset {}",
       rels, types, matches, datasetKey);

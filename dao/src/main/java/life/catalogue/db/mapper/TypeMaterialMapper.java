@@ -7,12 +7,10 @@ import life.catalogue.api.model.TypifiedName;
 import life.catalogue.db.*;
 import life.catalogue.db.NameBatchable;
 
-import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Objects;
 import java.util.stream.Collectors;
 
-import javax.annotation.Nullable;
 
 import org.apache.ibatis.annotations.Param;
 
@@ -126,12 +124,11 @@ public interface TypeMaterialMapper extends CRUD<DSID<String>, TypeMaterial>,
   /**
    * Deletes all name links to missing names and then all type materials that have no linked name.
    * @param datasetKey the datasetKey to restrict the deletion to
-   * @param before optional timestamp to restrict deletions to orphans before the given time
    * @return number of deleted type material records
    */
-  default int deleteOrphans(int datasetKey, @Nullable LocalDateTime before) {
+  default int deleteOrphans(int datasetKey) {
     deleteOrphanLinks(datasetKey);
-    return deleteOrphanSpecimens(datasetKey, before);
+    return deleteOrphanSpecimens(datasetKey);
   }
 
   int deleteOrphanLinks(@Param("datasetKey") int datasetKey);
@@ -143,7 +140,7 @@ public interface TypeMaterialMapper extends CRUD<DSID<String>, TypeMaterial>,
    */
   int deleteOrphanTableNames(@Param("datasetKey") int datasetKey);
 
-  int deleteOrphanSpecimens(@Param("datasetKey") int datasetKey, @Param("before") @Nullable LocalDateTime before);
+  int deleteOrphanSpecimens(@Param("datasetKey") int datasetKey);
 
   /**
    * @return true if there is at least one type material record in the given dataset

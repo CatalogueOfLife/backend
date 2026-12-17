@@ -249,9 +249,6 @@
     WHERE r.dataset_key=#{datasetKey} AND NOT EXISTS (
       SELECT TRUE FROM ref_fks rfk WHERE r.id=rfk.id
     )
-    <if test="before!=null">
-      AND r.modified &lt; #{before}
-    </if>
   </sql>
 
   <delete id="deleteOrphans" parameterType="map">

@@ -6,11 +6,9 @@ import life.catalogue.api.model.Reference;
 import life.catalogue.api.search.ReferenceSearchRequest;
 import life.catalogue.db.*;
 
-import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Set;
 
-import javax.annotation.Nullable;
 
 import org.apache.ibatis.annotations.Param;
 
@@ -45,12 +43,10 @@ public interface ReferenceMapper extends CRUD<DSID<String>, Reference>, DatasetP
 	/**
 	 * Deletes all references that have no foreign key pointing to them from any of the other tables.
 	 * @param datasetKey the datasetKey to restrict the deletion to
-	 * @param before optional timestamp to restrict deletions to orphans before the given time
 	 * @return number of deleted references
 	 */
-	int deleteOrphans(@Param("datasetKey") int datasetKey, @Param("before") @Nullable LocalDateTime before);
+	int deleteOrphans(@Param("datasetKey") int datasetKey);
 
 	List<Reference> listOrphans(@Param("datasetKey") int datasetKey,
-							    @Param("before") @Nullable LocalDateTime before,
 							    @Param("page") Page page);
 }

@@ -10,9 +10,7 @@ import life.catalogue.api.vocab.NomStatus;
 
 import org.gbif.nameparser.api.Rank;
 
-import java.time.LocalDateTime;
 import java.util.List;
-import java.util.concurrent.TimeUnit;
 
 import org.junit.Before;
 import org.junit.Test;
@@ -192,15 +190,12 @@ public class NameMapperTest extends CRUDDatasetScopedStringTestBase<Name, NameMa
 
   @Test
   public void deleteOrphans() throws Exception {
-    LocalDateTime bFirst = LocalDateTime.now();
-    TimeUnit.SECONDS.sleep(1);
     Name n1 = TestEntityGenerator.newName("n1");
     TestEntityGenerator.nullifyDate(n1);
     nameMapper.create(n1);
     commit();
     assertNotNull(nameMapper.get(n1.getKey()));
 
-    TimeUnit.SECONDS.sleep(1);
     removeNameRelated(n1.getDatasetKey());
 
     Name n2 = TestEntityGenerator.newName("n2");
@@ -209,21 +204,12 @@ public class NameMapperTest extends CRUDDatasetScopedStringTestBase<Name, NameMa
     commit();
     assertNotNull(nameMapper.get(n2.getKey()));
 
-    // the temp table is dropped on commit
+    // the temp table is dropped on commit. The apple data has one orphan name of its own
     nameMapper.createOrphanTable();
-    assertEquals(1, nameMapper.addOrphans(n1.getDatasetKey(), bFirst, null));
+    assertEquals(3, nameMapper.addOrphans(n1.getDatasetKey(), null));
     nameMapper.analyzeOrphanTable();
     int dels = nameMapper.deleteOrphanTableNames(n1.getDatasetKey());
-    assertEquals(1, dels);
-    commit();
-    // should still be there
-    assertNotNull(nameMapper.get(n1.getKey()));
-    assertNotNull(nameMapper.get(n2.getKey()));
-
-    nameMapper.createOrphanTable();
-    assertEquals(2, nameMapper.addOrphans(n1.getDatasetKey(), null, null));
-    dels = nameMapper.deleteOrphanTableNames(n1.getDatasetKey());
-    assertEquals(2, dels);
+    assertEquals(3, dels);
     commit();
     // all should be gone now
     assertNull(nameMapper.get(n1.getKey()));
@@ -232,18 +218,15 @@ public class NameMapperTest extends CRUDDatasetScopedStringTestBase<Name, NameMa
 
   @Test
   public void listOrphans() throws Exception {
-    LocalDateTime bFirst = LocalDateTime.now();
-    TimeUnit.SECONDS.sleep(1);
+    // the apple data has one orphan name of its own
+    assertEquals(1, nameMapper.listOrphans(DATASET11.getKey(), new Page()).size());
 
     Name n = TestEntityGenerator.newName("n1");
     nameMapper.create(n);
     nameMapper.create(TestEntityGenerator.newName("n2"));
     commit();
 
-    List<Name> dels = nameMapper.listOrphans(n.getDatasetKey(), bFirst, new Page());
-    assertEquals(1, dels.size());
-
-    dels = nameMapper.listOrphans(n.getDatasetKey(), null, new Page());
+    List<Name> dels = nameMapper.listOrphans(n.getDatasetKey(), new Page());
     assertEquals(3, dels.size());
   }
   

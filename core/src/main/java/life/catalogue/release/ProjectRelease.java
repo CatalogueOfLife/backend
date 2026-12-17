@@ -280,8 +280,8 @@ public class ProjectRelease extends AbstractProjectCopy {
   void removeOrphans(int dKey) throws InterruptedException {
     checkIfCancelled();
     final LocalDateTime start = LocalDateTime.now();
-    nDao.deleteOrphans(dKey, null, user, settings.isEnabled(Setting.UNAVAILABLE_BARE_NAMES));
-    rDao.deleteOrphans(dKey, null, user);
+    nDao.deleteOrphans(dKey, user, settings.isEnabled(Setting.UNAVAILABLE_BARE_NAMES));
+    rDao.deleteOrphans(dKey, user);
     vDao.deleteOrphans(dKey, user);
     DateUtils.logDuration(LOG, "Removing orphans", start);
   }

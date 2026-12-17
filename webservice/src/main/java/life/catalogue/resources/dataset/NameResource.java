@@ -15,7 +15,6 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import io.dropwizard.auth.Auth;
-import io.dropwizard.jersey.jsr310.LocalDateTimeParam;
 import jakarta.annotation.security.RolesAllowed;
 import jakarta.validation.Valid;
 import jakarta.ws.rs.*;
@@ -76,9 +75,8 @@ public class NameResource extends AbstractDatasetScopedResource<String, Name, Na
   @GET
   @Path("orphans")
   public ResultPage<Name> listOrphans(@PathParam("key") int datasetKey,
-                                      @QueryParam("before") LocalDateTimeParam before,
                                       @Valid @BeanParam Page page) {
-    return dao.listOrphans(datasetKey, before==null ? null : before.get(), page);
+    return dao.listOrphans(datasetKey, page);
   }
 
   @DELETE
@@ -86,8 +84,7 @@ public class NameResource extends AbstractDatasetScopedResource<String, Name, Na
   @ProjectOnly
   @RolesAllowed({Roles.ADMIN, Roles.EDITOR})
   public int delete(@PathParam("key") int datasetKey,
-                    @QueryParam("before") LocalDateTimeParam before,
                     @Auth User user) {
-    return dao.deleteOrphans(datasetKey, before==null ? null : before.get(), user.getKey());
+    return dao.deleteOrphans(datasetKey, user.getKey());
   }
 }

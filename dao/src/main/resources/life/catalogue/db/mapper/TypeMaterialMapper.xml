@@ -251,9 +251,6 @@
   <delete id="deleteOrphanSpecimens" parameterType="map">
     DELETE FROM type_material t
     WHERE NOT EXISTS (SELECT NULL FROM type_material_name tn WHERE tn.dataset_key=t.dataset_key AND tn.type_material_id = t.id)
-    <if test="before!=null">
-      AND t.modified &lt; #{before}
-    </if>
     AND t.dataset_key=#{datasetKey}
   </delete>
 

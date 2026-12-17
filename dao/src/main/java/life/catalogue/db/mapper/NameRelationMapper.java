@@ -7,11 +7,9 @@ import life.catalogue.api.vocab.NomRelType;
 import life.catalogue.db.*;
 import life.catalogue.db.NameBatchable;
 
-import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Set;
 
-import javax.annotation.Nullable;
 
 import org.apache.ibatis.annotations.Param;
 
@@ -86,10 +84,9 @@ public interface NameRelationMapper extends Create<NameRelation>,
   /**
    * Deletes all name relations that have no or broken links to a name or related name.
    * @param datasetKey the datasetKey to restrict the deletion to
-   * @param before optional timestamp to restrict deletions to orphans before the given time
    * @return number of deleted name relations
    */
-  int deleteOrphans(@Param("datasetKey") int datasetKey, @Param("before") @Nullable LocalDateTime before);
+  int deleteOrphans(@Param("datasetKey") int datasetKey);
 
   /**
    * Deletes all relations from or to the names listed in the temporary table _orphan_name,

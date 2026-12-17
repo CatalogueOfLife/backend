@@ -6,7 +6,6 @@ import life.catalogue.common.csl.CslUtil;
 import life.catalogue.db.mapper.ReferenceMapper;
 import life.catalogue.metadata.DoiResolver;
 
-import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
@@ -108,19 +107,19 @@ public class ReferenceDao extends SectorEntityDao<Reference, ReferenceMapper> {
     }
   }
 
-  public ResultPage<Reference> listOrphans(int datasetKey, LocalDateTime before, Page page) {
+  public ResultPage<Reference> listOrphans(int datasetKey, Page page) {
     Page p = page == null ? new Page() : page;
     try (SqlSession session = factory.openSession()) {
       ReferenceMapper nm = session.getMapper(ReferenceMapper.class);
-      List<Reference> result = nm.listOrphans(datasetKey, before, p);
+      List<Reference> result = nm.listOrphans(datasetKey, p);
       return new ResultPage<>(p, result, () -> page.getLimit()+1);
     }
   }
 
-  public int deleteOrphans(int datasetKey, @Nullable LocalDateTime before, int userKey) {
+  public int deleteOrphans(int datasetKey, int userKey) {
     LOG.info("Remove orphaned references from dataset {}", datasetKey);
     try (SqlSession session = factory.openSession()) {
-      int cnt = session.getMapper(ReferenceMapper.class).deleteOrphans(datasetKey, before);
+      int cnt = session.getMapper(ReferenceMapper.class).deleteOrphans(datasetKey);
       session.commit();
       LOG.info("Remove {} orphan references from dataset {} by user {}", cnt, datasetKey, userKey);
       return cnt;

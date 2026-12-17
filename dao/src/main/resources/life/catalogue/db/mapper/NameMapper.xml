@@ -338,9 +338,6 @@
       FROM name_usage u
       WHERE n.id = u.name_id AND n.dataset_key=u.dataset_key
     )
-    <if test="before!=null">
-      AND n.modified &lt; #{before}
-    </if>
   </sql>
 
   <update id="updateVerbatimSourceKey" parameterType="map">

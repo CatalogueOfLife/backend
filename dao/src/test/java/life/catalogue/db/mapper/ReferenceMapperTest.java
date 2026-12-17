@@ -11,8 +11,6 @@ import life.catalogue.api.search.VernacularSearchRequest;
 import life.catalogue.api.vocab.Datasets;
 import life.catalogue.api.vocab.Issue;
 
-import java.time.LocalDateTime;
-import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
@@ -76,33 +74,26 @@ public class ReferenceMapperTest extends CRUDDatasetScopedStringTestBase<Referen
 
   @Test
   public void deleteOrphans() throws Exception {
-    LocalDateTime before = LocalDateTime.of(2019,3,21,21,8);
     Reference r = newReference();
     mapper().create(r);
     commit();
 
     assertNotNull(mapper().get(r));
-    mapper().deleteOrphans(r.getDatasetKey(), before);
-    commit();
-
-    assertNotNull(mapper().get(r));
-    mapper().deleteOrphans(r.getDatasetKey(), null);
+    mapper().deleteOrphans(r.getDatasetKey());
     assertNull(mapper().get(r));
   }
 
   @Test
   public void listOrphans() throws Exception {
-    LocalDateTime bFirst = LocalDateTime.now().minus(1, ChronoUnit.MILLIS);
+    // the apple data has one orphan reference of its own
+    assertEquals(1, mapper().listOrphans(DATASET11.getKey(), new Page()).size());
 
     Reference r = newReference();
     mapper().create(r);
     mapper().create(newReference());
     commit();
 
-    List<Reference> dels = mapper().listOrphans(r.getDatasetKey(), bFirst, new Page());
-    assertEquals(1, dels.size());
-
-    dels = mapper().listOrphans(r.getDatasetKey(), null, new Page());
+    List<Reference> dels = mapper().listOrphans(r.getDatasetKey(), new Page());
     assertEquals(3, dels.size());
   }
 

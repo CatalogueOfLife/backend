@@ -171,7 +171,7 @@ public class NameDaoTest extends DaoTestBase {
       try (var st = s.getConnection().createStatement()) {
         st.execute("SET CONSTRAINTS ALL IMMEDIATE");
       }
-      int cnt = NameDao.deleteOrphans(s, dk, null, Set.of(), Users.TESTER);
+      int cnt = NameDao.deleteOrphans(s, dk, Set.of(), Users.TESTER);
       s.commit();
       Assert.assertTrue(cnt >= 2);
     }

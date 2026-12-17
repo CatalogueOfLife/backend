@@ -129,12 +129,12 @@ public class TypeMaterialMapperTest extends CRUDEntityTestBase<DSID<String>, Typ
     mapper().create(tm2);
     commit();
     // all names exist
-    assertEquals(0, mapper().deleteOrphans(datasetKey, null));
+    assertEquals(0, mapper().deleteOrphans(datasetKey));
 
     // a specimen without names is an orphan
     mapper().deleteNames(tm2);
     commit();
-    assertEquals(1, mapper().deleteOrphans(datasetKey, null));
+    assertEquals(1, mapper().deleteOrphans(datasetKey));
     commit();
     assertNull(mapper().get(tm2.getKey()));
     assertEquals(2, mapper().get(tm.getKey()).getNames().size());

@@ -31,9 +31,10 @@ of the first deploy and the commit of the last.
 
 ## Not yet in production
 
-### Fixed
-- *(editors)* `DELETE /dataset/{key}/name/orphans?before=` deletes the name relations of every orphan name it deletes,
-  also those edited after `before`. They were left behind pointing to the deleted name.
+### Breaking
+- *(editors)* `GET` and `DELETE` of `/dataset/{key}/name/orphans` and `/dataset/{key}/reference/orphans` no longer take
+  the parameter `before`, which limited them to orphans last modified before a given time. Neither the ChecklistBank
+  UI nor any other client in the request logs used it. A request that still sends it lists or deletes all orphans.
 
 ## 2026-12-14 · 828b54f
 Live since 2026-12-14 13:11 UTC. Diff:

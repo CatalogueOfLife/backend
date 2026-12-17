@@ -112,7 +112,7 @@ public class SectorSyncUnavailableNamesIT extends SectorSyncTestBase {
 
   static List<Name> bareNames() {
     try (SqlSession session = SqlSessionFactoryRule.getSqlSessionFactory().openSession(true)) {
-      return session.getMapper(NameMapper.class).listOrphans(Datasets.COL, null, new Page(0, 100));
+      return session.getMapper(NameMapper.class).listOrphans(Datasets.COL, new Page(0, 100));
     }
   }
 
@@ -280,13 +280,13 @@ public class SectorSyncUnavailableNamesIT extends SectorSyncTestBase {
 
     var nDao = new NameDao(SqlSessionFactoryRule.getSqlSessionFactory(), NameUsageIndexService.passThru(), NameIndexFactory.passThru(),
       Validation.buildDefaultValidatorFactory().getValidator());
-    assertEquals(1, nDao.deleteOrphans(Datasets.COL, null, Users.TESTER, true));
+    assertEquals(1, nDao.deleteOrphans(Datasets.COL, Users.TESTER, true));
     assertBaseBareNames(membracidae);
     // the editor API passes no flag: the setting of the dataset decides
-    assertEquals(0, nDao.deleteOrphans(Datasets.COL, null, Users.TESTER));
+    assertEquals(0, nDao.deleteOrphans(Datasets.COL, Users.TESTER));
     assertBaseBareNames(membracidae);
 
-    assertEquals(BASE_BARE_NAMES.size(), nDao.deleteOrphans(Datasets.COL, null, Users.TESTER, false));
+    assertEquals(BASE_BARE_NAMES.size(), nDao.deleteOrphans(Datasets.COL, Users.TESTER, false));
     assertTrue(bareNames().isEmpty());
     // no match is left behind
     try (SqlSession session = SqlSessionFactoryRule.getSqlSessionFactory().openSession(true);

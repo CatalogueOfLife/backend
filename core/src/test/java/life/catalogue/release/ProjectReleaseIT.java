@@ -302,7 +302,7 @@ public class ProjectReleaseIT extends ProjectBaseIT {
 
   private static List<String> bareNameIds(int datasetKey) {
     try (SqlSession session = SqlSessionFactoryRule.getSqlSessionFactory().openSession(true)) {
-      return session.getMapper(NameMapper.class).listOrphans(datasetKey, null, new Page(0, 100)).stream()
+      return session.getMapper(NameMapper.class).listOrphans(datasetKey, new Page(0, 100)).stream()
         .map(Name::getId)
         .sorted()
         .toList();
