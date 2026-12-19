@@ -348,6 +348,7 @@ Key options loaded from the project's `XRELEASE_CONFIG` setting URI:
 | `removeEmptyGenera` | true | Remove genera with no species after merge |
 | `sourceDatasetExclusion` | null | Dataset keys to exclude from publisher sectors |
 | `baseSourceBareNames` | false | Temporary: read the unavailable bare names of the base release's sources before merging |
+| `unavailableNamesMaxRank` | `SPECIES` | Highest rank of the unavailable bare names that block merged names, all ranks if `null` |
 | `basionymExclusions` | empty | Epithet exclusions per group name (family, or family-less subfamily, tribe or genus) |
 
 Names and issues to exclude from the merges are not part of this config: they are sector profile settings
@@ -427,9 +428,19 @@ the bare name
 - belongs to another sector whose source is at least as trusted as the merged one (`SectorPriority`: attach and union
   sectors before merge sectors, those by priority),
 - has the same rank, and
-- has an equal authorship (`AuthorComparator`), or the merged name has none. An authorless name still gets through if
-  the source of the bare name also has an available name of the same names index id and rank, a homonym it cannot be
-  told apart from.
+- has an equal authorship (`AuthorComparator`) and, if both have a year, the same year, or the merged name has no
+  authorship. An author often validated his own nomen nudum a year or more later: *Ptychodus* Agassiz, 1836 does not
+  block *Ptychodus* Agassiz, 1837.
+
+Neither gets through if the source of the bare name also has an available name of the same names index id and rank:
+by the same author and year if the merged name has an authorship, otherwise any, a homonym an authorless name cannot
+be told apart from. IRMNG lists *Ptychodus* Agassiz, 1837 as accepted next to its nomina nuda of 1835 and 1836.
+
+The merges of an extended release only use the bare names of rank `unavailableNamesMaxRank` or below, species by
+default. Sources flag mostly genera as unavailable, often nomina nuda of genera that were validated later or names
+excluded from the group of the source, and a blocked genus takes all its species with it: a single nomen nudum of
+IRMNG removed the moth genus *Ypsolopha* Latreille, 1796 and its 94,000 GBIF occurrences from the draft XR 317066.
+Project syncs use all ranks.
 
 The taxon is skipped with its descendants and counted as `IgnoreReason.UNAVAILABLE_NAME` in the sector metrics, the
 descendants as `IGNORED_PARENT`. Synonyms and matches to existing usages are never blocked, and neither are attach and

@@ -41,6 +41,17 @@ public class XReleaseConfig extends ProjectReleaseConfig {
   public boolean baseSourceBareNames = false;
 
   /**
+   * The highest rank of the unavailable bare names that keep a merge from creating a taxon, all ranks if null.
+   * Bi- and trinomials by default: sources flag mostly uninomials as unavailable, often nomina nuda of genera validated
+   * later or names excluded from the group of the source, and a blocked genus takes all its species with it.
+   * Applies to the merges of the extended release only. It only has an effect if the project has the setting
+   * UNAVAILABLE_BARE_NAMES on.
+   * See https://github.com/CatalogueOfLife/backend/issues/1604
+   */
+  @Nullable
+  public Rank unavailableNamesMaxRank = Rank.SPECIES;
+
+  /**
    * Selected list of CLB dataset keys to exclude as sectors being created for aboves source publisher keys
    */
   public Set<Integer> sourceDatasetExclusion;

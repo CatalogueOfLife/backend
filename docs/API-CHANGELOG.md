@@ -31,6 +31,16 @@ of the first deploy and the commit of the last.
 
 ## Not yet in production
 
+### Changed
+- With the project setting `unavailable bare names`, an unavailable bare name no longer keeps a merge from creating a
+  name by the same author of another year, or one the source of the bare name also lists as available. Extended
+  releases only use the bare names of species and below, so a nomen nudum of a genus no longer removes the genus and
+  all its species ([#1604](https://github.com/CatalogueOfLife/backend/issues/1604)).
+
+## 2026-12-17 · 9f9a946
+Live since 2026-12-17 09:21 UTC. Diff:
+[828b54f…9f9a946](https://github.com/CatalogueOfLife/backend/compare/828b54f39579...9f9a94617859).
+
 ### Breaking
 - *(editors)* `GET` and `DELETE` of `/dataset/{key}/name/orphans` and `/dataset/{key}/reference/orphans` no longer take
   the parameter `before`, which limited them to orphans last modified before a given time. Neither the ChecklistBank

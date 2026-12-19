@@ -89,12 +89,12 @@ public class TreeMergeHandlerConfig {
   }
 
   /**
-   * @return the unavailable bare names of the sync target, loaded when first asked for and shared by all merges
-   * using this config, which add the ones they copy.
+   * @return the unavailable bare names of the sync target up to the configured maximum rank, loaded when first asked
+   * for and shared by all merges using this config, which add the ones they copy.
    */
   public synchronized UnavailableNames unavailableNames() {
     if (unavailableNames == null) {
-      unavailableNames = UnavailableNames.load(factory, datasetKey);
+      unavailableNames = UnavailableNames.load(factory, datasetKey, xCfg.unavailableNamesMaxRank);
     }
     return unavailableNames;
   }

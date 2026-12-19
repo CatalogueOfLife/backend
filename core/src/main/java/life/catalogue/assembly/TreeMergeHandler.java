@@ -595,9 +595,12 @@ public class TreeMergeHandler extends TreeBaseHandler {
 
   /**
    * A merge must not create a taxon whose name a source at least as trusted as its own lists as an unavailable bare name,
-   * a nomen nudum above all. The bare name has to be of the same rank and by the same author. A name without authorship
-   * is blocked too, unless the source of the bare name also has an available name of the same names index id and rank:
-   * a homonym the authorless name cannot be told apart from.
+   * a nomen nudum above all. The bare name has to be of the same rank and by the same author, and if both have a year
+   * it has to be the same: an author often validated his own nomen nudum a year or more later.
+   * A name without authorship is blocked too. Neither is blocked if the source of the bare name also has an available
+   * name of the same names index id and rank, by the same author and year if the merged name has an authorship:
+   * the source lists the merged name itself, or a homonym the authorless name cannot be told apart from.
+   * An extended release only keeps bare names up to a maximum rank, see UnavailableNames.
    * The bare names of the sector itself never block: an extended release knows them only after it merged the tree of
    * the sector, a repeated project sync before, and the outcome must not depend on that.
    * See https://github.com/CatalogueOfLife/backend/issues/1604
@@ -618,10 +621,10 @@ public class TreeMergeHandler extends TreeBaseHandler {
         continue;
       }
       if (n.hasAuthorship()) {
-        if (authComp.compare(n, un) == Equality.EQUAL) {
+        if (sameAuthorship(n, un) && !sourceHasAvailableHomonym(un, n)) {
           return un;
         }
-      } else if (!sourceHasAvailableHomonym(un)) {
+      } else if (!sourceHasAvailableHomonym(un, null)) {
         return un;
       }
     }
@@ -637,10 +640,18 @@ public class TreeMergeHandler extends TreeBaseHandler {
   }
 
   /**
+   * @return true if the authors are equal and the years, if both names have one, are the same
+   */
+  private boolean sameAuthorship(Name n1, Name n2) {
+    return authComp.compare(n1, n2) == Equality.EQUAL && !UnavailableNames.yearsDiffer(n1, n2);
+  }
+
+  /**
+   * @param n the merged name. If it has an authorship the available name must have the same, otherwise any will do
    * @return true if the source dataset the unavailable bare name was copied from
    * holds another name of the same names index id and rank that is not unavailable.
    */
-  private boolean sourceHasAvailableHomonym(Name un) {
+  private boolean sourceHasAvailableHomonym(Name un, @Nullable Name n) {
     Integer sourceKey = sectorSources.computeIfAbsent(un.getSectorKey(), sk -> {
       var s = session.getMapper(SectorMapper.class).get(DSID.of(targetDatasetKey, sk));
       return s == null ? null : s.getSubjectDatasetKey();
@@ -649,7 +660,8 @@ public class TreeMergeHandler extends TreeBaseHandler {
       return false;
     }
     for (Name c : session.getMapper(NameMapper.class).listByNidx(sourceKey, un.getNamesIndexId())) {
-      if (c.getRank() == un.getRank() && (c.getNomStatus() == null || !BareName.UNAVAILABLE_STATUS.contains(c.getNomStatus()))) {
+      if (c.getRank() == un.getRank() && (c.getNomStatus() == null || !BareName.UNAVAILABLE_STATUS.contains(c.getNomStatus()))
+          && (n == null || !n.hasAuthorship() || sameAuthorship(n, c))) {
         return true;
       }
     }

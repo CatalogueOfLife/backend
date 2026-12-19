@@ -6,6 +6,7 @@ Animalia [kingdom] {CODE=zoological}
     Aetalion Latreille, 1810 [genus]
   Cicadidae [family]
     Dubia Miller, 1850 [genus]
+    Tibicen Latreille, 1825 [genus]
   Nomina [unranked]
     Chloriona jegoroviensis Vilbaste, 1980 [species] {NOM=nom. nud.}
     Funkhouserella bituberculata Yuan, 2002 [species] {NOM=nom. nud.}
@@ -14,6 +15,8 @@ Animalia [kingdom] {CODE=zoological}
     Formosa Yang, 2009 [genus] {NOM=nom. rej.}
     Odontochilus Cao, 2023 [subgenus] {NOM=nom. nud.}
     Dubia Cao, 2023 [genus] {NOM=nom. nud.}
+    Chloriona vilbastei Dlabola, 1960 [species] {NOM=nom. nud.}
+    Tibicen Latreille [genus] {NOM=nom. nud.}
     Nudella [genus] {NOM=nom. nud.}
     Manuscripta prima Smith, 1900 [species] {NOM=ms.}
     Microcentrini Deitz, 1975 [tribe]

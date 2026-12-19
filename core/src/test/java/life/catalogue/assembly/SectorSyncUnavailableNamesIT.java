@@ -48,7 +48,9 @@ public class SectorSyncUnavailableNamesIT extends SectorSyncTestBase {
     "Anchonomorpha Menon & Das, 1958",
     "Formosa Yang, 2009",
     "Odontochilus Cao, 2023",
-    "Dubia Cao, 2023"
+    "Dubia Cao, 2023",
+    "Chloriona vilbastei Dlabola, 1960",
+    "Tibicen Latreille"
   );
 
   final static SqlSessionFactoryRule pg = new PgSetupRule();
@@ -190,11 +192,33 @@ public class SectorSyncUnavailableNamesIT extends SectorSyncTestBase {
   @Test
   public void mergeBlockedSharedConfig() {
     enable();
-    var cfg = new TreeMergeHandlerConfig(SqlSessionFactoryRule.getSqlSessionFactory(), new XReleaseConfig(), Datasets.COL, Users.TESTER);
+    var xcfg = new XReleaseConfig();
+    xcfg.unavailableNamesMaxRank = null;
+    var cfg = new TreeMergeHandlerConfig(SqlSessionFactoryRule.getSqlSessionFactory(), xcfg, Datasets.COL, Users.TESTER);
     sync(membracidae);
     sync(aetalionidae);
     sync(low, cfg);
     assertBlocked(sync(src, cfg));
+  }
+
+  /**
+   * By default an extended release only uses the bare names of species and below to block merged names.
+   */
+  @Test
+  public void mergeBlockedSharedConfigRankCutoff() {
+    enable();
+    var cfg = new TreeMergeHandlerConfig(SqlSessionFactoryRule.getSqlSessionFactory(), new XReleaseConfig(), Datasets.COL, Users.TESTER);
+    sync(membracidae);
+    sync(aetalionidae);
+    sync(low, cfg);
+    var imp = sync(src, cfg);
+    assertNull(getByName(Datasets.COL, Rank.SPECIES, "Chloriona jegoroviensis"));
+    assertNull(getByName(Datasets.COL, Rank.SPECIES, "Funkhouserella bituberculata"));
+    // the genus nomen nudum does not count
+    assertNotNull(getByName(Datasets.COL, Rank.GENUS, "Megalocentrus"));
+    assertNotNull(getByName(Datasets.COL, Rank.SPECIES, "Megalocentrus niger"));
+    assertEquals(2, (int) imp.getIgnoredByReasonCount().get(IgnoreReason.UNAVAILABLE_NAME));
+    assertNull(imp.getIgnoredByReasonCount().get(IgnoreReason.IGNORED_PARENT));
   }
 
   /**
@@ -224,12 +248,13 @@ public class SectorSyncUnavailableNamesIT extends SectorSyncTestBase {
     }
     assertBaseBareNames(membracidae);
 
-    // and they block merges
+    // and the species among them block merges
     var cfg = new TreeMergeHandlerConfig(factory, new XReleaseConfig(), Datasets.COL, Users.TESTER);
     sync(low, cfg);
     var imp = sync(src, cfg);
     assertNull(getByName(Datasets.COL, Rank.SPECIES, "Chloriona jegoroviensis"));
-    assertEquals(3, (int) imp.getIgnoredByReasonCount().get(IgnoreReason.UNAVAILABLE_NAME));
+    assertNotNull(getByName(Datasets.COL, Rank.GENUS, "Megalocentrus"));
+    assertEquals(2, (int) imp.getIgnoredByReasonCount().get(IgnoreReason.UNAVAILABLE_NAME));
   }
 
   private void assertBlocked(SectorImport imp) {
@@ -249,6 +274,10 @@ public class SectorSyncUnavailableNamesIT extends SectorSyncTestBase {
     assertNotNull(getByName(Datasets.COL, Rank.GENUS, "Odontochilus"));
     // no authorship, but the source of the nomen nudum has an available homonym
     assertNotNull(getByName(Datasets.COL, Rank.GENUS, "Dubia"));
+    // the same author, but the nomen nudum is of another year
+    assertEquals("Dlabola, 1961", getByName(Datasets.COL, Rank.SPECIES, "Chloriona vilbastei").getName().getAuthorship());
+    // the same author, but the source of the nomen nudum also lists the name as available
+    assertEquals("Latreille, 1825", getByName(Datasets.COL, Rank.GENUS, "Tibicen").getName().getAuthorship());
     // the nomen nudum of a less trusted source
     assertNotNull(getByName(Datasets.COL, Rank.SPECIES, "Chloriona glaucescens"));
     assertNotNull(getByName(Datasets.COL, Rank.GENUS, "Funkhouserella"));

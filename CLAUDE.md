@@ -349,10 +349,11 @@ a hierarchy sector is older than a sector preceding it. See
 With the project setting `UNAVAILABLE_BARE_NAMES` every sync also copies the bare names of its source that have an
 authorship and a nomenclatural status of `BareName.UNAVAILABLE_STATUS` (not established, rejected), as names of the
 first sector of that source to be synced. Releases and the editors' orphan removal keep them, and a merge does not
-create a taxon that a source at least as trusted lists as such a name (`UnavailableNames`,
-`IgnoreReason.UNAVAILABLE_NAME`). `XReleaseConfig.baseSourceBareNames` and `BaseSourceBareNames` are temporary, for
-one extended release. See [`docs/XRELEASE.md`](docs/XRELEASE.md) and
-[`docs/2026-12-15-unavailable-bare-names.md`](docs/2026-12-15-unavailable-bare-names.md).
+create a taxon that a source at least as trusted lists as such a name of the same rank, author and year
+(`UnavailableNames`, `IgnoreReason.UNAVAILABLE_NAME`), unless that source also lists the name as available. An
+extended release only uses those of species and below (`XReleaseConfig.unavailableNamesMaxRank`).
+`XReleaseConfig.baseSourceBareNames` and `BaseSourceBareNames` are temporary, for one extended release. See
+[`docs/XRELEASE.md`](docs/XRELEASE.md) and [`docs/2026-12-15-unavailable-bare-names.md`](docs/2026-12-15-unavailable-bare-names.md).
 
 **Name Index:**
 A pure `normalized-String → nidx-int` registry, not a cached copy of the names. Postgres `names_index(id, scientific_name, normalized UNIQUE)` is the single append-only source of truth — every row is a canonical name (rank `UNRANKED`, no authorship), and it is never updated in place: a new/changed canonical name always gets a new `id`. The in-memory `NameIndexStore` only holds the reverse lookup (`normalized` key → `nidx` id): a persistent Chronicle map in production, a heap `HashMap`/`ConcurrentHashMap` in tests. The store also carries an identity - a `UUID id()` plus a `created()` timestamp - persisted next to the `names` file in `identity.properties` and regenerated only when the index is built from scratch or cleared. Compare `id()` to tell one index from another; `created()` is for ordering and display. It used to be stamped per JVM start and never persisted, which made every deploy look like a new index and had `UsageMatcherFactory.reconcile` rebuild every matcher. It is loaded incrementally at startup by catching up from `store.maxKey()` to Postgres's current max id (`NamesIndexMapper.processSince`), not a full reload. The key is the folded, stemmed, lower case canonical name with every character that cannot be folded to ASCII replaced by `*`. Only a key holding at least one ASCII letter or digit is indexed or even looked up (`NameIndexImpl.indexable`), so names written in a non Latin script or made of punctuation only (keys like `**` or `""`) get no nidx instead of all sharing one entry (#1598). Latin names with a stray unfoldable character keep their `*` and still collide with names differing only in that character.

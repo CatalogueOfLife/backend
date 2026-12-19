@@ -6,6 +6,7 @@ Animalia [kingdom] {CODE=zoological}
           Chloriona Fieber, 1866 [genus]
             Chloriona jegoroviensis Vilbaste, 1980 [species]
             Chloriona glaucescens Fieber, 1866 [species]
+            Chloriona vilbastei Dlabola, 1961 [species]
         Membracidae [family]
           Funkhouserella Yuan, 2002 [genus]
             Funkhouserella bituberculata Yuan [species]
@@ -15,3 +16,4 @@ Animalia [kingdom] {CODE=zoological}
           Formosa Ivanova, 2004 [genus]
           Odontochilus Cao, 2023 [genus]
           Dubia [genus]
+          Tibicen Latreille, 1825 [genus]
