@@ -6,6 +6,8 @@ import life.catalogue.api.vocab.MatchType;
 import java.util.List;
 import java.util.stream.Collectors;
 
+import javax.annotation.Nullable;
+
 import com.fasterxml.jackson.annotation.JsonIgnore;
 
 public class UsageMatch implements DSID<String> {
@@ -24,20 +26,31 @@ public class UsageMatch implements DSID<String> {
    */
   @JsonIgnore
   public final boolean unresolvedHomonym;
+  /**
+   * For a match without a usage: the deepest usage all candidates of the name are placed in, null if there is none.
+   * External queries use it as a higher rank match, see UsageMatcher.
+   */
+  @JsonIgnore
+  @Nullable
+  public final SimpleNameClassified<SimpleNameCached> ancestor;
 
   protected UsageMatch(UsageMatch src) {
-    this(src.datasetKey, src.usage, src.sectorKey, src.type, src.ignore, src.doubtfulUsage, src.alternatives, src.unresolvedHomonym);
+    this(src.datasetKey, src.usage, src.sectorKey, src.type, src.ignore, src.doubtfulUsage, src.alternatives, src.unresolvedHomonym,
+      src.ancestor);
   }
 
   protected UsageMatch(UsageMatch src, MatchType type) {
-    this(src.datasetKey, src.usage, src.sectorKey, type, src.ignore, src.doubtfulUsage, src.alternatives, src.unresolvedHomonym);
+    this(src.datasetKey, src.usage, src.sectorKey, type, src.ignore, src.doubtfulUsage, src.alternatives, src.unresolvedHomonym,
+      src.ancestor);
   }
 
   protected UsageMatch(int datasetKey, SimpleNameClassified<SimpleNameCached> usage, Integer sectorKey, MatchType type, boolean ignore, SimpleNameClassified<SimpleNameCached> doubtfulUsage, List<SimpleNameClassified<SimpleNameCached>> alternatives) {
-    this(datasetKey, usage, sectorKey, type, ignore, doubtfulUsage, alternatives, false);
+    this(datasetKey, usage, sectorKey, type, ignore, doubtfulUsage, alternatives, false, null);
   }
 
-  protected UsageMatch(int datasetKey, SimpleNameClassified<SimpleNameCached> usage, Integer sectorKey, MatchType type, boolean ignore, SimpleNameClassified<SimpleNameCached> doubtfulUsage, List<SimpleNameClassified<SimpleNameCached>> alternatives, boolean unresolvedHomonym) {
+  protected UsageMatch(int datasetKey, SimpleNameClassified<SimpleNameCached> usage, Integer sectorKey, MatchType type, boolean ignore,
+                       SimpleNameClassified<SimpleNameCached> doubtfulUsage, List<SimpleNameClassified<SimpleNameCached>> alternatives,
+                       boolean unresolvedHomonym, @Nullable SimpleNameClassified<SimpleNameCached> ancestor) {
     this.datasetKey = datasetKey;
     this.usage = usage;
     this.sectorKey = sectorKey;
@@ -46,6 +59,14 @@ public class UsageMatch implements DSID<String> {
     this.doubtfulUsage = doubtfulUsage;
     this.alternatives = alternatives;
     this.unresolvedHomonym = unresolvedHomonym;
+    this.ancestor = ancestor;
+  }
+
+  /**
+   * @return a copy of this match carrying the given ancestor
+   */
+  public UsageMatch withAncestor(@Nullable SimpleNameClassified<SimpleNameCached> ancestor) {
+    return new UsageMatch(datasetKey, usage, sectorKey, type, ignore, doubtfulUsage, alternatives, unresolvedHomonym, ancestor);
   }
 
   public static UsageMatch ignore(UsageMatch original) {
@@ -84,7 +105,7 @@ public class UsageMatch implements DSID<String> {
    * expected to skip the name instead of inserting it.
    */
   public static UsageMatch unresolvedHomonym(MatchType type, List<SimpleNameClassified<SimpleNameCached>> alternatives, int datasetKey) {
-    return new UsageMatch(datasetKey, null, null, type, false, null, alternatives, true);
+    return new UsageMatch(datasetKey, null, null, type, false, null, alternatives, true, null);
   }
 
   public static UsageMatch empty(int datasetKey, MatchType type) {

@@ -36,6 +36,11 @@ of the first deploy and the commit of the last.
   name by the same author of another year, or one the source of the bare name also lists as available. Extended
   releases only use the bare names of species and below, so a nomen nudum of a genus no longer removes the genus and
   all its species ([#1604](https://github.com/CatalogueOfLife/backend/issues/1604)).
+- Name matching (`/match/nameusage`, `/dataset/{key}/match/nameusage` and `/match/gbif`): a name whose candidates
+  cannot be told apart, or all have an authorship that contradicts the query's, is matched to the deepest taxon all of
+  them are placed in, as a higher rank match. `Eurycercus lamellatus` without a classification, two species of
+  different authors in one genus whose name is ambiguous itself, used to match nothing and now matches the genus. A
+  classification given with the name still wins where it leads elsewhere.
 
 ### Fixed
 - Name matching (`/match/nameusage`, `/dataset/{key}/match/nameusage` and `/match/gbif`): a name sent with a rank that

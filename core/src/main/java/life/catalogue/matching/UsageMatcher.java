@@ -235,6 +235,13 @@ public class UsageMatcher implements AutoCloseable {
     }
     if (higherRank && !m.isMatch()) {
       var hr = matchHigherRank(snc, verbose, mode);
+      // the walk matches names, the ancestor is where the candidates are placed: the deeper one if they agree,
+      // the walk if they are on different branches, as it followed the query's classification
+      if (m.ancestor != null && (!hr.isMatch() || within(m.ancestor, hr.usage))) {
+        LOG.debug("Matched {} {} to {} {}, the common ancestor of its candidates", snc.getRank(), snc.getLabel(),
+          m.ancestor.getRank(), m.ancestor.getLabel());
+        return UsageMatch.match(MatchType.HIGHERRANK, m.ancestor, datasetKey, m.alternatives);
+      }
       if (hr.isMatch()) {
         return hr;
       }
@@ -681,6 +688,8 @@ public class UsageMatcher implements AutoCloseable {
         existing.removeIf(u -> u.getRank() != nu.getRank());
       }
     }
+    // the candidates an external query is placed among if none of them is left or none can be told apart
+    final List<SimpleNameClassified<SimpleNameCached>> placed = mode != null && mode.higherRank() ? new ArrayList<>(existing) : null;
 
     // remove canonical matches between 2 qualified, non suprageneric names
     // for genus matches we keep the canonical matches and compare their lineage further down.
@@ -751,9 +760,9 @@ public class UsageMatcher implements AutoCloseable {
     if (existing.isEmpty()) {
       // an undecidable genus homonym is not simply "no match" - inserting it would create the very
       // duplicate we removed the candidate to avoid, so say so and let the caller skip the name
-      return unresolvedHomonym
+      return withAncestor(unresolvedHomonym
         ? UsageMatch.unresolvedHomonym(MatchType.NONE, alt, datasetKey)
-        : UsageMatch.empty(MatchType.NONE, alt, datasetKey);
+        : UsageMatch.empty(MatchType.NONE, alt, datasetKey), nu, placed, relaxedGroups);
     }
 
     // Avoid tax group comparison for supragenerics if they both are properly accepted
@@ -792,7 +801,7 @@ public class UsageMatcher implements AutoCloseable {
 
     // shortcut if no candidates are left
     if (existing.isEmpty()) {
-      return UsageMatch.empty(MatchType.NONE, alt, datasetKey);
+      return withAncestor(UsageMatch.empty(MatchType.NONE, alt, datasetKey), nu, placed, relaxedGroups);
     }
 
     // remove non matching codes if more than 1 exist
@@ -946,7 +955,7 @@ public class UsageMatcher implements AutoCloseable {
     }
 
     if (existing.isEmpty()) {
-      return UsageMatch.empty(MatchType.NONE, alt, datasetKey);
+      return withAncestor(UsageMatch.empty(MatchType.NONE, alt, datasetKey), nu, placed, relaxedGroups);
 
     } else {
       // compare exact classification, not just group, and match to best=lowest rank possible
@@ -990,7 +999,7 @@ public class UsageMatcher implements AutoCloseable {
           return UsageMatch.match(exactProvisional.get(), datasetKey, alt);
         }
         LOG.debug("{} ambiguous homonyms encountered for {} in source {}", existing.size(), nu.getLabel(), datasetKey);
-        return UsageMatch.unresolvedHomonym(MatchType.AMBIGUOUS, alt, datasetKey);
+        return withAncestor(UsageMatch.unresolvedHomonym(MatchType.AMBIGUOUS, alt, datasetKey), nu, placed, relaxedGroups);
       }
 
       // now look for the candidate with the lowest classification - no matter if it matches
@@ -1271,6 +1280,78 @@ public class UsageMatcher implements AutoCloseable {
       return fallback;
     }
     return group;
+  }
+
+  private UsageMatch withAncestor(UsageMatch m, SimpleNameClassified<SimpleNameCached> nu,
+                                  @Nullable List<SimpleNameClassified<SimpleNameCached>> placed, boolean relaxedGroups) {
+    return placed == null ? m : m.withAncestor(commonAncestor(nu, placed, relaxedGroups));
+  }
+
+  /**
+   * Candidates of a name that cannot be told apart, or that all contradict the authorship of the query, are still
+   * placed somewhere. Whichever of them the query meant, the deepest usage all of them sit in holds it: the genus of
+   * two species homonyms, the family of two synonyms of species in different genera. Misapplied names are placed
+   * where the taxon they were misapplied to is, and candidates of a taxonomic group the query conflicts with are no
+   * candidates at all, so neither counts. A candidate's chain starts with its parent, for a synonym with the parent of
+   * its accepted taxon: the accepted taxon is what the name stands for, not a higher rank of it. A shared chain above
+   * the kingdoms, Eukaryota for a plant and an animal genus, tells nothing.
+   * See docs/2026-12-21-homonym-common-ancestor.md
+   * @param candidates the candidates of the name that fit its rank
+   * @return the deepest usage the chains of all candidates hold, null if there is none at a kingdom or below
+   */
+  @Nullable
+  private SimpleNameClassified<SimpleNameCached> commonAncestor(SimpleNameClassified<SimpleNameCached> nu,
+                                                                List<SimpleNameClassified<SimpleNameCached>> candidates,
+                                                                boolean relaxedGroups) throws NotFoundException {
+    var counted = new ArrayList<>(candidates);
+    counted.removeIf(u -> u.getStatus() == TaxonomicStatus.MISAPPLIED);
+    if (!counted.isEmpty() && (nu.hasClassification() || nu.getGroup() != null)) {
+      var group = queryGroup(nu, nu.getClassification());
+      counted.removeIf(u -> groupFit(group, nu, u, relaxedGroups) == GroupFit.CONFLICT);
+    }
+    if (counted.isEmpty()) {
+      return null;
+    }
+    List<SimpleNameCached> first = placement(counted.getFirst());
+    List<Set<String>> others = new ArrayList<>();
+    for (var u : counted.subList(1, counted.size())) {
+      var ids = new HashSet<String>();
+      placement(u).forEach(p -> ids.add(p.getId()));
+      others.add(ids);
+    }
+    for (int i = 0; i < first.size(); i++) {
+      final String id = first.get(i).getId();
+      if (others.stream().allMatch(ids -> ids.contains(id))) {
+        var shared = first.subList(i, first.size());
+        if (shared.stream().anyMatch(p -> p.getRank() != null && p.getRank().notOtherOrUnranked() && !p.getRank().higherThan(Rank.KINGDOM))) {
+          return store().getSNClassified(id);
+        }
+        return null;
+      }
+    }
+    return null;
+  }
+
+  /**
+   * @return the usages a candidate is placed in, lowest first: its classification, for a synonym without its accepted taxon
+   */
+  private static List<SimpleNameCached> placement(SimpleNameClassified<SimpleNameCached> u) {
+    var cl = u.getClassification();
+    if (cl == null || cl.isEmpty()) {
+      return List.of();
+    }
+    return u.getStatus() != null && u.getStatus().isSynonym() ? cl.subList(1, cl.size()) : cl;
+  }
+
+  /**
+   * @return true if the ancestor is the taxon of the usage or lies below it
+   */
+  private static boolean within(SimpleNameClassified<SimpleNameCached> ancestor, SimpleNameClassified<SimpleNameCached> usage) {
+    // a synonym is placed where its accepted taxon is, the start of its classification
+    String taxonID = usage.getStatus() != null && usage.getStatus().isSynonym() && usage.getClassification() != null
+      && !usage.getClassification().isEmpty() ? usage.getClassification().getFirst().getId() : usage.getId();
+    return ancestor.getId().equals(taxonID)
+      || ancestor.getClassification() != null && ancestor.getClassification().stream().anyMatch(p -> p.getId().equals(taxonID));
   }
 
   /**
