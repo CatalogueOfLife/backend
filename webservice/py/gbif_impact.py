@@ -11,16 +11,26 @@ Name matching only: no taxonID, scientificNameID or taxonConceptID is ever sent 
   report  proposed.tsv --out DIR [--verify v.tsv]  categorise, write DIR/diff.tsv and DIR/report.html
   verify  DIR/diff.tsv --out verify.tsv            re-ask live api.gbif.org for the top differing rows
 
+  sample  proposed.tsv --out q.txt --weight rows|occurrences   query strings for bench, drawn from a match result
+  bench   q.txt --target clb|gbif --base URL --out bench.tsv  load one service alone at fixed concurrency levels
+
+match times every call on its own (clb_ms, gbif_ms): both services are asked one after the other per row, by
+--threads rows at once, so the times are those of each service under that load, not of either service alone.
+
 The download is a GBIF SQL_TSV_ZIP, see docs/GBIF-MATCH.md. Python 3.9+, standard library only.
 """
 import argparse
+import array
 import concurrent.futures
 import csv
 import heapq
 import html
 import io
 import json
+import math
+import multiprocessing
 import os
+import random
 import subprocess
 import sys
 import threading
@@ -65,7 +75,8 @@ MATCH_FIELDS = ["matchType", "confidence", "note", "usageKey", "usageName", "usa
                 "acceptedKey", "acceptedName"] + [r + "Key" for r in RANKS] + [r + "Name" for r in RANKS]
 PROPOSED = ["clb_" + f for f in MATCH_FIELDS] + ["clb_error"]
 LIVE = ["gbif_" + f for f in MATCH_FIELDS] + ["gbif_error"]
-OUT_COLS = ["row", "occurrences", "id_flag"] + VERBATIM + IDS + ["cur_" + c for c in CURRENT] + PROPOSED + LIVE
+TIMES = ["clb_ms", "gbif_ms"]  # the duration of each call, last attempt only
+OUT_COLS = ["row", "occurrences", "id_flag"] + VERBATIM + IDS + ["cur_" + c for c in CURRENT] + PROPOSED + LIVE + TIMES
 
 # categories, most severe first
 CATEGORIES = [
@@ -147,24 +158,32 @@ class Client:
     return c
 
   def get(self, path):
-    err = "retries exhausted"
+    """(json, error) of a GET, see timed_get."""
+    resp, err, _ = self.timed_get(path)
+    return resp, err
+
+  def timed_get(self, path):
+    """(json, error, ms): ms is the duration of the last attempt, from sending the request to reading the whole body."""
+    err, ms = "retries exhausted", None
     for attempt in range(3):
+      t0 = time.perf_counter()
       try:
         c = self.conn(fresh=attempt > 0)
         c.request("GET", path, headers={"Accept": "application/json", "User-Agent": "clb-gbif-impact"})
         r = c.getresponse()
         body = r.read()
       except Exception as e:  # connection reset, timeout
-        err = f"{type(e).__name__}: {e}"
+        err, ms = f"{type(e).__name__}: {e}", None
         time.sleep(1 + attempt)
         continue
+      ms = (time.perf_counter() - t0) * 1000
       if r.status == 200:
-        return json.loads(body), None
+        return json.loads(body), None, ms
       err = f"HTTP {r.status}: {body[:200].decode('utf-8', 'replace')}"
       if r.status not in (429, 502, 503, 504):
         break
       time.sleep(2 ** attempt)
-    return None, clean(err)
+    return None, clean(err), ms
 
 
 def parse_match(resp):
@@ -191,6 +210,17 @@ def parse_match(resp):
         d[r + "Key"] = str(rn.get("key") or "")
         d[r + "Name"] = clean(rn.get("name") or "")
   return d
+
+
+def fmt_ms(ms):
+  return "" if ms is None else f"{ms:.2f}"
+
+
+def percentile(sorted_values, p):
+  """Nearest rank percentile of an ascending list, None if empty."""
+  if not sorted_values:
+    return None
+  return sorted_values[min(len(sorted_values) - 1, max(0, math.ceil(p / 100.0 * len(sorted_values)) - 1))]
 
 
 def meta_path(proposed):
@@ -227,6 +257,8 @@ def cmd_match(a):
   done = 0
   if os.path.exists(a.out) and os.path.getsize(a.out) > 0:
     with open(a.out, encoding="utf-8") as f:
+      if f.readline().rstrip("\n").split("\t") != OUT_COLS:
+        sys.exit(f"{a.out} was written with other columns, by an older version of this script: start a new file")
       last = None
       for line in f:
         last = line
@@ -253,17 +285,18 @@ def cmd_match(a):
     if a.checklist_key:
       params.append(("checklistKey", a.checklist_key))
     query = urllib.parse.urlencode(params)
-    resp, err = client.get(base_path + "/match/gbif?" + query) if params else (None, "no name")
+    resp, err, ms = client.timed_get(base_path + "/match/gbif?" + query) if params else (None, "no name", None)
     m = parse_match(resp)
-    gm, gerr = {f: "" for f in MATCH_FIELDS}, ""
+    gm, gerr, gms = {f: "" for f in MATCH_FIELDS}, "", None
     if gbif:
-      gresp, gerr = gbif.get(gbif_path + "/v2/species/match?" + query) if params else (None, "no name")
+      gresp, gerr, gms = gbif.timed_get(gbif_path + "/v2/species/match?" + query) if params else (None, "no name", None)
       gm = parse_match(gresp)
     out = [str(rownum), rec.get("occurrences", ""), id_flag(rec)]
     out += [rec.get(c, "") for c in VERBATIM + IDS]
     out += [rec.get(c, "") for c in CURRENT]
     out += [m[f] for f in MATCH_FIELDS] + [clean(err or "")]
     out += [gm[f] for f in MATCH_FIELDS] + [clean(gerr or "")]
+    out += [fmt_ms(ms), fmt_ms(gms)]
     return "\t".join(out)
 
   def todo():
@@ -288,16 +321,27 @@ def cmd_match(a):
     for item in todo():
       batch.append(item)
       if len(batch) >= a.threads * 50:
-        for line in ex.map(work, batch):  # keeps the input order, so a resume can trust the last row
+        lines = list(ex.map(work, batch))  # keeps the input order, so a resume can trust the last row
+        for line in lines:
           out.write(line + "\n")
         n += len(batch)
         batch = []
         out.flush()
-        log(f"{n} rows matched, {n / (time.time() - start):.0f}/s")
+        log(f"{n} rows matched, {n / (time.time() - start):.0f}/s" + batch_latency(lines))
     for line in ex.map(work, batch):
       out.write(line + "\n")
     n += len(batch)
   log(f"done: {n} rows matched in {time.time() - start:.0f}s")
+
+
+def batch_latency(lines):
+  """p50/p95 of each service in a batch of output lines, for the progress log."""
+  out = []
+  for i, label in ((len(OUT_COLS) - 2, "clb"), (len(OUT_COLS) - 1, "gbif")):
+    ms = sorted(float(v) for v in (line.split("\t")[i] for line in lines) if v)
+    if ms:
+      out.append(f"{label} p50 {percentile(ms, 50):.1f} p95 {percentile(ms, 95):.1f} ms")
+  return ", " + ", ".join(out) if out else ""
 
 
 # ---------------------------------------------------------------- report
@@ -396,6 +440,7 @@ def cmd_report(a):
   names_by_cat = defaultdict(Counter)  # category -> verbatim name -> occurrences
   total_occ, verified = 0, 0
   stale = Counter()  # id_flag -> occurrences whose stored interpretation differs from live GBIF
+  lat = Latency()
   diff_path = os.path.join(a.out, "diff.tsv")
   with open(diff_path, "w", encoding="utf-8") as diff:
     diff.write("\t".join(["category", "verified_live"] + OUT_COLS + ["gbif_url", "clb_url"]) + "\n")
@@ -410,6 +455,7 @@ def cmd_report(a):
         if (stored_none and r["cur_taxonkey"]) or (not stored_none and stored != r["cur_taxonkey"]):
           stale[r["id_flag"]] += n
       cat = categorise(r)
+      lat.add(r)
       rows[cat] += 1
       occ[cat] += n
       total_occ += n
@@ -442,8 +488,41 @@ def cmd_report(a):
     # a match result from before the metadata was kept: ask the CLB server now, which may have changed since
     meta = {"clb": fetch_meta(a.base, False), "gbif": None, "fetched_at_report": True}
   log(f"release CLB {release_of(meta.get('clb'))}, GBIF {release_of(meta.get('gbif'))}")
-  write_html(a, rows, occ, occ_id, total_occ, cross, by_kingdom, top, names_by_cat, names, verified, stale, meta)
+  write_html(a, rows, occ, occ_id, total_occ, cross, by_kingdom, top, names_by_cat, names, verified, stale, meta, lat)
   log(f"wrote {diff_path} and {os.path.join(a.out, 'report.html')}")
+
+
+class Latency:
+  """The call durations of a match result, per service, overall and by the CLB match type of the row."""
+  SERVICES = (("clb", "CLB /match/gbif"), ("gbif", "GBIF matching-ws"))
+  SLOWEST = 25
+
+  def __init__(self):
+    self.all = {s: array.array("d") for s, _ in self.SERVICES}
+    self.by_type = {s: defaultdict(lambda: array.array("d")) for s, _ in self.SERVICES}
+    self.slowest = {s: [] for s, _ in self.SERVICES}  # heaps of (ms, row, name, params)
+
+  def add(self, r):
+    for s, _ in self.SERVICES:
+      v = r.get(s + "_ms")
+      if not v or r.get(s + "_error"):
+        continue
+      ms = float(v)
+      self.all[s].append(ms)
+      self.by_type[s][r["clb_matchType"] or "NONE"].append(ms)
+      h = self.slowest[s]
+      if len(h) < self.SLOWEST or ms > h[0][0]:
+        item = (ms, int(r["row"]), verbatim_label(r)[0], match_params(r))
+        (heapq.heappush if len(h) < self.SLOWEST else heapq.heapreplace)(h, item)
+
+  def __bool__(self):
+    return any(len(v) for v in self.all.values())
+
+  @staticmethod
+  def stats(values):
+    v = sorted(values)
+    return {"n": len(v), "mean": sum(v) / len(v) if v else None, "p50": percentile(v, 50), "p90": percentile(v, 90),
+            "p95": percentile(v, 95), "p99": percentile(v, 99), "p999": percentile(v, 99.9), "max": v[-1] if v else None}
 
 
 def sort_tsv(path):
@@ -494,7 +573,43 @@ def release_html(meta):
   return "".join(out)
 
 
-def write_html(a, rows, occ, occ_id, total_occ, cross, by_kingdom, top, names_by_cat, names, verified, stale, meta):
+def latency_html(lat, a):
+  if not lat:
+    return ""
+  e = html.escape
+  cols = ["n", "mean", "p50", "p90", "p95", "p99", "p999", "max"]
+
+  def cells(st):
+    return "".join(f"<td class=n>{st[c]:,}</td>" if c == "n" else
+                   f"<td class=n>{'' if st[c] is None else f'{st[c]:.1f}'}</td>" for c in cols)
+
+  head = "".join(f"<th>{'p99.9' if c == 'p999' else c}</th>" for c in cols)
+  p = ["<h2 id=latency>Latency (ms)</h2>\n<p class=muted>Each call timed on its own, from sending the request to reading "
+       "the whole response, without retries; failed calls left out. The two services were asked one after the other per "
+       "row, by as many rows at once as the match run had threads, on the same machine as the client: these are the "
+       "times of each service under that shared load, not of either service alone, nor its throughput.</p>\n"]
+  p.append(f"<div class=wrap><table>\n<tr><th>Service</th>{head}</tr>\n")
+  for s, label in lat.SERVICES:
+    if lat.all[s]:
+      p.append(f"<tr><td>{e(label)}</td>{cells(lat.stats(lat.all[s]))}</tr>\n")
+  p.append("</table></div>\n")
+  for s, label in lat.SERVICES:
+    if not lat.all[s]:
+      continue
+    p.append(f"<h3>{e(label)} by CLB match type</h3>\n<div class=wrap><table>\n<tr><th>CLB match type</th>{head}</tr>\n")
+    for t, v in sorted(lat.by_type[s].items(), key=lambda kv: -len(kv[1])):
+      p.append(f"<tr><td>{e(t)}</td>{cells(lat.stats(v))}</tr>\n")
+    p.append("</table></div>\n")
+    p.append(f"<details><summary>{e(label)}: the {len(lat.slowest[s])} slowest inputs</summary><table>\n"
+             "<tr><th>ms</th><th>Verbatim name</th><th>Links</th></tr>\n")
+    for ms, _, name, params in sorted(lat.slowest[s], key=lambda t: -t[0]):
+      p.append(f"<tr><td class=n>{ms:,.1f}</td><td>{e(name)}</td><td><a href='{e(url(GBIF_API, params, gbif=True))}'>gbif</a> "
+               f"<a href='{e(url(a.base, params))}'>clb</a></td></tr>\n")
+    p.append("</table></details>\n")
+  return "".join(p)
+
+
+def write_html(a, rows, occ, occ_id, total_occ, cross, by_kingdom, top, names_by_cat, names, verified, stale, meta, lat):
   e = html.escape
   total_rows = sum(rows.values())
 
@@ -556,6 +671,8 @@ text-align:left;vertical-align:top}th{color:var(--muted);font-weight:600}td.n{te
   for g in gtypes:
     p.append(f"<tr><th>{e(g)}</th>" + "".join(f"<td class=n>{cross[(g, c)]:,}</td>" for c in ctypes) + "</tr>\n")
   p.append("</table></div>\n")
+
+  p.append(latency_html(lat, a))
 
   p.append("<h2>Disagreement by kingdom (occurrences)</h2>\n")
   shown = [c for c, _ in CATEGORIES if c not in AGREE and rows[c]]
@@ -631,6 +748,138 @@ def cmd_verify(a):
   log(f"wrote {a.out}")
 
 
+# ---------------------------------------------------------------- sample & bench
+def cmd_sample(a):
+  """Writes one query string per line, without checklistKey: every input of a match result in random order
+  (--weight rows) or --size inputs drawn with replacement in proportion to their occurrences (--weight occurrences)."""
+  queries, weights = [], []
+  for r in read_tsv(a.proposed):
+    params = match_params(r)
+    if params:
+      queries.append(urllib.parse.urlencode(params))
+      weights.append(int(r["occurrences"] or 0))
+  rnd = random.Random(a.seed)
+  if a.weight == "rows":
+    rnd.shuffle(queries)
+    picked = queries[:a.size] if a.size else queries
+  else:
+    picked = rnd.choices(queries, weights=weights, k=a.size or len(queries))
+  with open(a.out, "w", encoding="utf-8") as f:
+    for q in picked:
+      f.write(q + "\n")
+  log(f"wrote {len(picked):,} queries of {len(queries):,} inputs, {len(set(picked)):,} distinct, to {a.out}")
+
+
+def bench_path(target, base, query):
+  prefix = urllib.parse.urlparse(base).path.rstrip("/")
+  q = query + "&" + urllib.parse.urlencode([("checklistKey", COL_CHECKLIST)])
+  return prefix + ("/v2/species/match?" if target == "gbif" else "/match/gbif?") + q
+
+
+def bench_process(args):
+  """One load generating process: threads each send a request after the last, closed loop, and keep the duration
+  in microseconds of every one that started after the warmup and ended before the deadline."""
+  target, base, sample, threads, warmup, duration, seed = args
+  with open(sample, encoding="utf-8") as f:
+    queries = [line.rstrip("\n") for line in f if line.strip()]
+  client = Client(base)
+  t_start = time.perf_counter()
+  t_measure, t_end = t_start + warmup, t_start + warmup + duration
+  results = []
+
+  def run(i):
+    rnd = random.Random(seed * 1000 + i)
+    times, errors, statuses = array.array("q"), 0, Counter()
+    while True:
+      path = bench_path(target, base, rnd.choice(queries))
+      t0 = time.perf_counter()
+      if t0 >= t_end:
+        break
+      try:
+        c = client.conn()
+        c.request("GET", path, headers={"Accept": "application/json", "User-Agent": "clb-gbif-impact-bench"})
+        r = c.getresponse()
+        r.read()
+        status = r.status
+      except Exception as e:
+        status = type(e).__name__
+        client.conn(fresh=True)
+      t1 = time.perf_counter()
+      if t0 >= t_measure and t1 <= t_end:
+        if status == 200:
+          times.append(int((t1 - t0) * 1e6))
+        else:
+          errors += 1
+          statuses[str(status)] += 1
+    results.append((times, errors, statuses))
+
+  ts = [threading.Thread(target=run, args=(i,)) for i in range(threads)]
+  for t in ts:
+    t.start()
+  for t in ts:
+    t.join()
+  times = array.array("q")
+  errors, statuses = 0, Counter()
+  for t, e, st in results:
+    times.extend(t)
+    errors += e
+    statuses.update(st)
+  return times.tobytes(), errors, dict(statuses)
+
+
+def rss_mb(pid):
+  if not pid:
+    return ""
+  try:
+    out = subprocess.run(["ps", "-o", "rss=", "-p", str(pid)], capture_output=True, text=True).stdout.strip()
+    return f"{int(out) / 1024:.0f}" if out else ""
+  except Exception:
+    return ""
+
+
+BENCH_COLS = ["started", "target", "base", "sample", "concurrency", "processes", "duration_s", "requests", "errors",
+              "rps", "mean_ms", "p50_ms", "p90_ms", "p95_ms", "p99_ms", "p999_ms", "max_ms", "rss_mb", "label"]
+
+
+def cmd_bench(a):
+  """Closed loop load of one service: per concurrency level, a warmup, then requests timed for --duration seconds."""
+  levels = [int(x) for x in a.concurrency.split(",")]
+  meta = fetch_meta(a.base, a.target == "gbif")
+  if meta["error"]:
+    sys.exit(f"{a.base} does not answer its metadata: {meta['error']}")
+  log(f"{a.target} at {a.base}, release {release_of(meta)}")
+  new = not os.path.exists(a.out)
+  with open(a.out, "a", encoding="utf-8") as out:
+    if new:
+      out.write("\t".join(BENCH_COLS) + "\n")
+    for c in levels:
+      procs = max(1, min(c, a.processes))
+      threads = [c // procs + (1 if i < c % procs else 0) for i in range(procs)]
+      started = time.strftime("%Y-%m-%d %H:%M:%S")
+      with multiprocessing.get_context("spawn").Pool(procs) as pool:
+        res = pool.map(bench_process, [(a.target, a.base, a.sample, t, a.warmup, a.duration, a.seed + i)
+                                       for i, t in enumerate(threads)])
+      us = array.array("q")
+      errors, statuses = 0, Counter()
+      for b, e, st in res:
+        part = array.array("q")
+        part.frombytes(b)
+        us.extend(part)
+        errors += e
+        statuses.update(st)
+      ms = sorted(x / 1000 for x in us)
+      st = Latency.stats(ms)
+      row = {"started": started, "target": a.target, "base": a.base, "sample": os.path.basename(a.sample),
+             "concurrency": c, "processes": procs, "duration_s": a.duration, "requests": len(ms), "errors": errors,
+             "rps": f"{len(ms) / a.duration:.0f}", "rss_mb": rss_mb(a.pid), "label": a.label or ""}
+      for k in ("mean", "p50", "p90", "p95", "p99", "p999", "max"):
+        row[k + "_ms"] = "" if st[k] is None else f"{st[k]:.2f}"
+      out.write("\t".join(str(row[k]) for k in BENCH_COLS) + "\n")
+      out.flush()
+      log(f"c={c}: {row['rps']}/s, p50 {row['p50_ms']} p95 {row['p95_ms']} p99 {row['p99_ms']} max {row['max_ms']} ms, "
+          f"{errors} errors{' ' + str(dict(statuses)) if statuses else ''}{', rss ' + row['rss_mb'] + ' MB' if row['rss_mb'] else ''}")
+
+
 def main():
   ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
   sub = ap.add_subparsers(dest="cmd", required=True)
@@ -655,8 +904,28 @@ def main():
   v.add_argument("--top", type=int, default=500)
   v.add_argument("--id-rows", action="store_true", help="also every row GBIF may have matched by id")
   v.add_argument("--threads", type=int, default=4)
+  s = sub.add_parser("sample", help="query strings for bench, drawn from the inputs of a match result")
+  s.add_argument("proposed", help="a match result, proposed.tsv")
+  s.add_argument("--out", default="queries.txt")
+  s.add_argument("--weight", choices=["rows", "occurrences"], default="rows",
+                 help="rows: every distinct input once, occurrences: drawn in proportion to their occurrences")
+  s.add_argument("--size", type=int, help="number of queries, default all inputs")
+  s.add_argument("--seed", type=int, default=1)
+  b = sub.add_parser("bench", help="load one service alone at fixed concurrency levels")
+  b.add_argument("sample", help="query strings written by sample")
+  b.add_argument("--target", choices=["clb", "gbif"], required=True, help="clb: /match/gbif, gbif: /v2/species/match")
+  b.add_argument("--base", required=True)
+  b.add_argument("--concurrency", default="1,4,16,32,64", help="comma separated levels, each a closed loop of that many")
+  b.add_argument("--duration", type=int, default=60, help="seconds measured per level")
+  b.add_argument("--warmup", type=int, default=10, help="seconds per level before measuring")
+  b.add_argument("--processes", type=int, default=max(1, (os.cpu_count() or 2) // 2),
+                 help="load generating processes, so the client is not limited by one interpreter")
+  b.add_argument("--pid", type=int, help="server process whose RSS is recorded after each level")
+  b.add_argument("--label", help="free text kept with each result line, e.g. cold or warm")
+  b.add_argument("--seed", type=int, default=1)
+  b.add_argument("--out", default="bench.tsv")
   a = ap.parse_args()
-  {"match": cmd_match, "report": cmd_report, "verify": cmd_verify}[a.cmd](a)
+  {"match": cmd_match, "report": cmd_report, "verify": cmd_verify, "sample": cmd_sample, "bench": cmd_bench}[a.cmd](a)
 
 
 if __name__ == "__main__":

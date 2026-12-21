@@ -178,10 +178,28 @@ spirit of GBIF's pre-backbone-release impact reports. It compares name matching 
 2. A `WsMatchingServer` for the release GBIF indexed (`matchingServerBuild --key <release>`, then `server`).
 3. `gbif_impact.py match download.zip --min-occurrences 1000` calls `/match/gbif` for every row and writes
    the stored and the CLB result side by side. It is resumable. The `/metadata` of both services, with the
-   ChecklistBank dataset key of the release they index, is kept in `proposed.meta.json`.
+   ChecklistBank dataset key of the release they index, is kept in `proposed.meta.json`. With `--gbif` it also asks
+   a matching-ws live. Every call is timed on its own (`clb_ms`, `gbif_ms`). The two services are asked one after
+   the other per row, by `--threads` rows at once, so these are the times of each service under that shared load,
+   not those of either service alone.
 4. `gbif_impact.py report proposed.tsv --out report` puts every row into a category - from `DIFF_KINGDOM` down to
    `SAME` - weighted by occurrences, and writes `diff.tsv` with debug links to both services plus `report.html`.
    The report opens with the release both services matched against, and links every COL id to its taxon page.
+   When the match result has call times, it lists their percentiles per service and per CLB match type, and the
+   slowest inputs.
 5. `gbif_impact.py verify report/diff.tsv --top 500` re-asks live api.gbif.org without ids. Passing the result to
    `report --verify` replaces the stored interpretation for those rows, telling stale or id based GBIF matches
    from real name matching differences.
+
+### Load test
+The call times of `match` say nothing about either service alone. `bench` loads one service at a time:
+
+1. `gbif_impact.py sample proposed.tsv --weight rows --out q-rows.txt` writes the query of every input once, in random
+   order. `--weight occurrences --size 200000` draws queries in proportion to their occurrences instead, so the common
+   names repeat as they do in occurrence data.
+2. `gbif_impact.py bench q-rows.txt --target clb|gbif --base URL --out bench.tsv` runs a closed loop at each level of
+   `--concurrency` (default `1,4,16,32,64`): every client sends its next request as soon as the last one is answered.
+   After `--warmup` seconds it times every request for `--duration` seconds, to the microsecond, and appends
+   throughput, errors and percentiles to `bench.tsv`, plus the RSS of `--pid`. The load comes from several processes
+   (`--processes`, half the cores by default), so a single Python interpreter does not cap it. The client runs on the
+   same machine as the service and takes some of its CPU.
