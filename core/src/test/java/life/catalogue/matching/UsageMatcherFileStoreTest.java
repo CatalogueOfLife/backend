@@ -66,6 +66,40 @@ public class UsageMatcherFileStoreTest extends UsageMatcherStoreTestBase {
     assertEquals(java.util.Set.of("usages.bin", "canonical.bin", "groups.bin"), names);
   }
 
+  /**
+   * A store given the names index keys of its canonical names keeps them as a lexicon for fuzzy matching,
+   * only the canonical names it holds itself. A store built without keys has none, as the stores built before had.
+   */
+  @Test
+  public void lexicon() throws IOException {
+    var dir = newDir();
+    try (var builder = new UsageMatcherFileStoreBuilder(77, dir)) {
+      builder.add(snc("pm", null, "Papilio machaon", "L.", Rank.SPECIES, 42));
+      builder.lexiconKeys(c -> {
+        c.accept(42, "papilio machaon");
+        c.accept(43, "papilio xuthus"); // no usage has it
+      });
+      builder.seal().close();
+    }
+    assertTrue(new File(dir, UsageMatcherFileStore.FUZZY_FILE).isFile());
+    try (var store = UsageMatcherFileStore.open(77, dir)) {
+      assertEquals(1, store.lexicon().size());
+      var hits = store.lexicon().fuzzy("papilio macahon");
+      assertEquals(1, hits.size());
+      assertEquals(42, hits.getFirst().canonicalId());
+      assertTrue(store.lexicon().fuzzy("papilio xutus").isEmpty());
+    }
+
+    var dir2 = newDir();
+    try (var builder = new UsageMatcherFileStoreBuilder(78, dir2)) {
+      builder.add(snc("pm", null, "Papilio machaon", "L.", Rank.SPECIES, 42));
+      builder.seal().close();
+    }
+    try (var store = UsageMatcherFileStore.open(78, dir2)) {
+      assertNull(store.lexicon());
+    }
+  }
+
   /** The tax group column is the one mutable part of a sealed store - IdProvider fills it after loading. */
   @Test
   public void taxGroupSurvivesReopen() throws IOException {

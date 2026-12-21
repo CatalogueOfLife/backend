@@ -22,9 +22,11 @@ public enum MatchingMode implements Described {
   STRICT("Strict mode with exact matching. Name matching never falls back to a higher rank taxon, and a taxonomic group " +
     "of the classification that conflicts with the one of a usage rules the usage out."),
 
-  FUZZY("Fuzzy mode that allows for slight fuzzy matching, " +
-    "e.g. ascii folding, gender stemming and minimal epithet variations in the name. " +
-    "Not yet available for name matching.");
+  FUZZY("RELAXED mode that also matches a name the dataset does not hold to the one name of it that differs from it by a " +
+    "typo: one word may differ by one or, if it is long, two letters, never in its first letter. " +
+    "An epithet used anywhere in the dataset is no typo, nor is another rank ending of a family group name, " +
+    "and a name with several names of the same distance is not matched fuzzily. The taxonomic group of the " +
+    "classification is a veto for a fuzzy match. Datasets without a persistent matcher are matched in RELAXED mode.");
 
   private final String description;
 
@@ -65,5 +67,12 @@ public enum MatchingMode implements Described {
    */
   public boolean relaxedAuthorship() {
     return this != STRICT;
+  }
+
+  /**
+   * @return true if a name not found is matched to the one name of the dataset it is a typo of
+   */
+  public boolean fuzzy() {
+    return this == FUZZY;
   }
 }

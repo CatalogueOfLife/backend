@@ -11,6 +11,14 @@ and done it manually. So we can as well log changes here.
 
 ### PROD changes
 
+#### 2026-12-21 fuzzy matching issue
+The FUZZY matching mode flags a name it matched to a slightly differently spelled one with a new issue, see #1475.
+It is only part of matching results, never stored with a usage, but the java enum and the pg enum have to agree.
+Run before the deploy:
+```sql
+ALTER TYPE ISSUE ADD VALUE 'MATCHING_FUZZY';
+```
+
 #### 2026-12-17 name match key to names deferred
 Prod had the foreign key of `name_match` to `name` as `DEFERRABLE INITIALLY IMMEDIATE`, not deferred as `dbschema.sql`
 declares it, and XRelease 672 of COL failed on it when removing the orphan names of its temporary project, which then

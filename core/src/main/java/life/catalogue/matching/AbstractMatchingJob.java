@@ -368,13 +368,9 @@ public abstract class AbstractMatchingJob extends DatasetJob {
   }
 
   /**
-   * @return the given mode, DEFAULT if none
-   * @throws IllegalArgumentException for the not yet available FUZZY mode
+   * @return the given mode, RELAXED if none
    */
   public static MatchingMode supportedMode(@Nullable MatchingMode mode) {
-    if (mode == MatchingMode.FUZZY) {
-      throw new IllegalArgumentException("Fuzzy name matching is not available yet");
-    }
     return mode == null ? MatchingMode.RELAXED : mode;
   }
 
@@ -441,6 +437,17 @@ public abstract class AbstractMatchingJob extends DatasetJob {
   public static QueryMatch matchQuery(SimpleName sn, List<SimpleNameCached> classification, IssueContainer issues, boolean verbose,
                                       @Nullable MatchingMode mode, Set<String> exclude, NameInterpreter interpreter,
                                       MatchingUtils utils, UsageMatcher matcher
+  ) {
+    var qm = matchQuery0(sn, classification, issues, verbose, mode, exclude, interpreter, utils, matcher);
+    if (qm.match().fuzzyEdits != null) {
+      issues.add(Issue.MATCHING_FUZZY);
+    }
+    return qm;
+  }
+
+  private static QueryMatch matchQuery0(SimpleName sn, List<SimpleNameCached> classification, IssueContainer issues, boolean verbose,
+                                        @Nullable MatchingMode mode, Set<String> exclude, NameInterpreter interpreter,
+                                        MatchingUtils utils, UsageMatcher matcher
   ) {
     final boolean relaxedRanks = mode == null || mode.relaxedRanks();
     if (relaxedRanks && sn.getRank() != null && sn.getRank() != Rank.SPECIES_AGGREGATE && isAggregate(sn.getName())) {

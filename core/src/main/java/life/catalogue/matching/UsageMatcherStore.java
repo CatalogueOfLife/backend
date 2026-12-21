@@ -1,5 +1,7 @@
 package life.catalogue.matching;
 
+import javax.annotation.Nullable;
+
 import life.catalogue.api.exception.NotFoundException;
 import life.catalogue.api.model.*;
 import life.catalogue.api.vocab.TaxGroup;
@@ -56,6 +58,14 @@ public interface UsageMatcherStore extends UsageSink, AutoCloseable {
       list.add(new LazyClassifiedUsage(sn, this));
     }
     return list;
+  }
+
+  /**
+   * @return the canonical names of the store to find a misspelt name in, null if the store keeps none
+   */
+  @Nullable
+  default NameLexicon lexicon() {
+    return null;
   }
 
   List<SimpleNameCached> simpleNamesByCanonicalId(int canonId);

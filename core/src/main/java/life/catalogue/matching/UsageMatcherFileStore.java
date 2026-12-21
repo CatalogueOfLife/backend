@@ -19,6 +19,8 @@ import java.util.Iterator;
 import java.util.List;
 import java.util.NoSuchElementException;
 
+import javax.annotation.Nullable;
+
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -33,7 +35,10 @@ import org.slf4j.LoggerFactory;
  * canonical.bin  header | int[nCanon] canonical ids, ascending | int[nCanon+1] offsets
  *                       | int[tableSize] canonical id hash | int[nRefs] usage slots
  * groups.bin     header | byte[n], TaxGroup ordinal + 1, 0 = null
+ * fuzzy.bin      optional {@link NameLexicon} of the canonical names, for fuzzy matching
  * </pre>
+ * A store without a lexicon, built before there was one or without the names index keys, is matched as if FUZZY was
+ * RELAXED.
  *
  * <p>The usage id is stored outside the serialized body so a hash collision is resolved by comparing raw
  * mapped bytes - no allocation and no deserialization. The canonical index stores 4 byte record slots
@@ -67,6 +72,7 @@ public class UsageMatcherFileStore implements UsageMatcherStore {
   static final String USAGES_FILE = "usages.bin";
   static final String CANONICAL_FILE = "canonical.bin";
   static final String GROUPS_FILE = "groups.bin";
+  static final String FUZZY_FILE = "fuzzy.bin";
 
   static final int MAGIC_USAGES = 0x434C5553; // CLUS
   static final int MAGIC_CANONICAL = 0x434C4341; // CLCA
@@ -91,6 +97,8 @@ public class UsageMatcherFileStore implements UsageMatcherStore {
   private final MemorySegment canonical;
   private final MemorySegment groups;
   private final boolean writableGroups;
+  @Nullable
+  private final NameLexicon lexicon;
 
   private final int n;
   private final int live;
@@ -292,6 +300,29 @@ public class UsageMatcherFileStore implements UsageMatcherStore {
       throw e;
     }
     this.arena = a;
+    this.lexicon = openLexicon(dir, a);
+  }
+
+  /**
+   * The lexicon is optional: without one, or with one that cannot be read, the store is matched without fuzzy matches.
+   */
+  @Nullable
+  private static NameLexicon openLexicon(File dir, Arena a) {
+    File f = new File(dir, FUZZY_FILE);
+    if (f.isFile()) {
+      try {
+        return NameLexicon.open(MmapIO.map(f, a, false));
+      } catch (IOException | RuntimeException e) {
+        LOG.warn("Cannot read the name lexicon {}, the store is matched without fuzzy matches", f, e);
+      }
+    }
+    return null;
+  }
+
+  @Override
+  @Nullable
+  public NameLexicon lexicon() {
+    return lexicon;
   }
 
   private static void checkHeader(MemorySegment seg, int magic, int headerSize, String name) throws IOException {

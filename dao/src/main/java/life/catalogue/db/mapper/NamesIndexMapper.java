@@ -46,6 +46,11 @@ public interface NamesIndexMapper extends CRUD<Integer, NameIndexEntry> {
   Cursor<NameIndexEntry> processSince(@Param("min") int min);
 
   /**
+   * Iterate through the names index entries the names of a dataset are matched to.
+   */
+  Cursor<NameIndexEntry> processDataset(@Param("datasetKey") int datasetKey);
+
+  /**
    * @return number of all names index entries.
    */
   int count();

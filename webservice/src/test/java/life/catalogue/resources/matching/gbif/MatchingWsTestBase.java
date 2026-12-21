@@ -37,7 +37,10 @@ public abstract class MatchingWsTestBase {
    * Why a case does not pass: a gap ChecklistBank still has, or a deliberate difference to matching-ws.
    */
   enum Known {
-    FUZZY(false, "no fuzzy matching of misspelt names yet"),
+    FUZZY_KNOWN_NAME(true, "a name the dataset holds is never taken for a typo of another, even if its authorship or "
+      + "classification disagree: Daphnia Korth is no Dapania Korth., Aneplus in Diplopoda no Anelus"),
+    FUZZY_BUDGET(true, "only a genus of 6 or more letters and a uninomial of 8 or more are matched fuzzily, with one letter "
+      + "off: Pica concolor is no Picea concolor, Oenante no Oenanthe, Stolas no Stelis"),
     HOMONYMS(false, "homonyms without evidence should give their lowest shared higher taxon or nothing, CatalogueOfLife/backend#1651"),
     AUTHOR_TIE(false, "of two compatible authorships the closer one should win, CatalogueOfLife/backend#1652"),
     KINGDOM(true, "a bi- or trinomial given with nothing but a contradicting kingdom matches in RELAXED mode, "

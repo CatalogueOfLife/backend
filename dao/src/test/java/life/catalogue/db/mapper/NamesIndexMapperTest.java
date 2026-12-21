@@ -49,6 +49,22 @@ public class NamesIndexMapperTest extends CRUDTestBase<Integer, NameIndexEntry, 
     assertNotNull(n.getNormalized());
   }
 
+  /**
+   * The entries a dataset's names are matched to, each once however many names share it.
+   */
+  @Test
+  public void processDataset() {
+    var entries = new java.util.ArrayList<NameIndexEntry>();
+    mapper().processDataset(102).forEach(entries::add);
+    assertEquals(1, entries.size());
+    assertEquals(2, (int) entries.getFirst().getKey());
+    assertEquals("abies alb", entries.getFirst().getNormalized());
+
+    var none = new java.util.ArrayList<NameIndexEntry>();
+    mapper().processDataset(999).forEach(none::add);
+    assertEquals(0, none.size());
+  }
+
   @Test
   public void processDatasets() throws Exception {
     final AtomicInteger counter = new AtomicInteger();

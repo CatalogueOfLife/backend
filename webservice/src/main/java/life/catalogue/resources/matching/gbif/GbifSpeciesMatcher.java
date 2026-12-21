@@ -33,12 +33,15 @@ import org.apache.commons.lang3.StringUtils;
 public class GbifSpeciesMatcher {
   private final NameInterpreter interpreter = new NameInterpreter(new DatasetSettings(), true);
   private final MatchingUtils utils;
+  private final MatchingMode relaxed;
 
   /**
    * @param nameIndex the names index all matchers of the server use
+   * @param fuzzy if true a request that is not strict is matched in FUZZY mode, as matching-ws does, otherwise RELAXED
    */
-  public GbifSpeciesMatcher(NameIndex nameIndex) {
+  public GbifSpeciesMatcher(NameIndex nameIndex, boolean fuzzy) {
     this.utils = new MatchingUtils(nameIndex);
+    this.relaxed = fuzzy ? MatchingMode.FUZZY : MatchingMode.RELAXED;
   }
 
   /**
@@ -97,7 +100,7 @@ public class GbifSpeciesMatcher {
     }
 
     // GBIF's strict parameter is the STRICT matching mode
-    final MatchingMode mode = strict ? MatchingMode.STRICT : MatchingMode.RELAXED;
+    final MatchingMode mode = strict ? MatchingMode.STRICT : relaxed;
     IssueContainer issues = new IssueContainer.Simple();
     // the assembled name carries the authorship
     var sn = AbstractNameUsageMatchingResource.interpret(null, null, null, name, null, req.code, rnk, null, cl, issues);

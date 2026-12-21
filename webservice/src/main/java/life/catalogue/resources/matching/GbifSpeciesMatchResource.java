@@ -49,7 +49,8 @@ public class GbifSpeciesMatchResource {
     this.dataset = dataset;
     this.matcher = matcher;
     this.checklistKey = checklistKey != null ? checklistKey : dataset.getGbifKey();
-    this.gbif = new GbifSpeciesMatcher(matcher.getNameIndex());
+    // the matching server serves a whole COL release, large enough to tell a typo from a real name
+    this.gbif = new GbifSpeciesMatcher(matcher.getNameIndex(), true);
     this.sources = sources;
   }
 

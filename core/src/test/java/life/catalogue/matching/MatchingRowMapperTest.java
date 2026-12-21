@@ -74,8 +74,11 @@ public class MatchingRowMapperTest {
   public void supportedMode() {
     assertEquals(MatchingMode.RELAXED, AbstractMatchingJob.supportedMode(null));
     assertEquals(MatchingMode.STRICT, AbstractMatchingJob.supportedMode(MatchingMode.STRICT));
-    assertThrows(IllegalArgumentException.class, () -> AbstractMatchingJob.supportedMode(MatchingMode.FUZZY));
+    assertEquals(MatchingMode.FUZZY, AbstractMatchingJob.supportedMode(MatchingMode.FUZZY));
     assertTrue(MatchingMode.RELAXED.higherRank());
+    assertTrue(MatchingMode.FUZZY.higherRank());
+    assertTrue(MatchingMode.FUZZY.fuzzy());
+    assertFalse(MatchingMode.RELAXED.fuzzy());
     assertFalse(MatchingMode.STRICT.higherRank());
   }
 }

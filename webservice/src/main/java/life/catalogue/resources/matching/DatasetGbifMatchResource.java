@@ -39,7 +39,8 @@ public class DatasetGbifMatchResource {
   public DatasetGbifMatchResource(UsageMatcherFactory matcherFactory, SqlSessionFactory factory) {
     this.matcherFactory = matcherFactory;
     this.factory = factory;
-    this.gbif = new GbifSpeciesMatcher(matcherFactory.getNameIndex());
+    // any dataset, also small ones that cannot tell a typo from a real name they lack: no fuzzy matches
+    this.gbif = new GbifSpeciesMatcher(matcherFactory.getNameIndex(), false);
   }
 
   @GET

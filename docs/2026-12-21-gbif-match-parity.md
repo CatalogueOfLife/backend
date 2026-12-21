@@ -79,3 +79,36 @@ carry their parsed name parts and name type. `environments` are those of the acc
 Nested set `left`/`right`, `processingFlags`, `timings`, matching-ws' POST and v1 APIs, `exclude` on `/match/nameusage`,
 fuzzy matching in merges and syncs, the XR's own source identifiers as an id lookup, id sources on the main API, and
 serving `/v2/species/match` itself.
+
+## Outcome
+Recorded as each part landed. It differs from the decisions above where it says so.
+
+### Response basics
+- `environments` are not in the matcher store. The heap of a usage is also serialized by the MapDB usage cache, so a new
+  field there was a risk for little gain. The main and bundle servers read them live from Postgres. The matching server,
+  which has no database, is to get them from its build artefacts along with the identifier sources.
+
+### Fuzzy matching
+- `NameLexicon` holds the names index keys of the store's canonical names: the distinct first words with their names,
+  a symmetric delete index of the first words (each word and its deletions of one letter after the first, hashed and
+  sorted), and the hashes of every epithet. One little endian layout serves a heap array and a memory mapped
+  `fuzzy.bin`. Edits are counted as optimal string alignment on the keys, which are already folded and stemmed, so the
+  spelling variants the names index unifies are no typos.
+- Budgets, to be tuned by the replay: an epithet key of 4 to 9 letters may be one edit off, 10 or more two, shorter ones
+  none. A genus with exact epithets needs 6 letters, a uninomial on its own 8, both one edit. Bi- and trinomials first
+  look for another epithet within their genus, then for another genus with the same epithets.
+- Names as close to a query are no guess if they lead to one taxon: *Zabideus novemaculeatus* is one letter off both
+  *Zabidius novemaculeatus* and its synonym *Zabidus novemaculeatus*, and gets the accepted one.
+- Unlike decided above, the higher rank fallback fuzzes the one rank that is a binomial: the species of an
+  infraspecific name, or the species of the classification. *Iberus gualterianus minor* gets the species *Iberus
+  gualtieranus* as a higher rank match, as with matching-ws, instead of the genus.
+- Fuzzy candidates are resolved in STRICT mode, which gives the taxonomic group veto and the authorship check.
+- `FORMAT_VERSION` of the store stays 2. `fuzzy.bin` is optional and a store without one is matched as if FUZZY was
+  RELAXED, so a deploy does not rebuild every matcher store for a mode only the matching server uses by default. A
+  store gets its lexicon on its next rebuild; a failure to write one is logged and leaves the store without it.
+- The lexicon of a build from Postgres comes from the names index entries the dataset's names are matched to
+  (`NamesIndexMapper.processDataset`), the one of the matching server build from its own names index. A heap store
+  builds one from the names index the first time a fuzzy match needs it, a Postgres store has none.
+- Of the 21 ported matching-ws cases that need a fuzzy match, 12 pass. The other 9 are rejected on purpose: a name the
+  dataset holds is never a typo (*Daphnia Korth* is no *Dapania Korth.*, *Aneplus* in Diplopoda no *Anelus*), and the
+  budgets keep *Pica concolor* from *Picea concolor*, *Oenante* from *Oenanthe* and *Stolas* from *Stelis*.

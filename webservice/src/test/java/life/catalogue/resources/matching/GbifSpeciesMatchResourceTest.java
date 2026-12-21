@@ -1,5 +1,13 @@
 package life.catalogue.resources.matching;
 
+import life.catalogue.parser.NameParser;
+
+import life.catalogue.matching.nidx.NameIndexImpl;
+
+import life.catalogue.matching.NameLexicon;
+
+import life.catalogue.api.model.IssueContainer;
+
 import life.catalogue.api.model.Classification;
 import life.catalogue.api.model.Dataset;
 import life.catalogue.api.model.Name;
@@ -64,7 +72,7 @@ public class GbifSpeciesMatchResourceTest {
     });
     when(nidx.match(any(SimpleName.class), anyBoolean(), anyBoolean())).thenCallRealMethod();
 
-    var store = new UsageMatcherMemStore(3);
+    var store = lexiconStore(3, NIDX);
     store.add(usage("P", null, Rank.KINGDOM, TaxonomicStatus.ACCEPTED, "Plantae", null));
     store.add(usage("F", "P", Rank.FAMILY, TaxonomicStatus.ACCEPTED, "Pinaceae", null));
     store.add(usage("G", "F", Rank.GENUS, TaxonomicStatus.ACCEPTED, "Abies", "Mill."));
@@ -84,6 +92,23 @@ public class GbifSpeciesMatchResourceTest {
     resource = new GbifSpeciesMatchResource(d, new UsageMatcher(3, nidx, store, true), CHECKLIST, sources);
   }
 
+  /**
+   * A heap store with a lexicon of the given names, as the mocked names index has no store to build one from.
+   */
+  static UsageMatcherMemStore lexiconStore(int datasetKey, Map<String, Integer> nidx) {
+    var keys = nidx.entrySet().stream()
+      .map(e -> Map.entry(e.getValue(), NameIndexImpl.key(NameParser.PARSER.parse(e.getKey(), Rank.UNRANKED, null, IssueContainer.VOID)
+        .orElseThrow().getName())))
+      .toList();
+    var lexicon = NameLexicon.heap(keys);
+    return new UsageMatcherMemStore(datasetKey) {
+      @Override
+      public NameLexicon lexicon() {
+        return lexicon;
+      }
+    };
+  }
+
   GbifNameUsageMatch match(String name, boolean strict) {
     return resource.match(null, GbifMatchRequest.builder().scientificName(name).strict(strict).build(), new Classification());
   }
@@ -94,6 +119,24 @@ public class GbifSpeciesMatchResourceTest {
     assertEquals("S", m.usage.key);
     assertEquals("EXACT", m.diagnostics.matchType);
     assertEquals(List.of("P", "F", "G", "S"), m.classification.stream().map(rn -> rn.key).toList());
+  }
+
+  /**
+   * The matching server matches a misspelt name fuzzily unless strict, like matching-ws.
+   */
+  @Test
+  public void fuzzy() {
+    var m = match("Abies pectinta", false);
+    assertEquals("SYN", m.usage.key);
+    assertEquals("S", m.acceptedUsage.key);
+    assertEquals("VARIANT", m.diagnostics.matchType);
+    assertTrue(m.diagnostics.confidence <= 95);
+    assertTrue(m.diagnostics.confidence >= 80);
+    assertEquals("fuzzy match of 1 edit", m.diagnostics.note);
+
+    m = match("Abies pectinta", true);
+    assertNull(m.usage);
+    assertEquals("NONE", m.diagnostics.matchType);
   }
 
   @Test

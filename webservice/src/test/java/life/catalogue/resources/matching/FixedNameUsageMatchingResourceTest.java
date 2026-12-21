@@ -135,6 +135,9 @@ public class FixedNameUsageMatchingResourceTest {
     m = match("Abies nordmanniana", null, null, MatchingMode.STRICT, new Classification());
     assertFalse(m.isMatch());
 
-    assertThrows(IllegalArgumentException.class, () -> match("Abies alba", null, null, MatchingMode.FUZZY, new Classification()));
+    // FUZZY is RELAXED for a name the dataset holds
+    m = match("Abies nordmanniana", null, null, MatchingMode.FUZZY, new Classification());
+    assertEquals("G", m.usage.getId());
+    assertEquals(MatchType.HIGHERRANK, m.type);
   }
 }

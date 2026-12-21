@@ -605,7 +605,10 @@ public enum Issue implements Described {
 
   NUMERAL_EPITHET_CORRECTED(NAME, Level.INFO,
     "A numeral in the epithet of a zoological name was written out in Latin as ICZN Art. 32.5.2 requires, "
-      + "e.g. 4-maculata became quadrimaculata. Authorship and year stay the same.")
+      + "e.g. 4-maculata became quadrimaculata. Authorship and year stay the same."),
+
+  MATCHING_FUZZY(NAME_USAGE, Level.INFO,
+    "The name is not in the target dataset and was matched to the one name of it that differs from it by a typo.")
   ;
 
   /**

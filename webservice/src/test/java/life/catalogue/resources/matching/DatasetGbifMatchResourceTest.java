@@ -36,7 +36,8 @@ import static org.mockito.Mockito.when;
  */
 public class DatasetGbifMatchResourceTest {
   static final UUID GBIF_KEY = UUID.fromString("7ddf754f-d193-4cc9-b351-99906754a03b");
-  static final Map<String, Integer> NIDX = Map.of("Plantae", 1, "Pinaceae", 2, "Abies", 3, "Abies alba", 4);
+  static final Map<String, Integer> NIDX = Map.of("Plantae", 1, "Pinaceae", 2, "Abies", 3, "Abies alba", 4,
+    "Abies nordmanniana", 5);
   DatasetGbifMatchResource resource;
 
   static SimpleNameCached usage(String id, String parent, Rank rank, String name, String authorship) {
@@ -58,11 +59,12 @@ public class DatasetGbifMatchResourceTest {
     });
     when(nidx.match(any(SimpleName.class), anyBoolean(), anyBoolean())).thenCallRealMethod();
 
-    var store = new UsageMatcherMemStore(3);
+    var store = GbifSpeciesMatchResourceTest.lexiconStore(3, NIDX);
     store.add(usage("P", null, Rank.KINGDOM, "Plantae", null));
     store.add(usage("F", "P", Rank.FAMILY, "Pinaceae", null));
     store.add(usage("G", "F", Rank.GENUS, "Abies", "Mill."));
     store.add(usage("S", "G", Rank.SPECIES, "Abies alba", "Mill."));
+    store.add(usage("N", "G", Rank.SPECIES, "Abies nordmanniana", "(Steven) Spach"));
 
     // dataset 3 has a persistent matcher, dataset 4 none
     UsageMatcherFactory matchers = mock(UsageMatcherFactory.class);
@@ -105,7 +107,18 @@ public class DatasetGbifMatchResourceTest {
     assertEquals("3", md.mainIndex.clbDatasetKey);
     assertEquals(GBIF_KEY.toString(), md.mainIndex.datasetKey);
     assertEquals("Firs", md.mainIndex.datasetTitle);
-    assertEquals(4, (int) md.mainIndex.nameUsageCount);
+    assertEquals(5, (int) md.mainIndex.nameUsageCount);
+  }
+
+  /**
+   * Only the matching server matches fuzzily, a dataset of the main API may be too small to tell typos from real names.
+   */
+  @Test
+  public void noFuzzy() {
+    // the store has a lexicon, in which this is one letter off Abies nordmanniana
+    var m = match(3, "Abies nordmanina");
+    assertEquals("HIGHERRANK", m.diagnostics.matchType);
+    assertEquals("G", m.usage.key);
   }
 
   @Test
