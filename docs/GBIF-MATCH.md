@@ -14,7 +14,9 @@ request and response. Three servers offer it:
 
 ```
 GET /match/gbif?scientificName=Bacillus&kingdom=Bacteria&verbose=true
+GET /match/gbif?scientificName=Calidris%20ferruginea&taxonID=iucn:180593985
 GET /match/gbif/metadata
+GET /match/gbif/id/iucn:180593985
 GET /dataset/3LXR/match/gbif?scientificName=Bacillus&kingdom=Bacteria
 GET /dataset/3LXR/match/gbif/metadata
 ```
@@ -34,8 +36,10 @@ datasets and most private datasets answer 404. Names are only looked up in the n
 | `verbatimTaxonRank` | used as the rank if `taxonRank` is blank |
 | `genericName`, `specificEpithet`, `infraspecificEpithet` | joined into the name if `scientificName` is blank. Without `genericName` the `genus` of the classification completes epithets |
 | `kingdom` … `species` | the classification, all ranks of `Classification` are bound |
-| `usageKey`, `taxonID` | look a usage up by its id instead of matching a name |
-| `strict` | the `STRICT` matching mode of `/match/nameusage`: no higher rank fallback and a strict taxonomic group veto, see below. Otherwise `RELAXED` |
+| `usageKey` | a usage id of the dataset, used alone: every other parameter is ignored |
+| `taxonID`, `taxonConceptID`, `scientificNameID` | ids resolved through the identifier sources of the matching server, see [Identifier sources](#identifier-and-iucn-sources). The main and bundle servers have none and flag every id as ignored. A bare CLB usage id is no `taxonID`, send it as `usageKey` |
+| `exclude` | usage ids, repeatable. A usage that is one of them or placed within one is no candidate, so the next best one wins, also in the higher rank fallback: `Abies alba` excluding the species gives the genus |
+| `strict` | the `STRICT` matching mode of `/match/nameusage`: no higher rank fallback, no fuzzy match and a strict taxonomic group veto, see below. Otherwise `FUZZY` on the matching server and `RELAXED` on the dataset scoped path, see [Fuzzy matching](#fuzzy-matching) |
 | `verbose` | include the alternatives the matcher considered |
 | `checklistKey` | matching server only, optional; a key other than the server's configured `gbifChecklistKey` is a 400. The dataset scoped path ignores it, the path names the dataset |
 
@@ -124,15 +128,50 @@ merges never do this, as `Aus bus Mill.` and `Aus bus (Mill.) Smith` may be homo
 usually has none - the COL checklist key `7ddf754f-d193-4cc9-b351-99906754a03b` belongs to the project - so set it
 explicitly. The metadata of the dataset scoped path report the dataset's own `gbifKey`.
 
+## Fuzzy matching
+The names index is stemmed, so `Abies albus` or `Quercus robor` match without any fuzziness. A typo such as
+`Puma concolar` is another name, which the matching server matches in the `FUZZY` mode to the one name of its dataset
+it differs from by a typo. `strict` never fuzzes, and neither does the dataset scoped path: only a dataset the size of
+a COL release can tell a typo from a real name it lacks. `/match/nameusage` and matching jobs offer it as `mode=FUZZY`,
+merges never fuzz.
+
+A name is only matched fuzzily if it is a parsed scientific name, not indetermined, and no usage of the dataset has its
+canonical name, not even one ruled out by its authorship, rank or group. The candidates come from a lexicon of the
+names index keys of the dataset, `fuzzy.bin` in the matcher store, so the spelling variants the names index unifies
+are no typos:
+- only one word may differ, never in its first letter;
+- an epithet of 4 to 9 letters may be one edit off, a longer one two, a shorter one none. An epithet used anywhere in
+  the dataset is a real word and never fuzzed: `Virgularia glacialis` is no *Virgularia gracilis* in a dataset that
+  uses *glacialis* for any other name;
+- a genus with the same epithets needs 6 letters and a uninomial on its own 8, both one edit: `Evonymus europaeus` is
+  *Euonymus europaeus*, `Pica concolor` no *Picea concolor*. Another rank ending of a family group name is no typo,
+  `Diapriinae` stays apart from *Diapriidae*;
+- several names of the same distance are no guess, unless they lead to one taxon, which is then the accepted one;
+- the candidates are resolved in `STRICT` mode, so the classification's group and the authorship can rule them out.
+
+If no name fits, the higher rank fallback fuzzes the species of an infraspecific name: `Iberus gualterianus minor` gives
+the species *Iberus gualtieranus* as a HIGHERRANK match. A fuzzy match is a VARIANT, flagged `MATCHING_FUZZY` in
+`/match/nameusage`, and its `diagnostics.note` says `fuzzy match of 1 edit`. A store built before has no lexicon and
+is matched as if the mode was `RELAXED` until its next rebuild.
+
 ## Response
-The matching-ws JSON: `usage`, `acceptedUsage`, `synonym`, `classification` (root first, ending with the usage or,
-for a synonym, its accepted name) and `diagnostics` with `matchType`, `confidence`, `note`, `timeTaken` and
-`alternatives`. Usage keys are CLB usage ids.
+The matching-ws JSON:
+- `usage` and `acceptedUsage` with their parsed name parts (`uninomial`, `genericName`, `infragenericEpithet`,
+  `specificEpithet`, `infraspecificEpithet`) and the parsed name `type`. Usage keys are CLB usage ids.
+- `synonym`, and `classification`, root first, ending with the usage or, for a synonym, its accepted name.
+- `environments` of the accepted usage, upper case: on the main and bundle servers read live from the database, on the
+  matching server from its build.
+- `additionalStatus`, on the matching server only: the IUCN Red List category of the accepted usage in each IUCN
+  source, `{clbDatasetKey, datasetKey, datasetAlias, status, statusCode, sourceId}`, `NOT_EVALUATED`/`NE` without one.
+  GBIF's pipelines take the entry whose `datasetKey` is the IUCN checklist.
+- `diagnostics` with `matchType`, `confidence`, `note`, `timeTaken`, `alternatives`, the `issues` of the ids sent and
+  `matchedID`, the id the usage was found by.
 
 | CLB match type | GBIF `matchType` | `confidence` |
 |---|---|---|
 | EXACT | EXACT | 100 |
 | VARIANT | VARIANT | 98 |
+| VARIANT, fuzzy | VARIANT | the similarity of the names, at most 95 |
 | CANONICAL | EXACT | 90 |
 | AMBIGUOUS, a usage was picked | EXACT or VARIANT of the picked usage | 75 |
 | AMBIGUOUS, unresolved homonym | NONE | none |
@@ -149,11 +188,65 @@ spelling variants that share a stemmed names index entry (Euphorbia peplis, pepl
 CLB statuses map to GBIF ones: `PROVISIONALLY_ACCEPTED` and `BARE_NAME` are `DOUBTFUL`, `AMBIGUOUS_SYNONYM` is
 `PROPARTE_SYNONYM`.
 
+`/metadata` describes the dataset as `mainIndex`, with its `sizeInMB` on the matching server, and lists the sources as
+`identifierIndexes` and `ancillaryIndexes` (the IUCN ones), each with `clbDatasetKey`, the GBIF `datasetKey`,
+`datasetAlias`, `datasetTitle`, `sizeInMB`, `nameUsageCount` and `matchesToMain`, the usages joined to the dataset.
+
+## Identifier and IUCN sources
+The matching server resolves ids through secondary datasets joined to its dataset, as matching-ws does with its
+identifier and ancillary indexes. They are configured as `gbifSources` by their ChecklistBank dataset key; title, alias
+and GBIF key are read from the dataset. Without that setting the defaults apply, matching-ws' `datasets.yaml`
+(`core/src/main/resources/life/catalogue/matching/sources/gbif-sources.yaml`): COL itself, GBIF, IUCN, IPNI, WoRMS,
+UKSI, Dyntaxa, ITIS and Wikidata. An empty list configures none.
+
+```yaml
+gbifSources:
+  - alias: COLXR            # no key: the matching dataset itself, col:N is its usage N
+    recognisedPrefixes: ["col:", "colxr:"]
+    removePrefixForMatching: true
+  - key: 2006               # IPNI
+    recognisedPrefixes: ["urn:lsid:ipni.org:names:", "ipni:", "https://www.ipni.org/n/"]
+    removePrefixForMatching: true       # look 2006-1 up for ipni:2006-1
+    prefixToAddToOutput: "urn:lsid:ipni.org:names:"
+  - key: 2011               # WoRMS holds its ids as lsids
+    recognisedPrefixes: ["urn:lsid:marinespecies.org:taxname:", "worms:", "AphiaID:"]
+    removePrefixForMatching: true
+    indexedPrefix: "urn:lsid:marinespecies.org:taxname:"
+  - key: 53131              # IUCN, also giving the Red List category
+    roles: [IDENTIFIER, IUCN]
+    recognisedPrefixes: ["iucn:"]
+    removePrefixForMatching: true
+gbifSourceThreads: 8
+```
+
+`matchingServerBuild` joins them while it still has the database, after the matcher store: every usage of a source is
+matched `STRICT`, with its classification, against the new store. Only a match to a single usage joins, a HIGHERRANK
+one does not. The ids of a source are kept joined or not, the IUCN categories of the accepted taxa of an IUCN source
+only for the accepted taxon of the same name and rank they join. A source taxon with several categories, or a taxon
+given different ones, gets none. A source missing from the database is skipped. Everything is written to
+`<storageDir>/sources/`, which the server opens read only.
+
+An id belongs to the first source one of whose prefixes it starts with, the dataset itself first, and only the leading
+prefix is removed. `usageKey` aside, the name is matched first and then `taxonID`, `taxonConceptID` and
+`scientificNameID` in that order. The first id leading to a usage replaces the name match as an EXACT match of
+confidence 100 with `matchedID` set, and is checked against the name. The others add issues, named as GBIF's
+occurrence issues:
+
+| The id | Issue |
+|---|---|
+| has the prefix of no source | `TAXON_MATCH_TAXON_ID_IGNORED`, `…_TAXON_CONCEPT_ID_IGNORED`, `…_SCIENTIFIC_NAME_ID_IGNORED` |
+| is not in the source of its prefix | `TAXON_ID_NOT_FOUND`, `TAXON_CONCEPT_ID_NOT_FOUND`, `SCIENTIFIC_NAME_ID_NOT_FOUND` |
+| is in its source several times, joined to no usage or leads into an excluded taxon | the `…_IGNORED` ones |
+| leads to a usage whose name, source name or accepted name is not the `scientificName` | `SCIENTIFIC_NAME_AND_ID_INCONSISTENT` |
+| leads to another taxon than the name match | `TAXON_MATCH_NAME_AND_ID_AMBIGUOUS` |
+
+matching-ws flags every id it could not use as NOT_FOUND and keeps no issue of an id tried before the one that matched.
+`GET /match/gbif/id/{identifier}` lists the usage of each source holding an id, joined to the dataset or not, with
+`mainIndexID` the usage it is joined to.
+
 ## Not supported
-- Fuzzy matching. The names index is stemmed, so `Abies albus` or `Quercus robor` match, but a typo such as
-  `Puma concolar` falls back to the genus where GBIF matches `Puma concolor`.
-- The `exclude`, `scientificNameID` and `taxonConceptID` parameters.
-- IUCN `additionalStatus`, the nested set `left`/`right` values and the parsed name parts of a usage.
+- The nested set `left`/`right` values, `processingFlags` and `timings`.
+- matching-ws' POST and v1 APIs and its `joins` debug endpoint.
 
 ## Impact comparison with GBIF
 `webservice/py/gbif_impact.py` compares this service with GBIF's matching-ws on real GBIF occurrence names, in the

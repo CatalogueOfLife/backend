@@ -31,6 +31,31 @@ of the first deploy and the commit of the last.
 
 ## Not yet in production
 
+### Breaking
+- GBIF species match (`/match/gbif`, `/dataset/{key}/match/gbif`): `taxonID` is no longer looked up as a ChecklistBank
+  usage id. Send that as `usageKey`, which is now used alone, as GBIF's matching-ws does. `taxonID` is an id of a
+  source dataset now, see below, and an occurrence's own taxonID can no longer hit a usage id by accident
+  ([#1475](https://github.com/CatalogueOfLife/backend/issues/1475)).
+
+### Added
+- Matching mode `FUZZY` (`/vocab/matchingmode`, `mode` of `/match/nameusage`, `/dataset/{key}/match/nameusage` and
+  matching jobs): `RELAXED` plus a match of a name the dataset does not hold to the one name of it that differs by a
+  typo, flagged with the new issue `matching fuzzy`. Only datasets with a persistent matcher store support it, others
+  are matched `RELAXED`. The GBIF species match of the matching server uses it unless `strict` is sent, as matching-ws
+  does; `/dataset/{key}/match/gbif` does not ([#1475](https://github.com/CatalogueOfLife/backend/issues/1475)).
+- GBIF species match (`/match/gbif`, `/dataset/{key}/match/gbif`): the parameter `exclude` drops the usages it names and
+  everything placed in them from the candidates. Usages carry their parsed name parts (`uninomial`, `genericName`,
+  `specificEpithet` …) and name `type`, the response the `environments` of the accepted usage
+  ([#1475](https://github.com/CatalogueOfLife/backend/issues/1475)).
+- GBIF species match of the matching server: `taxonID`, `taxonConceptID` and `scientificNameID` are resolved through
+  secondary datasets joined to the server's dataset, by default those matching-ws uses (GBIF, IUCN, IPNI, WoRMS, UKSI,
+  Dyntaxa, ITIS, Wikidata and `col:` ids of the dataset itself). A match by id has `diagnostics.matchedID`. Ids that
+  could not be used are listed in `diagnostics.issues` with GBIF's issue names, `TAXON_ID_NOT_FOUND` for one the source
+  does not have and `TAXON_MATCH_TAXON_ID_IGNORED` for one no source recognises, or that leads to no usage. The
+  response has the IUCN Red List category of the accepted usage as `additionalStatus`, `/match/gbif/metadata` lists the
+  sources as `identifierIndexes` and `ancillaryIndexes`, and `GET /match/gbif/id/{identifier}` the usages of an id.
+  On `/dataset/{key}/match/gbif` every id is flagged as ignored ([#1475](https://github.com/CatalogueOfLife/backend/issues/1475)).
+
 ### Changed
 - Name matching (`/match/nameusage`, `/dataset/{key}/match/nameusage` and `/match/gbif`): a species aggregate or
   complex is no longer matched to the species it is named after, a narrower concept, but to an aggregate of that name
