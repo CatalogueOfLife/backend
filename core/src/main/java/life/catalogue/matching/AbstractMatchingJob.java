@@ -430,7 +430,7 @@ public abstract class AbstractMatchingJob extends DatasetJob {
       var parsed = interpret(unranked, classification, new IssueContainer.Simple(), interpreter, utils);
       if (parsed.isPresent()) {
         var m2 = matcher.match(parsed.get(), mode, verbose);
-        if (isExactOrVariant(m2) || (!m.isMatch() && m2.isMatch())) {
+        if (isExactOrVariant(m2) || (!m.isMatch() && m2.isMatch()) || isLowerHigherRank(m2, m)) {
           issues.add(Issue.INCONSISTENT_NAME);
           return new QueryMatch(parsed.get(), m2, true);
         }
@@ -441,6 +441,16 @@ public abstract class AbstractMatchingJob extends DatasetJob {
 
   private static boolean isExactOrVariant(UsageMatch m) {
     return m.isMatch() && (m.type == MatchType.EXACT || m.type == MatchType.VARIANT);
+  }
+
+  /**
+   * A contradicting rank also keeps the higher ranks of a name from being found: Culicoides sp. sent as a genus does
+   * not count its own genus as a higher rank and ends at the family of its classification.
+   * @return true if both are higher rank matches and m2 is the lower, so more precise one
+   */
+  private static boolean isLowerHigherRank(UsageMatch m2, UsageMatch m) {
+    return m2.isMatch() && m.isMatch() && m2.type == MatchType.HIGHERRANK && m.type == MatchType.HIGHERRANK
+      && m.usage.getRank().higherThan(m2.usage.getRank());
   }
 
   /**

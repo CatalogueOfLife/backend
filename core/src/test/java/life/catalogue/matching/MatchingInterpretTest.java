@@ -93,6 +93,33 @@ public class MatchingInterpretTest {
     }
   }
 
+  /**
+   * Culicoides sp. is often sent as a genus. The rank keeps its genus from being a higher rank of the name, so with a
+   * classification the given rank only finds the family; the name without the rank finds the genus.
+   */
+  @Test
+  public void contradictingRankLowerHigherRank() throws Exception {
+    var store = new UsageMatcherMemStore(1);
+    addUsage(store, "fam", "Ceratopogonidae", "Newman, 1834", Rank.FAMILY, null);
+    addUsage(store, "gen", "Culicoides", "Latreille, 1809", Rank.GENUS, "fam");
+    addUsage(store, "sp", "Culicoides obsoletus", "(Meigen, 1818)", Rank.SPECIES, "gen");
+    var cl = List.of(new SimpleNameCached(null, "Ceratopogonidae", Rank.FAMILY));
+    try (var matcher = new UsageMatcher(1, ni, store, false)) {
+      var issues = new IssueContainer.Simple();
+      var qm = AbstractMatchingJob.matchQuery(SimpleName.sn(Rank.GENUS, "Culicoides sp.", null), cl, issues, false,
+        MatchingMode.RELAXED, interpreter, utils, matcher);
+      assertEquals(MatchType.HIGHERRANK, qm.match().type);
+      assertEquals("gen", qm.match().usage.getId());
+      assertTrue(qm.rankIgnored());
+      assertTrue(issues.contains(Issue.INCONSISTENT_NAME));
+      // the rank that fits the name finds the genus too
+      qm = AbstractMatchingJob.matchQuery(SimpleName.sn(Rank.SPECIES, "Culicoides sp.", null), cl, new IssueContainer.Simple(), false,
+        MatchingMode.RELAXED, interpreter, utils, matcher);
+      assertEquals("gen", qm.match().usage.getId());
+      assertFalse(qm.rankIgnored());
+    }
+  }
+
   private void assertRankIgnored(String id, String name, Rank rank, UsageMatcher matcher) {
     var issues = new IssueContainer.Simple();
     var qm = match(SimpleName.sn(rank, name, null), null, issues, matcher);

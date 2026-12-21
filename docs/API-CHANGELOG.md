@@ -37,6 +37,13 @@ of the first deploy and the commit of the last.
   releases only use the bare names of species and below, so a nomen nudum of a genus no longer removes the genus and
   all its species ([#1604](https://github.com/CatalogueOfLife/backend/issues/1604)).
 
+### Fixed
+- Name matching (`/match/nameusage`, `/dataset/{key}/match/nameusage` and `/match/gbif`): a name sent with a rank that
+  contradicts it, like `Culicoides sp.` sent as a genus, is matched to the genus or species it names as a higher rank
+  match, not to a higher taxon of its classification. The given rank was still ignored when the name was found
+  exactly, but a higher rank match without it was only used if the name found nothing at all with it
+  ([#1649](https://github.com/CatalogueOfLife/backend/issues/1649)).
+
 ## 2026-12-17 · 9f9a946
 Live since 2026-12-17 09:21 UTC. Diff:
 [828b54f…9f9a946](https://github.com/CatalogueOfLife/backend/compare/828b54f39579...9f9a94617859).
