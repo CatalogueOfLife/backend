@@ -102,16 +102,39 @@ Recorded as each part landed. It differs from the decisions above where it says 
 - Unlike decided above, the higher rank fallback fuzzes the one rank that is a binomial: the species of an
   infraspecific name, or the species of the classification. *Iberus gualterianus minor* gets the species *Iberus
   gualtieranus* as a higher rank match, as with matching-ws, instead of the genus.
-- Fuzzy candidates are resolved in STRICT mode, which gives the taxonomic group veto and the authorship check.
+- Fuzzy candidates are resolved in STRICT mode, which gives the taxonomic group veto. That mode does not rule out a
+  single candidate by its authorship, so `fuzzyPlaced` does: a contradicting authorship rules a fuzzy match out, an
+  equal one confirms it.
+- The replay of the r9 inputs against COL26.6 XR (178,177 names, 3.46 billion occurrences) showed that a single word
+  needs more evidence than the taxonomic group. Of 262 fuzzy matches 37 landed in another kingdom, phylum, class, order,
+  family or genus than matching-ws placed the occurrence in, 33 of them single words: *Chthoniobacter* of
+  the Verrucomicrobiae to *Chthonobacter* of the Pseudomonadota, *Diapriinae* to the snail subfamily *Diacriinae*,
+  *Pedosphaera* to *Pelosphaera*, the class *Cyanobacteriia* to its own phylum. A taxonomic group cannot tell two
+  bacteria or two insects apart. A single word is therefore only matched fuzzily to a name within the taxon the higher
+  rank walk places the query in, at most one Linnean rank above it (`closelyAbove`), and never to that taxon itself.
+  Without a classification placing it a single word gets no fuzzy match, which costs GBIF nothing: its pipelines drop a
+  fuzzy match of an occurrence without kingdom to family anyway.
+- The same check made bi- and trinomials worse. Their other words are evidence of their own, and the genus the query
+  names is no place to check them against: *Herpestes auropunctatus* is a synonym in *Urva*, and COL holds misspelt
+  genera such as *Sceletonema* next to *Skeletonema*. So they are not checked against the walk.
+- With both rules the replay has 81 fuzzy matches, 4 of them in such a category: three *Cytinus* names their authorship
+  shows to be the brooms of *Cytisus*, and *Telina fabula*, given without a classification, as *Tellina fabula*. Agreement
+  with matching-ws by occurrences went from 99.277% to 99.281%; most of the matches matching-ws makes and this rejects
+  are wrong ones of matching-ws (*Baridinae* to *Beridinae*, *Nymphulinae* to *Nymphalinae*, *Pedosphaera*).
+- Of the design examples, *Streptopelia orietalis*, *Duttaphrynus melanosticus* and *Carex hallerana* stay unmatched
+  because COL XR holds the misspelt epithet as a synonym elsewhere (*Rosa orietalis*, *Psettichthys melanosticus*,
+  *Bartramia hallerana*), so the known epithet rule protects it. *Alburnus alburus* is not matched either for a reason
+  not yet found, although a heap store with its names matches it.
 - `FORMAT_VERSION` of the store stays 2. `fuzzy.bin` is optional and a store without one is matched as if FUZZY was
   RELAXED, so a deploy does not rebuild every matcher store for a mode only the matching server uses by default. A
   store gets its lexicon on its next rebuild; a failure to write one is logged and leaves the store without it.
 - The lexicon of a build from Postgres comes from the names index entries the dataset's names are matched to
   (`NamesIndexMapper.processDataset`), the one of the matching server build from its own names index. A heap store
   builds one from the names index the first time a fuzzy match needs it, a Postgres store has none.
-- Of the 21 ported matching-ws cases that need a fuzzy match, 12 pass. The other 9 are rejected on purpose: a name the
-  dataset holds is never a typo (*Daphnia Korth* is no *Dapania Korth.*, *Aneplus* in Diplopoda no *Anelus*), and the
-  budgets keep *Pica concolor* from *Picea concolor*, *Oenante* from *Oenanthe* and *Stolas* from *Stelis*.
+- Of the 21 ported matching-ws cases that need a fuzzy match, 11 pass. The other 10 are rejected on purpose: a name the
+  dataset holds is never a typo (*Daphnia Korth* is no *Dapania Korth.*, *Aneplus* in Diplopoda no *Anelus*), the
+  budgets keep *Pica concolor* from *Picea concolor*, *Oenante* from *Oenanthe* and *Stolas* from *Stelis*, and the genus
+  *Dinosauria*, classified as far as Reptilia, is no *Dinosaura*, which matching-ws itself calls a bad match.
 
 ### Identifier and IUCN sources
 - The sources and their defaults live in core (`life.catalogue.matching.sources`, `gbif-sources.yaml`), not in the

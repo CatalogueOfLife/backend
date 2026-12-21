@@ -244,7 +244,7 @@ public class UsageMatcher implements AutoCloseable {
       }
     }
     if (!m.isMatch() && mode != null && mode.fuzzy() && !hasCandidates(snc)) {
-      var fm = matchFuzzy(snc, verbose, exclude);
+      var fm = matchFuzzy(snc, verbose, mode, exclude);
       if (fm != null) {
         return fm;
       }
@@ -275,12 +275,13 @@ public class UsageMatcher implements AutoCloseable {
   /**
    * Matches a scientific name the dataset does not hold to the one name of it that differs by a typo, see
    * {@link NameLexicon}. The usages of that name are filtered as in STRICT mode, so the taxonomic group of the query is
-   * a veto, and a homonym that cannot be told apart, or near names of the same distance, are no match.
+   * a veto, and a homonym that cannot be told apart, or near names of the same distance, are no match. The name has to
+   * be where the query is placed, see {@link #fuzzyPlaced}.
    * @return a fuzzy VARIANT match, null if there is none
    */
   @Nullable
-  private UsageMatch matchFuzzy(SimpleNameClassified<SimpleNameCached> snc, boolean verbose, Set<String> exclude)
-      throws NotFoundException {
+  private UsageMatch matchFuzzy(SimpleNameClassified<SimpleNameCached> snc, boolean verbose, @Nullable MatchingMode mode,
+                                Set<String> exclude) throws NotFoundException {
     var lex = lexicon();
     if (lex == null || snc.getName() == null) {
       return null;
@@ -313,12 +314,61 @@ public class UsageMatcher implements AutoCloseable {
       }
     }
     var fm = oneTaxon(found);
+    if (fm != null && !fuzzyPlaced(fm, snc, n, verbose, mode, exclude)) {
+      LOG.debug("{} {} is not placed where {} {} is, no fuzzy match", snc.getRank(), snc.getLabel(), fm.usage.getRank(),
+        fm.usage.getLabel());
+      return null;
+    }
     if (fm != null) {
       LOG.debug("Fuzzy matched {} {} to {} {}", snc.getRank(), snc.getLabel(), fm.usage.getRank(), fm.usage.getLabel());
     } else if (found.size() > 1) {
       LOG.debug("{} names are as close to {} {}, no fuzzy match", found.size(), snc.getRank(), snc.getLabel());
     }
     return fm;
+  }
+
+  /**
+   * A typo is only assumed where nothing speaks against it. An authorship of the query contradicting the one of the
+   * fuzzy match rules it out, an equal one confirms it. The other words of a binomial or trinomial are evidence of
+   * their own, but a single word is only taken for a typo of a name that lies close within the taxon the higher rank
+   * walk places the query in, see {@link #closelyAbove}, and is not that very taxon: Chthoniobacter of the
+   * Verrucomicrobiae is a genus the dataset lacks, not Chthonobacter of another phylum, Pisciformes of the Chordata no
+   * order of birds, and the class Cyanobacteriia is not the phylum Cyanobacteria of its classification. A single word
+   * the walk places nowhere is taken for a typo of nothing.
+   */
+  private boolean fuzzyPlaced(UsageMatch fm, SimpleNameClassified<SimpleNameCached> snc, Name n, boolean verbose,
+                              @Nullable MatchingMode mode, Set<String> exclude) throws NotFoundException {
+    if (snc.hasAuthorship() && fm.usage.hasAuthorship()) {
+      var eq = authComp.compare(parseSciName(fm.usage), parseSciName(snc));
+      if (eq.isDifferent()) {
+        return false;
+      } else if (eq == Equality.EQUAL) {
+        return true;
+      }
+    }
+    if (n.getSpecificEpithet() != null) {
+      return true;
+    }
+    var hr = matchHigherRank(snc, verbose, mode, exclude);
+    if (!hr.isMatch() || !closelyAbove(hr.usage.getRank(), fm.usage.getRank())) {
+      return false;
+    }
+    final String placed = taxonId(hr.usage);
+    return !placed.equals(taxonId(fm.usage)) && fm.usage.getClassification() != null
+      && fm.usage.getClassification().stream().anyMatch(p -> placed.equals(p.getId()));
+  }
+
+  /**
+   * @return true if the anchor is ranked no higher than the Linnean rank above the major rank of the usage: the order
+   *         or below for a family, a subfamily or a superfamily, the family or below for a genus, anything for a kingdom
+   */
+  @VisibleForTesting
+  static boolean closelyAbove(@Nullable Rank anchor, @Nullable Rank usage) {
+    if (anchor == null || usage == null || anchor.isUncomparable() || usage.isUncomparable()) {
+      return false;
+    }
+    int idx = Rank.LINNEAN_RANKS.indexOf(usage.getMajorRank());
+    return idx == 0 || idx > 0 && !anchor.higherThan(Rank.LINNEAN_RANKS.get(idx - 1));
   }
 
   /**
@@ -556,7 +606,7 @@ public class UsageMatcher implements AutoCloseable {
       }
       var match = q.getNamesIndexId() == null ? UsageMatch.empty(datasetKey) : matchName(q, false, verbose, mode, exclude);
       if (!match.isMatch() && fuzzySpecies) {
-        var fm = matchFuzzy(q, verbose, exclude);
+        var fm = matchFuzzy(q, verbose, mode, exclude);
         if (fm != null) {
           match = fm;
         }
@@ -1548,11 +1598,18 @@ public class UsageMatcher implements AutoCloseable {
    * @return true if the ancestor is the taxon of the usage or lies below it
    */
   private static boolean within(SimpleNameClassified<SimpleNameCached> ancestor, SimpleNameClassified<SimpleNameCached> usage) {
-    // a synonym is placed where its accepted taxon is, the start of its classification
-    String taxonID = usage.getStatus() != null && usage.getStatus().isSynonym() && usage.getClassification() != null
-      && !usage.getClassification().isEmpty() ? usage.getClassification().getFirst().getId() : usage.getId();
+    String taxonID = taxonId(usage);
     return ancestor.getId().equals(taxonID)
       || ancestor.getClassification() != null && ancestor.getClassification().stream().anyMatch(p -> p.getId().equals(taxonID));
+  }
+
+  /**
+   * @return the id of the taxon of a usage: its own, or for a synonym that of its accepted taxon, the start of its
+   *         classification, where a synonym is placed
+   */
+  private static String taxonId(SimpleNameClassified<SimpleNameCached> usage) {
+    return usage.getStatus() != null && usage.getStatus().isSynonym() && usage.getClassification() != null
+      && !usage.getClassification().isEmpty() ? usage.getClassification().getFirst().getId() : usage.getId();
   }
 
   /**

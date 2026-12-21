@@ -650,7 +650,7 @@ public class MatchingWsServiceTest extends MatchingWsTestBase {
 
     // we dont have dinosauria, just a bad genus match Dinosaura (4819911) and a higher match Reptilia (358)
     assertMatch("Dinosauria", Rank.CLASS, cl, 358, MatchType.HIGHERRANK);
-    assertMatch("Dinosauria", Rank.GENUS, cl, 4819911, MatchType.VARIANT);
+    known(Known.FUZZY_PLACED); assertMatch("Dinosauria", Rank.GENUS, cl, 4819911, MatchType.VARIANT);
     assertMatch("Dinosaura", Rank.GENUS, cl, 4819911, MatchType.EXACT);
   }
 

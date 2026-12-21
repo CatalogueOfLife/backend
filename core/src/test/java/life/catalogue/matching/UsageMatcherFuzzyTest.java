@@ -66,6 +66,36 @@ public class UsageMatcherFuzzyTest {
     add(store, "hel", "Helicidae", null, Rank.FAMILY, "ani");
     add(store, "ibe", "Iberus", "Montfort, 1810", Rank.GENUS, "hel");
     add(store, "ig", "Iberus gualtieranus", "(Linnaeus, 1758)", Rank.SPECIES, "ibe");
+    // a wasp subfamily the dataset lacks is one letter off a snail subfamily
+    add(store, "hym", "Hymenoptera", null, Rank.ORDER, "ani");
+    add(store, "dpr", "Diapriidae", "Haliday, 1833", Rank.FAMILY, "hym");
+    add(store, "mol", "Mollusca", null, Rank.PHYLUM, "ani");
+    add(store, "cav", "Cavoliniidae", null, Rank.FAMILY, "mol");
+    add(store, "dcr", "Diacriinae", "Rampal, 2019", Rank.SUBFAMILY, "cav");
+    add(store, "neu", "Neuroptera", null, Rank.ORDER, "ani");
+    add(store, "chr", "Chrysopidae", "Schneider, 1851", Rank.FAMILY, "neu");
+    add(store, "bac", "Bacteria", null, Rank.KINGDOM, null);
+    add(store, "cya", "Cyanobacteria", null, Rank.PHYLUM, "bac");
+    // a bacterial genus the dataset lacks is one letter off one of another phylum, the same taxonomic group
+    add(store, "ver", "Verrucomicrobiota", null, Rank.PHYLUM, "bac");
+    add(store, "vmb", "Verrucomicrobiae", null, Rank.CLASS, "ver");
+    add(store, "pse", "Pseudomonadota", null, Rank.PHYLUM, "bac");
+    add(store, "cht", "Chthonobacter", "Kim et al., 2017", Rank.GENUS, "pse");
+    // a plant genus one letter off another one
+    add(store, "cyt", "Cytinus", "L.", Rank.GENUS, "pla");
+    add(store, "chy", "Cytinus hypocistis", "(L.) L.", Rank.SPECIES, "cyt");
+    add(store, "fab", "Fabaceae", null, Rank.FAMILY, "pla");
+    add(store, "cys", "Cytisus", "L.", Rank.GENUS, "fab");
+    add(store, "csc", "Cytisus scoparius", "(L.) Link", Rank.SPECIES, "cys");
+    // a species moved to another genus
+    add(store, "her", "Herpestes", "Illiger, 1811", Rank.GENUS, "ani");
+    add(store, "urv", "Urva", "Hodgson, 1837", Rank.GENUS, "ani");
+    add(store, "uau", "Urva auropunctata", "(Hodgson, 1836)", Rank.SPECIES, "urv");
+    addSynonym(store, "hau", "Herpestes auropunctatus", "(Hodgson, 1836)", "uau");
+    // an order of birds
+    add(store, "cho", "Chordata", null, Rank.PHYLUM, "ani");
+    add(store, "ave", "Aves", null, Rank.CLASS, "cho");
+    add(store, "pic", "Piciformes", null, Rank.ORDER, "ave");
     matcher = new UsageMatcher(1, ni, store, false);
   }
 
@@ -161,6 +191,96 @@ public class UsageMatcherFuzzyTest {
       MatchingMode.FUZZY, Set.of("pm"), interpreter, utils, matcher).match();
     assertEquals(MatchType.HIGHERRANK, m.type);
     assertEquals("pap", m.usage.getId());
+  }
+
+  /**
+   * A single word is only taken for a typo of a name that lies within the taxon the classification of the query places
+   * it in: Chthoniobacter of the Verrucomicrobiae is a genus the dataset lacks, not Chthonobacter of the Pseudomonadota.
+   */
+  @Test
+  public void uninomialWithinClassification() {
+    var m = match("Chthoniobacter", MatchingMode.FUZZY, new IssueContainer.Simple(), cl("Verrucomicrobiae", Rank.CLASS));
+    assertEquals(MatchType.HIGHERRANK, m.type);
+    assertEquals("vmb", m.usage.getId());
+
+    m = match("Diapriinae", MatchingMode.FUZZY, new IssueContainer.Simple(), cl("Diapriidae", Rank.FAMILY));
+    assertEquals(MatchType.HIGHERRANK, m.type);
+    assertEquals("dpr", m.usage.getId());
+
+    assertFuzzy("chr", match("Chrisopidae", MatchingMode.FUZZY, new IssueContainer.Simple(), cl("Neuroptera", Rank.ORDER)));
+  }
+
+  /**
+   * A single word is only taken for a typo if its classification places it close: in the order for a family, in the
+   * class for an order. Pisciformes of the Chordata is no misspelt order of woodpeckers.
+   */
+  @Test
+  public void uninomialClosely() {
+    var m = match("Pisciformes", MatchingMode.FUZZY, new IssueContainer.Simple(), cl("Chordata", Rank.PHYLUM));
+    assertEquals(MatchType.HIGHERRANK, m.type);
+    assertEquals("cho", m.usage.getId());
+
+    assertFuzzy("pic", match("Pisciformes", MatchingMode.FUZZY, new IssueContainer.Simple(), cl("Aves", Rank.CLASS)));
+  }
+
+  @Test
+  public void closelyAbove() {
+    assertTrue(UsageMatcher.closelyAbove(Rank.ORDER, Rank.FAMILY));
+    assertTrue(UsageMatcher.closelyAbove(Rank.SUPERFAMILY, Rank.SUBFAMILY));
+    assertTrue(UsageMatcher.closelyAbove(Rank.SUBFAMILY, Rank.GENUS));
+    assertTrue(UsageMatcher.closelyAbove(Rank.DOMAIN, Rank.KINGDOM));
+    assertFalse(UsageMatcher.closelyAbove(Rank.CLASS, Rank.FAMILY));
+    assertFalse(UsageMatcher.closelyAbove(Rank.KINGDOM, Rank.GENUS));
+    assertFalse(UsageMatcher.closelyAbove(Rank.UNRANKED, Rank.GENUS));
+    assertFalse(UsageMatcher.closelyAbove(Rank.ORDER, Rank.UNRANKED));
+  }
+
+  /**
+   * The other words of a misspelt binomial are evidence of their own, so its match is not checked against the genus
+   * the query names: Herpestes auropunctatus is a synonym of a species of Urva.
+   */
+  @Test
+  public void binomialMovedToAnotherGenus() {
+    assertFuzzy("hau", match("Herpestes auropuncatus", MatchingMode.FUZZY));
+  }
+
+  /**
+   * A single word without a classification placing it is never taken for a typo.
+   */
+  @Test
+  public void uninomialNeedsClassification() {
+    assertFalse(match("Diapriinae", MatchingMode.FUZZY).isMatch());
+    assertFalse(match("Chrisopidae", MatchingMode.FUZZY).isMatch());
+  }
+
+  /**
+   * A taxon of the classification of the query is no typo of it: the class Cyanobacteriia is not its phylum.
+   */
+  @Test
+  public void notItsOwnClassification() {
+    var m = match("Cyanobacteriia", MatchingMode.FUZZY, new IssueContainer.Simple(),
+      cl("Bacteria", Rank.KINGDOM), cl("Cyanobacteria", Rank.PHYLUM));
+    assertEquals(MatchType.HIGHERRANK, m.type);
+    assertEquals("cya", m.usage.getId());
+  }
+
+  @Test
+  public void contradictingAuthorship() {
+    var m = match("Papilio macahon Smith, 1900", MatchingMode.FUZZY);
+    assertEquals(MatchType.HIGHERRANK, m.type);
+    assertEquals("pap", m.usage.getId());
+  }
+
+  /**
+   * A misspelt genus may be one the dataset holds too: Cytinus scoparius (L.) Link is the broom Cytisus scoparius (L.) Link.
+   */
+  @Test
+  public void misspeltGenusOfTheDataset() {
+    assertFuzzy("csc", match("Cytinus scoparius (L.) Link", MatchingMode.FUZZY));
+  }
+
+  private static SimpleNameCached cl(String name, Rank rank) {
+    return new SimpleNameCached(null, name, rank);
   }
 
   private static void assertFuzzy(String id, UsageMatch m) {

@@ -147,7 +147,14 @@ are no typos:
   *Euonymus europaeus*, `Pica concolor` no *Picea concolor*. Another rank ending of a family group name is no typo,
   `Diapriinae` stays apart from *Diapriidae*;
 - several names of the same distance are no guess, unless they lead to one taxon, which is then the accepted one;
-- the candidates are resolved in `STRICT` mode, so the classification's group and the authorship can rule them out.
+- the candidates are resolved in `STRICT` mode, so the taxonomic group of the classification can rule them out. An
+  authorship contradicting the candidate's rules it out too, an equal one confirms it: `Cytinus scoparius (L.) Link` is
+  the broom *Cytisus scoparius (L.) Link*;
+- a single word is only matched fuzzily within the taxon its classification places it in, at most one Linnean rank
+  above it (the order for a family, the family for a genus), and never to that very taxon: `Chthoniobacter` of the
+  Verrucomicrobiae is a genus the dataset lacks, not *Chthonobacter* of another phylum, `Pisciformes` of the Chordata no
+  order of birds, and the class `Cyanobacteriia` is not the phylum *Cyanobacteria* of its classification. Without such
+  a classification a single word is never matched fuzzily.
 
 If no name fits, the higher rank fallback fuzzes the species of an infraspecific name: `Iberus gualterianus minor` gives
 the species *Iberus gualtieranus* as a HIGHERRANK match. A fuzzy match is a VARIANT, flagged `MATCHING_FUZZY` in

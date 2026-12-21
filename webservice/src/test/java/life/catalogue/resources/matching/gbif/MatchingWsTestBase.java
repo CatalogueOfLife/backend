@@ -41,6 +41,8 @@ public abstract class MatchingWsTestBase {
       + "classification disagree: Daphnia Korth is no Dapania Korth., Aneplus in Diplopoda no Anelus"),
     FUZZY_BUDGET(true, "only a genus of 6 or more letters and a uninomial of 8 or more are matched fuzzily, with one letter "
       + "off: Pica concolor is no Picea concolor, Oenante no Oenanthe, Stolas no Stelis"),
+    FUZZY_PLACED(true, "a single word is only matched fuzzily within the taxon its classification places it in, at most one "
+      + "Linnean rank above: Dinosauria of the Reptilia is no genus Dinosaura"),
     HOMONYMS(false, "homonyms without evidence should give their lowest shared higher taxon or nothing, CatalogueOfLife/backend#1651"),
     AUTHOR_TIE(false, "of two compatible authorships the closer one should win, CatalogueOfLife/backend#1652"),
     KINGDOM(true, "a bi- or trinomial given with nothing but a contradicting kingdom matches in RELAXED mode, "

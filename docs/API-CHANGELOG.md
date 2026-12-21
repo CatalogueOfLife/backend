@@ -40,7 +40,8 @@ of the first deploy and the commit of the last.
 ### Added
 - Matching mode `FUZZY` (`/vocab/matchingmode`, `mode` of `/match/nameusage`, `/dataset/{key}/match/nameusage` and
   matching jobs): `RELAXED` plus a match of a name the dataset does not hold to the one name of it that differs by a
-  typo, flagged with the new issue `matching fuzzy`. Only datasets with a persistent matcher store support it, others
+  typo, flagged with the new issue `matching fuzzy`. A single word, such as a genus or family, is only matched so within
+  the taxon its classification places it in. Only datasets with a persistent matcher store support it, others
   are matched `RELAXED`. The GBIF species match of the matching server uses it unless `strict` is sent, as matching-ws
   does; `/dataset/{key}/match/gbif` does not ([#1475](https://github.com/CatalogueOfLife/backend/issues/1475)).
 - GBIF species match (`/match/gbif`, `/dataset/{key}/match/gbif`): the parameter `exclude` drops the usages it names and
