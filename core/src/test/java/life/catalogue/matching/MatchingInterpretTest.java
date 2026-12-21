@@ -120,6 +120,54 @@ public class MatchingInterpretTest {
     }
   }
 
+  /**
+   * An aggregate is never matched to the species it is named after, which is a narrower concept, but to its own usage if
+   * there is one, else to the deepest taxon holding that species: its subgenus or genus. Whether the rank was sent or
+   * only shown by the marker in the name. See https://github.com/gbif/portal-feedback/issues/2935
+   */
+  @Test
+  public void aggregateNeverSpecies() throws Exception {
+    var store = new UsageMatcherMemStore(1);
+    addUsage(store, "gen", "Bombus", "Latreille, 1802", Rank.GENUS, null);
+    addUsage(store, "sg", "Bombus (Bombus)", "Latreille, 1802", Rank.SUBGENUS, "gen");
+    addUsage(store, "sp", "Bombus lucorum", "(Linnaeus, 1761)", Rank.SPECIES, "sg");
+    addUsage(store, "gal", "Galium", "L.", Rank.GENUS, null);
+    addUsage(store, "gsp", "Galium mollugo", "L.", Rank.SPECIES, "gal");
+    addUsage(store, "gag", "Galium mollugo", null, Rank.SPECIES_AGGREGATE, "gal");
+    addUsage(store, "car", "Carex", "L.", Rank.GENUS, null);
+    addUsage(store, "cfl", "Carex flava", "L.", Rank.SPECIES, "car");
+    // a species that is a synonym of a subspecies of another species
+    addUsage(store, "ros", "Rosa", "L.", Rank.GENUS, null);
+    addUsage(store, "rdu", "Rosa dumalis", "Bechst.", Rank.SPECIES, "ros");
+    addUsage(store, "rds", "Rosa dumalis subsp. vosagiaca", "(Desp.) Foo", Rank.SUBSPECIES, "rdu");
+    addUsage(store, "rvo", "Rosa vosagiaca", "Desp.", Rank.SPECIES, "rds", TaxonomicStatus.SYNONYM);
+    try (var matcher = new UsageMatcher(1, ni, store, false)) {
+      for (Rank rank : new Rank[]{null, Rank.SPECIES_AGGREGATE}) {
+        var qm = matchQuery(rank, "Bombus lucorum agg.", MatchingMode.RELAXED, matcher);
+        assertEquals(rank + "", MatchType.HIGHERRANK, qm.match().type);
+        assertEquals(rank + "", "sg", qm.match().usage.getId());
+        qm = matchQuery(rank, "Carex flava agg.", MatchingMode.RELAXED, matcher);
+        assertEquals(rank + "", MatchType.HIGHERRANK, qm.match().type);
+        assertEquals(rank + "", "car", qm.match().usage.getId());
+        // never a taxon at the rank of the aggregate or below, the species above the subspecies is no place for it
+        qm = matchQuery(rank, "Rosa vosagiaca agg.", MatchingMode.RELAXED, matcher);
+        assertEquals(rank + "", "ros", qm.match().usage.getId());
+        // an aggregate usage of the name
+        qm = matchQuery(rank, "Galium mollugo agg.", MatchingMode.RELAXED, matcher);
+        assertEquals(rank + "", "gag", qm.match().usage.getId());
+        // strict mode finds nothing
+        assertFalse(rank + "", matchQuery(rank, "Bombus lucorum agg.", MatchingMode.STRICT, matcher).match().isMatch());
+      }
+      // the species itself is still found
+      assertEquals("sp", matchQuery(null, "Bombus lucorum", MatchingMode.RELAXED, matcher).match().usage.getId());
+    }
+  }
+
+  private AbstractMatchingJob.QueryMatch matchQuery(Rank rank, String name, MatchingMode mode, UsageMatcher matcher) {
+    return AbstractMatchingJob.matchQuery(SimpleName.sn(rank, name, null), null, new IssueContainer.Simple(), false, mode,
+      interpreter, utils, matcher);
+  }
+
   private void assertRankIgnored(String id, String name, Rank rank, UsageMatcher matcher) {
     var issues = new IssueContainer.Simple();
     var qm = match(SimpleName.sn(rank, name, null), null, issues, matcher);
@@ -135,10 +183,15 @@ public class MatchingInterpretTest {
   }
 
   private void addUsage(UsageMatcherMemStore store, String id, String name, String authorship, Rank rank, String parent) {
+    addUsage(store, id, name, authorship, rank, parent, TaxonomicStatus.ACCEPTED);
+  }
+
+  private void addUsage(UsageMatcherMemStore store, String id, String name, String authorship, Rank rank, String parent,
+                        TaxonomicStatus status) {
     var sn = new SimpleNameCached(id, name, rank);
     sn.setAuthorship(authorship);
     sn.setParent(parent);
-    sn.setStatus(TaxonomicStatus.ACCEPTED);
+    sn.setStatus(status);
     sn.applyMatch(ni.match(SimpleName.sn(rank, name, authorship), true, false));
     store.add(sn);
   }

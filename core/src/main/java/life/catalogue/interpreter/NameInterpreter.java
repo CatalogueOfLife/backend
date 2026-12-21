@@ -153,10 +153,14 @@ public class NameInterpreter {
    * leaves subgenus and section open but rules out the plant genus Hyalochaete that shares its canonical name.
    * An indetermined name, flagged by the parser, states its rank by the marker standing in for the missing epithet:
    * Xysticus sp. or Chaetoceros (Hyalochaete) spp. are species, never the genus whose canonical name they share.
+   * The parser only gives a species aggregate for a marker like agg., coll. or group, so that rank is always stated.
    */
   private static boolean hasExplicitRankMarker(Name n, IssueContainer issues) {
     Rank r = n.getRank();
     if (r != null && r.notOtherOrUnranked() && issues.contains(Issue.INDETERMINED)) {
+      return true;
+    }
+    if (r == Rank.SPECIES_AGGREGATE) {
       return true;
     }
     if (r == Rank.INFRAGENERIC_NAME) {

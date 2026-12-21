@@ -672,6 +672,10 @@ public class UsageMatcher implements AutoCloseable {
     // make sure we never have bare names - we want usages!
     existing.removeIf(u -> u.getStatus().isBareName());
 
+    // an aggregate is placed where the species it is named after is, if there is no aggregate of its name
+    final List<SimpleNameClassified<SimpleNameCached>> species = nu.getRank() == Rank.SPECIES_AGGREGATE
+      ? existing.stream().filter(u -> u.getRank() == Rank.SPECIES).toList()
+      : List.of();
     // only allow potentially matching ranks if a rank was supplied (external queries often have no rank!)
     // name match requests from outside often come with no rank
     // we dont want them to be filtered by rank, so we allow unranked
@@ -688,8 +692,12 @@ public class UsageMatcher implements AutoCloseable {
         existing.removeIf(u -> u.getRank() != nu.getRank());
       }
     }
-    // the candidates an external query is placed among if none of them is left or none can be told apart
-    final List<SimpleNameClassified<SimpleNameCached>> placed = mode != null && mode.higherRank() ? new ArrayList<>(existing) : null;
+    // the candidates an external query is placed among if none of them is left or none can be told apart.
+    // An aggregate is a broader concept than the species it is named after and never matches it, but sits in the same
+    // subgenus or genus, see https://github.com/gbif/portal-feedback/issues/2935
+    final List<SimpleNameClassified<SimpleNameCached>> placed = mode != null && mode.higherRank()
+      ? new ArrayList<>(existing.isEmpty() ? species : existing)
+      : null;
 
     // remove canonical matches between 2 qualified, non suprageneric names
     // for genus matches we keep the canonical matches and compare their lineage further down.
@@ -1293,8 +1301,10 @@ public class UsageMatcher implements AutoCloseable {
    * two species homonyms, the family of two synonyms of species in different genera. Misapplied names are placed
    * where the taxon they were misapplied to is, and candidates of a taxonomic group the query conflicts with are no
    * candidates at all, so neither counts. A candidate's chain starts with its parent, for a synonym with the parent of
-   * its accepted taxon: the accepted taxon is what the name stands for, not a higher rank of it. A shared chain above
-   * the kingdoms, Eukaryota for a plant and an animal genus, tells nothing.
+   * its accepted taxon: the accepted taxon is what the name stands for, not a higher rank of it. A higher rank match
+   * ranks above the query, so the ancestor of an aggregate of a species that is a synonym of a subspecies is the genus,
+   * not the species holding that subspecies. A shared chain above the kingdoms, Eukaryota for a plant and an animal
+   * genus, tells nothing.
    * See docs/2026-12-21-homonym-common-ancestor.md
    * @param candidates the candidates of the name that fit its rank
    * @return the deepest usage the chains of all candidates hold, null if there is none at a kingdom or below
@@ -1323,13 +1333,29 @@ public class UsageMatcher implements AutoCloseable {
       final String id = first.get(i).getId();
       if (others.stream().allMatch(ids -> ids.contains(id))) {
         var shared = first.subList(i, first.size());
-        if (shared.stream().anyMatch(p -> p.getRank() != null && p.getRank().notOtherOrUnranked() && !p.getRank().higherThan(Rank.KINGDOM))) {
-          return store().getSNClassified(id);
+        if (shared.stream().noneMatch(p -> p.getRank() != null && p.getRank().notOtherOrUnranked() && !p.getRank().higherThan(Rank.KINGDOM))) {
+          return null;
+        }
+        // the deepest shared usage that ranks above the query
+        for (var p : shared) {
+          if (rankedAbove(nu.getRank(), p.getRank())) {
+            return store().getSNClassified(p.getId());
+          }
         }
         return null;
       }
     }
     return null;
+  }
+
+  /**
+   * @return false if both ranks are concrete and the usage rank is not above the query rank
+   */
+  private static boolean rankedAbove(@Nullable Rank query, @Nullable Rank usage) {
+    if (query == null || usage == null || query.otherOrUnranked() || usage.otherOrUnranked()) {
+      return true;
+    }
+    return usage.higherThan(query);
   }
 
   /**

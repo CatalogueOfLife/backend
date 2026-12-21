@@ -329,6 +329,8 @@ public class NameInterpreterTest {
     // infrageneric markers too
     assertEquals(Rank.SUBGENUS, rank("Quercus subg. Quercus"));
     assertEquals(Rank.SECTION_BOTANY, rank("Quercus sect. Cerris"));
+    // and aggregate markers, which are the only way a name shows that rank
+    assertEquals(Rank.SPECIES_AGGREGATE, rank("Galium mollugo agg."));
   }
 
   @Test

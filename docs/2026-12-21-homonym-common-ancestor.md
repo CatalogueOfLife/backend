@@ -92,3 +92,8 @@ Seen in the GBIF impact comparison r9 (COL26.6 XR, 315557):
   mostly a subgenus or a subfamily; 24 (140k) were NONE, 14 of them where GBIF has a match (`Gymnodiniales`, the two
   `(Groupe)` names, `Eurycercus lamellatus`); 15 (97k) report the accepted genus instead of the synonym genus; 3 (6k)
   no longer equal GBIF, two of them deeper than GBIF's answer (`Brachyura` -> Decapoda instead of Animalia).
+- Later the same day the ancestor was also made to rank above the query: the species holding a subspecies is no higher
+  rank match for a species aggregate whose species is a synonym of that subspecies (`Rosa vosagiaca agg.` gave the
+  species *Rosa dumalis*). And a species aggregate without an aggregate usage of its name is placed among the species
+  of that name, so it gets their subgenus or genus and never the species itself
+  ([portal-feedback#2935](https://github.com/gbif/portal-feedback/issues/2935)).
