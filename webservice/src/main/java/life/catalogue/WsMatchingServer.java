@@ -20,11 +20,13 @@ import life.catalogue.matching.UsageMatcher;
 import life.catalogue.matching.UsageMatcherFactory;
 import life.catalogue.matching.nidx.NameIndex;
 import life.catalogue.matching.nidx.NameIndexFactory;
+import life.catalogue.matching.sources.MatchingSources;
 import life.catalogue.metadata.coldp.ColdpMetadataParser;
 import life.catalogue.parser.NameParser;
 import life.catalogue.resources.VersionResource;
 import life.catalogue.resources.matching.FixedNameUsageMatchingResource;
 import life.catalogue.resources.matching.GbifSpeciesMatchResource;
+import life.catalogue.resources.matching.gbif.GbifSources;
 import life.catalogue.resources.parser.NameParserResource;
 
 import org.apache.commons.io.FileUtils;
@@ -119,7 +121,15 @@ public class WsMatchingServer extends Application<WsMatchingServerConfig> {
     j.register(new NameParserResource());
     j.register(new life.catalogue.resources.parser.openrefine.NameReconciliationResource(cfg.apiURI, cfg.clbURI));
     j.register(new FixedNameUsageMatchingResource(cfg.matching, dataset, matcher));
-    j.register(new GbifSpeciesMatchResource(dataset, matcher, cfg.gbifChecklistKey));
+    // the identifier and IUCN sources matchingServerBuild joined to the dataset, none if it built none
+    MatchingSources sources = MatchingSources.open(MatchingSources.dir(cfg.matching.storageDir));
+    env.lifecycle().manage(new io.dropwizard.lifecycle.Managed() {
+      @Override
+      public void stop() {
+        sources.close();
+      }
+    });
+    j.register(new GbifSpeciesMatchResource(dataset, matcher, cfg.gbifChecklistKey, GbifSources.of(sources)));
     j.register(new VersionResource(cfg.versionString(), LocalDateTime.now()));
 
     cfg.logDirectories();

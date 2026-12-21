@@ -112,3 +112,24 @@ Recorded as each part landed. It differs from the decisions above where it says 
 - Of the 21 ported matching-ws cases that need a fuzzy match, 12 pass. The other 9 are rejected on purpose: a name the
   dataset holds is never a typo (*Daphnia Korth* is no *Dapania Korth.*, *Aneplus* in Diplopoda no *Anelus*), and the
   budgets keep *Pica concolor* from *Picea concolor*, *Oenante* from *Oenanthe* and *Stolas* from *Stelis*.
+
+### Identifier and IUCN sources
+- The sources and their defaults live in core (`life.catalogue.matching.sources`, `gbif-sources.yaml`), not in the
+  webservice: the build that joins them is core work and only the GBIF response is the webservice's. The defaults are
+  matching-ws' `datasets.yaml` with CLB dataset keys, the main dataset being the entry without a key.
+- `matchingServerBuild` writes them to `<storageDir>/sources/` while the new matcher is still open: `sources.json` with
+  the configuration and counts of every source found in the database, `ids-<key>.bin` per identifier source,
+  `iucn-<key>.bin` per IUCN source and `environments.bin` of the main dataset, which gives the matching server its
+  environments after all. The files are sorted, memory mapped string maps (`SealedStringMap`). A configured source
+  missing from the database is skipped with a warning.
+- An identifier source keeps every id, joined or not, so an id the source has but which leads to no usage of the main
+  dataset is told apart from one it does not have at all. The id lookup of `/match/gbif/id/{identifier}` lists both.
+- The IUCN category comes from `distribution.threat_status` of the accepted taxa of the source. A source taxon with
+  several categories is left out (`DistributionMapper.processThreatStatus`), as is a main taxon to which two source taxa
+  give different categories; matching-ws takes the first one it finds. A main taxon without a category gets
+  NOT_EVALUATED, as in matching-ws.
+- An id match is excluded like a name match: an id leading into an excluded taxon is IGNORED and the next id is tried.
+  The issues of ids tried before stay with the match, where matching-ws drops them once an id matches.
+- `taxonID` is no longer looked up as a CLB usage id: `usageKey` is. Ids of the main dataset need one of its prefixes,
+  `col:` or `colxr:`. An id of the main dataset that does not exist is NOT_FOUND, where matching-ws says IGNORED.
+- The main and bundle servers have no sources, so every id sent to their GBIF match is IGNORED.

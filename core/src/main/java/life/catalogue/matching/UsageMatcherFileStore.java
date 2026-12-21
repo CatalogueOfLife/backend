@@ -377,6 +377,20 @@ public class UsageMatcherFileStore implements UsageMatcherStore {
     return dir;
   }
 
+  /**
+   * @return the size of the store's files
+   */
+  public long sizeInBytes() {
+    File[] files = dir.listFiles(File::isFile);
+    long size = 0;
+    if (files != null) {
+      for (File f : files) {
+        size += f.length();
+      }
+    }
+    return size;
+  }
+
   @Override
   public int size() {
     return live;

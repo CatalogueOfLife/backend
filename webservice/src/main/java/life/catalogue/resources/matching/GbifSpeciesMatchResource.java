@@ -8,6 +8,7 @@ import life.catalogue.resources.matching.gbif.GbifSources;
 import life.catalogue.resources.matching.gbif.GbifSpeciesMatcher;
 
 import java.time.LocalDateTime;
+import java.util.List;
 import java.util.UUID;
 
 import javax.annotation.Nullable;
@@ -68,6 +69,15 @@ public class GbifSpeciesMatchResource {
   @GET
   @Path("metadata")
   public GbifNameUsageMatch.Metadata metadata() {
-    return GbifSpeciesMatcher.metadata(dataset, matcher, checklistKey, created);
+    return GbifSpeciesMatcher.metadata(dataset, matcher, checklistKey, created, sources);
+  }
+
+  /**
+   * The usages of the identifier sources having an id, joined to the dataset or not, as matching-ws' id lookup.
+   */
+  @GET
+  @Path("id/{identifier: .+}")
+  public List<GbifNameUsageMatch.ExternalID> id(@PathParam("identifier") String identifier) {
+    return GbifSpeciesMatcher.ids(sources, identifier);
   }
 }

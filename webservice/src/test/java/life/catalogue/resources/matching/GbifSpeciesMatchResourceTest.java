@@ -64,6 +64,23 @@ public class GbifSpeciesMatchResourceTest {
 
   @Before
   public void init() {
+    var d = new Dataset();
+    d.setKey(3);
+    d.setTitle("Firs");
+    GbifSources sources = new GbifSources() {
+      @Override
+      public Set<Environment> environments(String usageId) {
+        return usageId.equals("S") ? EnumSet.of(Environment.TERRESTRIAL, Environment.FRESHWATER) : Set.of();
+      }
+    };
+    resource = new GbifSpeciesMatchResource(d, firs(), CHECKLIST, sources);
+  }
+
+  /**
+   * A matcher of dataset 3 with Abies alba (S), its synonym Abies pectinata (SYN), its genus G, family F and
+   * kingdom P and its subspecies SSP.
+   */
+  static UsageMatcher firs() {
     NameIndex nidx = mock(NameIndex.class);
     when(nidx.match(any(Name.class), anyBoolean(), anyBoolean())).thenAnswer(inv -> {
       Name n = inv.getArgument(0);
@@ -79,17 +96,7 @@ public class GbifSpeciesMatchResourceTest {
     store.add(usage("S", "G", Rank.SPECIES, TaxonomicStatus.ACCEPTED, "Abies alba", "Mill."));
     store.add(usage("SYN", "S", Rank.SPECIES, TaxonomicStatus.SYNONYM, "Abies pectinata", "DC."));
     store.add(usage("SSP", "S", Rank.SUBSPECIES, TaxonomicStatus.ACCEPTED, "Abies alba subsp. apennina", "Brullo et al."));
-
-    var d = new Dataset();
-    d.setKey(3);
-    d.setTitle("Firs");
-    GbifSources sources = new GbifSources() {
-      @Override
-      public Set<Environment> environments(String usageId) {
-        return usageId.equals("S") ? EnumSet.of(Environment.TERRESTRIAL, Environment.FRESHWATER) : Set.of();
-      }
-    };
-    resource = new GbifSpeciesMatchResource(d, new UsageMatcher(3, nidx, store, true), CHECKLIST, sources);
+    return new UsageMatcher(3, nidx, store, true);
   }
 
   /**
