@@ -32,6 +32,11 @@ of the first deploy and the commit of the last.
 ## Not yet in production
 
 ### Changed
+- Name parsing (`/parser/name`) and with it matching: the aggregate markers `aggr.`, `coll.`, `grp`, `gr.`, `cplx`,
+  the French `groupe` and the German `Gruppe`, also in brackets like `(Groupe)` or `(agg.)`, and `gr.` before the
+  epithet (`Rana gr. esculenta`) make a species aggregate, as `agg.` and `group` already did.
+  `Arenaria serpyllifolia (Groupe)` used to have the author Groupe, which contradicted every authorship of the
+  species ([name-parser-rust#263](https://github.com/gbif/name-parser-rust/issues/263)).
 - With the project setting `unavailable bare names`, an unavailable bare name no longer keeps a merge from creating a
   name by the same author of another year, or one the source of the bare name also lists as available. Extended
   releases only use the bare names of species and below, so a nomen nudum of a genus no longer removes the genus and
