@@ -36,7 +36,9 @@ of the first deploy and the commit of the last.
   complex is no longer matched to the species it is named after, a narrower concept, but to an aggregate of that name
   if the dataset has one, else as a higher rank match to the subgenus or genus of that species. That applies whether
   the rank is sent or only shown by a marker in the name: `Galium mollugo agg.` sent without a rank used to match the
-  species *Galium mollugo*, while the same name sent with the rank species aggregate matched the genus
+  species *Galium mollugo*, while the same name sent with the rank species aggregate matched the genus. Unless the
+  mode is `STRICT`, the marker also wins over another rank sent with the name: `Bombus lucorum agg.` sent as a species
+  is an aggregate and flagged as an inconsistent name
   ([portal-feedback#2935](https://github.com/gbif/portal-feedback/issues/2935)).
 - Name parsing (`/parser/name`) and with it matching: the aggregate markers `aggr.`, `coll.`, `grp`, `gr.`, `cplx`,
   the French `groupe` and the German `Gruppe`, also in brackets like `(Groupe)` or `(agg.)`, and `gr.` before the

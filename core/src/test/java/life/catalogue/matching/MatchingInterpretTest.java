@@ -160,6 +160,18 @@ public class MatchingInterpretTest {
       }
       // the species itself is still found
       assertEquals("sp", matchQuery(null, "Bombus lucorum", MatchingMode.RELAXED, matcher).match().usage.getId());
+      // the marker in the name wins over another rank sent with it
+      for (Rank rank : new Rank[]{Rank.SPECIES, Rank.GENUS, Rank.SUBSPECIES}) {
+        var issues = new IssueContainer.Simple();
+        var qm = AbstractMatchingJob.matchQuery(SimpleName.sn(rank, "Bombus lucorum agg.", null), null, issues, false,
+          MatchingMode.RELAXED, interpreter, utils, matcher);
+        assertEquals(rank + "", MatchType.HIGHERRANK, qm.match().type);
+        assertEquals(rank + "", "sg", qm.match().usage.getId());
+        assertTrue(rank + "", qm.rankIgnored());
+        assertTrue(rank + "", issues.contains(Issue.INCONSISTENT_NAME));
+      }
+      // unless the mode is strict
+      assertEquals("sp", matchQuery(Rank.SPECIES, "Bombus lucorum agg.", MatchingMode.STRICT, matcher).match().usage.getId());
     }
   }
 

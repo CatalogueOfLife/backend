@@ -413,18 +413,30 @@ public abstract class AbstractMatchingJob extends DatasetJob {
    * Interprets and matches a name, which needs to be given. A given rank that contradicts the name, a subspecies or a
    * genus sent as a species, keeps the matcher from finding it, so unless the mode is STRICT such a name that was not
    * found exactly is matched again without the rank. A rank that fits the name stays binding.
-   * See https://github.com/CatalogueOfLife/backend/issues/1649
+   * An aggregate marker in the name, agg., coll. or group, wins over any other rank sent with it unless the mode is
+   * STRICT, as it says the name is a broader concept than the species it is named after.
+   * See https://github.com/CatalogueOfLife/backend/issues/1649 and https://github.com/gbif/portal-feedback/issues/2935
    * @param mode RELAXED if null
    */
   public static QueryMatch matchQuery(SimpleName sn, List<SimpleNameCached> classification, IssueContainer issues, boolean verbose,
                                       @Nullable MatchingMode mode, NameInterpreter interpreter, MatchingUtils utils, UsageMatcher matcher
   ) {
+    final boolean relaxedRanks = mode == null || mode.relaxedRanks();
+    if (relaxedRanks && sn.getRank() != null && sn.getRank() != Rank.SPECIES_AGGREGATE && isAggregate(sn.getName())) {
+      var unranked = new SimpleName(sn);
+      unranked.setRank(null);
+      var parsed = interpret(unranked, classification, issues, interpreter, utils);
+      if (parsed.isPresent()) {
+        issues.add(Issue.INCONSISTENT_NAME);
+        return new QueryMatch(parsed.get(), matcher.match(parsed.get(), mode, verbose), true);
+      }
+    }
     var query = interpret(sn, classification, issues, interpreter, utils);
     if (query.isEmpty()) {
       return new QueryMatch(null, UsageMatch.empty(matcher.getDatasetKey()), false);
     }
     var m = matcher.match(query.get(), mode, verbose);
-    if ((mode == null || mode.relaxedRanks()) && !isExactOrVariant(m) && rankContradictsName(sn.getName(), query.get().getRank())) {
+    if (relaxedRanks && !isExactOrVariant(m) && rankContradictsName(sn.getName(), query.get().getRank())) {
       var unranked = new SimpleName(sn);
       unranked.setRank(null);
       var parsed = interpret(unranked, classification, new IssueContainer.Simple(), interpreter, utils);
@@ -451,6 +463,15 @@ public abstract class AbstractMatchingJob extends DatasetJob {
   private static boolean isLowerHigherRank(UsageMatch m2, UsageMatch m) {
     return m2.isMatch() && m.isMatch() && m2.type == MatchType.HIGHERRANK && m.type == MatchType.HIGHERRANK
       && m.usage.getRank().higherThan(m2.usage.getRank());
+  }
+
+  /**
+   * @return true if the parser reads the name as a species aggregate, which only a marker like agg. or group makes
+   */
+  private static boolean isAggregate(String name) {
+    return name != null && NameParser.PARSER.parse(name)
+      .map(pnu -> pnu.getName().getRank() == Rank.SPECIES_AGGREGATE)
+      .orElse(false);
   }
 
   /**
