@@ -28,7 +28,7 @@
   examples:
     - "gbif:1"
 
-# iucn:180593985 = Calidris ferruginea
+# iucn:22693431 = Calidris ferruginea, the IUCN taxon id
 - alias: "IUCN"
   key: 53131
   roles:
@@ -38,7 +38,7 @@
     - "iucn:"
   removePrefixForMatching: true
   examples:
-    - "iucn:180593985"
+    - "iucn:22693431"
 
 # the source holds no lsid prefix, so it is added to the output
 - alias: "IPNI"

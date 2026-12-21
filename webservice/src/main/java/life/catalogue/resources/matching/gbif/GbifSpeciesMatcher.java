@@ -343,19 +343,20 @@ public class GbifSpeciesMatcher {
     if (matcher.store() instanceof UsageMatcherFileStore fs) {
       md.mainIndex.sizeInMB = megaBytes(fs.sizeInBytes());
     }
-    sources.identifierSources().forEach(i -> md.identifierIndexes.add(index(i, sources)));
-    sources.iucnSources().forEach(i -> md.ancillaryIndexes.add(index(i, sources)));
+    sources.identifierSources().forEach(i -> md.identifierIndexes.add(index(i, sources, i.matchesToMain)));
+    // as an ancillary index a source joins the taxa it gives a category
+    sources.iucnSources().forEach(i -> md.ancillaryIndexes.add(index(i, sources, i.iucnCount)));
     return md;
   }
 
-  private static GbifNameUsageMatch.MainIndex index(MatchingSourceInfo i, GbifSources sources) {
+  private static GbifNameUsageMatch.MainIndex index(MatchingSourceInfo i, GbifSources sources, long matchesToMain) {
     var idx = new GbifNameUsageMatch.MainIndex();
     idx.clbDatasetKey = i.clbDatasetKey == null ? null : i.clbDatasetKey.toString();
     idx.datasetKey = i.datasetKey == null ? null : i.datasetKey.toString();
     idx.datasetAlias = i.datasetAlias;
     idx.datasetTitle = i.datasetTitle;
     idx.nameUsageCount = (int) i.nameUsageCount;
-    idx.matchesToMain = i.matchesToMain;
+    idx.matchesToMain = matchesToMain;
     idx.sizeInMB = megaBytes(sources.sizeInBytes(i));
     return idx;
   }

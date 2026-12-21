@@ -34,6 +34,7 @@ public class GbifSpeciesMatchIdTest {
   static final MatchingSourceInfo IPNI = info(MatchingSource.Role.IDENTIFIER, 2006, null, "IPNI", "ipni:");
   static final MatchingSourceInfo IUCN = info(MatchingSource.Role.IUCN, 53131, IUCN_KEY, "IUCN", "iucn:");
   static {
+    IUCN.iucnCount = 3;
     IPNI.source.prefixToAddToOutput = "urn:lsid:ipni.org:names:";
     IPNI.datasetTitle = "International Plant Names Index";
   }
@@ -258,7 +259,10 @@ public class GbifSpeciesMatchIdTest {
     assertEquals(10, (int) ipni.nameUsageCount);
     assertEquals(5L, (long) ipni.matchesToMain);
     assertEquals(1, md.ancillaryIndexes.size());
-    assertEquals(IUCN_KEY.toString(), md.ancillaryIndexes.getFirst().datasetKey);
+    var iucn = md.ancillaryIndexes.getFirst();
+    assertEquals(IUCN_KEY.toString(), iucn.datasetKey);
+    // the taxa given a category, not all usages joined
+    assertEquals(3L, (long) iucn.matchesToMain);
   }
 
   @Test

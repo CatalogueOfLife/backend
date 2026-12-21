@@ -14,9 +14,9 @@ request and response. Three servers offer it:
 
 ```
 GET /match/gbif?scientificName=Bacillus&kingdom=Bacteria&verbose=true
-GET /match/gbif?scientificName=Calidris%20ferruginea&taxonID=iucn:180593985
+GET /match/gbif?scientificName=Calidris%20ferruginea&taxonID=iucn:22693431
 GET /match/gbif/metadata
-GET /match/gbif/id/iucn:180593985
+GET /match/gbif/id/iucn:22693431
 GET /dataset/3LXR/match/gbif?scientificName=Bacillus&kingdom=Bacteria
 GET /dataset/3LXR/match/gbif/metadata
 ```
@@ -190,7 +190,8 @@ CLB statuses map to GBIF ones: `PROVISIONALLY_ACCEPTED` and `BARE_NAME` are `DOU
 
 `/metadata` describes the dataset as `mainIndex`, with its `sizeInMB` on the matching server, and lists the sources as
 `identifierIndexes` and `ancillaryIndexes` (the IUCN ones), each with `clbDatasetKey`, the GBIF `datasetKey`,
-`datasetAlias`, `datasetTitle`, `sizeInMB`, `nameUsageCount` and `matchesToMain`, the usages joined to the dataset.
+`datasetAlias`, `datasetTitle`, `sizeInMB`, `nameUsageCount` and `matchesToMain`: the usages joined to the dataset, for
+an ancillary index the taxa of the dataset it gives a category.
 
 ## Identifier and IUCN sources
 The matching server resolves ids through secondary datasets joined to its dataset, as matching-ws does with its
