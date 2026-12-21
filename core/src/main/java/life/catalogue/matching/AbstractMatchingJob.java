@@ -27,6 +27,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.Spliterator;
 import java.util.Spliterators;
 import java.util.regex.Pattern;
@@ -396,11 +397,21 @@ public abstract class AbstractMatchingJob extends DatasetJob {
   public static UsageMatch interpretAndMatch(SimpleName sn, List<SimpleNameCached> classification, IssueContainer issues, boolean verbose,
                                        @Nullable MatchingMode mode, NameInterpreter interpreter, MatchingUtils utils, UsageMatcher matcher
   ) {
+    return interpretAndMatch(sn, classification, issues, verbose, mode, Set.of(), interpreter, utils, matcher);
+  }
+
+  /**
+   * @param exclude ids of usages to exclude with all their descendants
+   */
+  public static UsageMatch interpretAndMatch(SimpleName sn, List<SimpleNameCached> classification, IssueContainer issues, boolean verbose,
+                                       @Nullable MatchingMode mode, Set<String> exclude, NameInterpreter interpreter,
+                                       MatchingUtils utils, UsageMatcher matcher
+  ) {
     if (StringUtils.isBlank(sn.getName()) && classification != null && !classification.isEmpty()) {
       // no usable name, e.g. epithets without any genus: only the classification can be matched, never in STRICT mode
-      return matcher.matchClassification(classification, mode, verbose);
+      return matcher.matchClassification(classification, mode, exclude, verbose);
     }
-    return matchQuery(sn, classification, issues, verbose, mode, interpreter, utils, matcher).match();
+    return matchQuery(sn, classification, issues, verbose, mode, exclude, interpreter, utils, matcher).match();
   }
 
   /**
@@ -421,6 +432,16 @@ public abstract class AbstractMatchingJob extends DatasetJob {
   public static QueryMatch matchQuery(SimpleName sn, List<SimpleNameCached> classification, IssueContainer issues, boolean verbose,
                                       @Nullable MatchingMode mode, NameInterpreter interpreter, MatchingUtils utils, UsageMatcher matcher
   ) {
+    return matchQuery(sn, classification, issues, verbose, mode, Set.of(), interpreter, utils, matcher);
+  }
+
+  /**
+   * @param exclude ids of usages to exclude with all their descendants, see {@link UsageMatcher#match(SimpleNameClassified, MatchingMode, Set, boolean)}
+   */
+  public static QueryMatch matchQuery(SimpleName sn, List<SimpleNameCached> classification, IssueContainer issues, boolean verbose,
+                                      @Nullable MatchingMode mode, Set<String> exclude, NameInterpreter interpreter,
+                                      MatchingUtils utils, UsageMatcher matcher
+  ) {
     final boolean relaxedRanks = mode == null || mode.relaxedRanks();
     if (relaxedRanks && sn.getRank() != null && sn.getRank() != Rank.SPECIES_AGGREGATE && isAggregate(sn.getName())) {
       var unranked = new SimpleName(sn);
@@ -428,20 +449,20 @@ public abstract class AbstractMatchingJob extends DatasetJob {
       var parsed = interpret(unranked, classification, issues, interpreter, utils);
       if (parsed.isPresent()) {
         issues.add(Issue.INCONSISTENT_NAME);
-        return new QueryMatch(parsed.get(), matcher.match(parsed.get(), mode, verbose), true);
+        return new QueryMatch(parsed.get(), matcher.match(parsed.get(), mode, exclude, verbose), true);
       }
     }
     var query = interpret(sn, classification, issues, interpreter, utils);
     if (query.isEmpty()) {
       return new QueryMatch(null, UsageMatch.empty(matcher.getDatasetKey()), false);
     }
-    var m = matcher.match(query.get(), mode, verbose);
+    var m = matcher.match(query.get(), mode, exclude, verbose);
     if (relaxedRanks && !isExactOrVariant(m) && rankContradictsName(sn.getName(), query.get().getRank())) {
       var unranked = new SimpleName(sn);
       unranked.setRank(null);
       var parsed = interpret(unranked, classification, new IssueContainer.Simple(), interpreter, utils);
       if (parsed.isPresent()) {
-        var m2 = matcher.match(parsed.get(), mode, verbose);
+        var m2 = matcher.match(parsed.get(), mode, exclude, verbose);
         if (isExactOrVariant(m2) || (!m.isMatch() && m2.isMatch()) || isLowerHigherRank(m2, m)) {
           issues.add(Issue.INCONSISTENT_NAME);
           return new QueryMatch(parsed.get(), m2, true);

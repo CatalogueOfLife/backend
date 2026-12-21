@@ -1,10 +1,12 @@
 package life.catalogue.resources.matching.gbif;
 
+import life.catalogue.api.model.Name;
 import life.catalogue.api.model.SimpleName;
 import life.catalogue.api.model.SimpleNameCached;
 import life.catalogue.api.model.SimpleNameClassified;
 import life.catalogue.api.vocab.MatchType;
 import life.catalogue.api.vocab.TaxonomicStatus;
+import life.catalogue.parser.NameParser;
 import life.catalogue.matching.UsageMatch;
 import life.catalogue.matching.UsageMatcher;
 import life.catalogue.resources.matching.openrefine.OpenRefineMapper;
@@ -155,6 +157,28 @@ public class GbifMatchMapper {
     u.code = sn.getCode() == null ? null : sn.getCode().name();
     u.status = gbifStatus(sn.getStatus());
     u.formattedName = sn.getLabelHtml();
+    setNameParts(u, sn);
     return u;
+  }
+
+  /**
+   * The store keeps no parsed names, so the parts and the name type are parsed again, as GBIF's pipelines read them.
+   */
+  private static void setNameParts(GbifNameUsageMatch.Usage u, SimpleName sn) {
+    if (sn.getName() == null) {
+      return;
+    }
+    var opt = NameParser.PARSER.parse(sn);
+    if (opt.isPresent()) {
+      Name n = opt.get().getName();
+      u.type = n.getType() == null ? null : n.getType().name();
+      if (n.getType() != null && n.getType().isParsable()) {
+        u.uninomial = n.getUninomial();
+        u.genericName = n.getGenus();
+        u.infragenericEpithet = n.getInfragenericEpithet();
+        u.specificEpithet = n.getSpecificEpithet();
+        u.infraspecificEpithet = n.getInfraspecificEpithet();
+      }
+    }
   }
 }

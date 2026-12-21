@@ -2,16 +2,21 @@ package life.catalogue.resources.matching;
 
 import life.catalogue.api.exception.NotFoundException;
 import life.catalogue.api.model.*;
+import life.catalogue.api.vocab.Environment;
 import life.catalogue.api.vocab.TaxonomicStatus;
 import life.catalogue.db.mapper.DatasetMapper;
+import life.catalogue.db.mapper.NameUsageMapper;
 import life.catalogue.matching.UsageMatcher;
 import life.catalogue.matching.UsageMatcherFactory;
 import life.catalogue.matching.UsageMatcherMemStore;
 import life.catalogue.matching.nidx.NameIndex;
+import life.catalogue.resources.matching.gbif.GbifMatchRequest;
 import life.catalogue.resources.matching.gbif.GbifNameUsageMatch;
 
 import org.gbif.nameparser.api.Rank;
 
+import java.util.EnumSet;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
@@ -72,6 +77,11 @@ public class DatasetGbifMatchResourceTest {
     when(dm.get(3)).thenReturn(d);
     SqlSession session = mock(SqlSession.class);
     when(session.getMapper(DatasetMapper.class)).thenReturn(dm);
+    var info = new Taxon();
+    info.setEnvironments(EnumSet.of(Environment.MARINE));
+    NameUsageMapper num = mock(NameUsageMapper.class);
+    when(num.getTaxonInfo(DSID.of(3, "S"))).thenReturn(info);
+    when(session.getMapper(NameUsageMapper.class)).thenReturn(num);
     SqlSessionFactory factory = mock(SqlSessionFactory.class);
     when(factory.openSession()).thenReturn(session);
 
@@ -79,7 +89,7 @@ public class DatasetGbifMatchResourceTest {
   }
 
   GbifNameUsageMatch match(int datasetKey, String name) {
-    return resource.match(datasetKey, null, null, name, null, null, null, null, null, null, null, null, null, false, false, new Classification());
+    return resource.match(datasetKey, GbifMatchRequest.builder().scientificName(name).build(), new Classification());
   }
 
   @Test
@@ -87,6 +97,9 @@ public class DatasetGbifMatchResourceTest {
     var m = match(3, "Abies alba Mill.");
     assertEquals("EXACT", m.diagnostics.matchType);
     assertEquals("S", m.usage.key);
+    // read live from the database
+    assertEquals(List.of("MARINE"), m.environments);
+    assertNull(match(3, "Abies").environments);
 
     var md = resource.metadata(3);
     assertEquals("3", md.mainIndex.clbDatasetKey);

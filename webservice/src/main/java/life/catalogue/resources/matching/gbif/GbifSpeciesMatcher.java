@@ -18,6 +18,7 @@ import life.catalogue.resources.matching.AbstractNameUsageMatchingResource;
 import org.gbif.nameparser.api.Rank;
 
 import java.time.LocalDateTime;
+import java.util.Set;
 import java.util.UUID;
 
 import javax.annotation.Nullable;
@@ -40,35 +41,48 @@ public class GbifSpeciesMatcher {
     this.utils = new MatchingUtils(nameIndex);
   }
 
-  public GbifNameUsageMatch match(UsageMatcher matcher,
-                                  String usageKey,
-                                  String taxonID,
-                                  String scientificName,
-                                  String scientificNameAuthorship,
-                                  String authorship,
-                                  String taxonRank,
-                                  String verbatimTaxonRank,
-                                  String rank,
-                                  String code,
-                                  String genericName,
-                                  String specificEpithet,
-                                  String infraspecificEpithet,
-                                  boolean strict,
-                                  boolean verbose,
-                                  @Nullable Classification classification
-  ) {
+  /**
+   * @param sources what the matcher store does not hold about the usages of the matched dataset
+   */
+  public GbifNameUsageMatch match(UsageMatcher matcher, GbifSources sources, GbifMatchRequest req,
+                                  @Nullable Classification classification) {
     final long start = System.currentTimeMillis();
-    String id = StringUtils.firstNonBlank(usageKey, taxonID);
+    var gm = matchUsage(matcher, req, classification, start);
+    annotate(gm, sources);
+    return gm;
+  }
+
+  /**
+   * Adds what the sources know about the accepted usage of a match.
+   */
+  private static void annotate(GbifNameUsageMatch gm, GbifSources sources) {
+    var accepted = gm.synonym ? gm.acceptedUsage : gm.usage;
+    if (accepted == null || accepted.key == null) {
+      return;
+    }
+    var envs = sources.environments(accepted.key);
+    if (envs != null && !envs.isEmpty()) {
+      gm.environments = envs.stream().map(Enum::name).sorted().toList();
+    }
+  }
+
+  private GbifNameUsageMatch matchUsage(UsageMatcher matcher, GbifMatchRequest req, @Nullable Classification classification,
+                                        long start) {
+    final boolean verbose = req.verbose;
+    final boolean strict = req.strict;
+    final Set<String> exclude = req.exclude == null ? Set.of() : req.exclude;
+    String id = StringUtils.firstNonBlank(req.usageKey, req.taxonID);
     if (id != null) {
       return GbifMatchMapper.map(null, lookup(matcher, id), verbose, System.currentTimeMillis() - start);
     }
     // GBIF's parameter names first, the CLB ones of /match/nameusage are accepted as aliases
-    String author = StringUtils.firstNonBlank(scientificNameAuthorship, authorship);
-    String rnk = StringUtils.firstNonBlank(taxonRank, verbatimTaxonRank, rank);
+    String author = StringUtils.firstNonBlank(req.scientificNameAuthorship, req.authorship);
+    String rnk = StringUtils.firstNonBlank(req.taxonRank, req.verbatimTaxonRank, req.rank);
     Classification cl = classification == null ? new Classification() : new Classification(classification);
     // like GBIF build the name from all its pieces: an abbreviated genus, epithets only, or else the classification
     Rank parsedRank = SafeParser.parse(RankParser.PARSER, rnk).orNull();
-    var assembled = NameAssembler.build(scientificName, author, genericName, specificEpithet, infraspecificEpithet, parsedRank, cl);
+    var assembled = NameAssembler.build(req.scientificName, author, req.genericName, req.specificEpithet, req.infraspecificEpithet,
+      parsedRank, cl);
     String name = assembled.name();
     if (assembled.fromClassification()) {
       // no name at all: match the lowest taxon of the classification, as GBIF does
@@ -77,7 +91,8 @@ public class GbifSpeciesMatcher {
     }
     if (StringUtils.isBlank(name)) {
       // no usable name, e.g. epithets without any genus: like GBIF match the classification as a higher rank
-      UsageMatch m = matcher.matchClassification(cl.asSimpleNameCached(), strict ? MatchingMode.STRICT : MatchingMode.RELAXED, verbose);
+      UsageMatch m = matcher.matchClassification(cl.asSimpleNameCached(), strict ? MatchingMode.STRICT : MatchingMode.RELAXED,
+        exclude, verbose);
       return GbifMatchMapper.map(null, m, verbose, System.currentTimeMillis() - start);
     }
 
@@ -85,8 +100,8 @@ public class GbifSpeciesMatcher {
     final MatchingMode mode = strict ? MatchingMode.STRICT : MatchingMode.RELAXED;
     IssueContainer issues = new IssueContainer.Simple();
     // the assembled name carries the authorship
-    var sn = AbstractNameUsageMatchingResource.interpret(null, null, null, name, null, code, rnk, null, cl, issues);
-    var qm = MatchingJob.matchQuery(sn, sn.getClassification(), issues, verbose, mode, interpreter, utils, matcher);
+    var sn = AbstractNameUsageMatchingResource.interpret(null, null, null, name, null, req.code, rnk, null, cl, issues);
+    var qm = MatchingJob.matchQuery(sn, sn.getClassification(), issues, verbose, mode, exclude, interpreter, utils, matcher);
     var gm = GbifMatchMapper.map(qm.query(), qm.match(), verbose, System.currentTimeMillis() - start);
     if (qm.rankIgnored()) {
       String note = "taxonRank " + rnk + " ignored as it contradicts the name";

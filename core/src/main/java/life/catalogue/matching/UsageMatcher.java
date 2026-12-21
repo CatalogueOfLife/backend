@@ -184,7 +184,7 @@ public class UsageMatcher implements AutoCloseable {
    * and must not be redirected to a higher rank taxon. The taxonomic group veto is always strict here.
    */
   public UsageMatch match(SimpleNameClassified<SimpleNameCached> snc, boolean allowInserts, boolean verbose, boolean higherRank) throws NotFoundException {
-    return match(snc, allowInserts, verbose, higherRank, null);
+    return match(snc, allowInserts, verbose, higherRank, null, Set.of());
   }
 
   /**
@@ -203,8 +203,18 @@ public class UsageMatcher implements AutoCloseable {
    */
   public UsageMatch match(SimpleNameClassified<SimpleNameCached> snc, @Nullable MatchingMode mode, boolean verbose)
       throws NotFoundException {
+    return match(snc, mode, Set.of(), verbose);
+  }
+
+  /**
+   * Like {@link #match(SimpleNameClassified, MatchingMode, boolean)}, but without the usages of the given ids and
+   * everything placed within them, so the next best candidate can win, also in the higher rank fallback.
+   * @param exclude ids of usages to exclude with all their descendants
+   */
+  public UsageMatch match(SimpleNameClassified<SimpleNameCached> snc, @Nullable MatchingMode mode, Set<String> exclude,
+                          boolean verbose) throws NotFoundException {
     mode = readOnlyMode(mode);
-    return match(snc, false, verbose, mode.higherRank(), mode);
+    return match(snc, false, verbose, mode.higherRank(), mode, exclude);
   }
 
   private static MatchingMode readOnlyMode(@Nullable MatchingMode mode) {
@@ -218,15 +228,15 @@ public class UsageMatcher implements AutoCloseable {
    * @param mode the mode of an external query, null for names held in ChecklistBank, which always match strictly
    */
   private UsageMatch match(SimpleNameClassified<SimpleNameCached> snc, boolean allowInserts, boolean verbose, boolean higherRank,
-                           @Nullable MatchingMode mode) throws NotFoundException {
-    var m = matchName(snc, allowInserts, verbose, mode);
+                           @Nullable MatchingMode mode, Set<String> exclude) throws NotFoundException {
+    var m = matchName(snc, allowInserts, verbose, mode, exclude);
     if (mode != null && m.type == MatchType.VARIANT && isAlternativesAnchor(snc, m.usage)) {
       return higherRank ? UsageMatch.match(MatchType.HIGHERRANK, m.usage, datasetKey, m.alternatives) : UsageMatch.empty(datasetKey, MatchType.NONE);
     }
     if (!m.isMatch() && mode != null && mode.relaxedAuthorship()) {
       var basionym = basionymAuthorOnly(snc);
       if (basionym != null) {
-        var bm = matchName(basionym, false, verbose, mode);
+        var bm = matchName(basionym, false, verbose, mode, exclude);
         // without a rank the matcher also accepts authorships it cannot compare, which proves nothing here
         if (bm.isMatch() && equalAuthorship(bm.usage, basionym)) {
           return bm;
@@ -234,7 +244,7 @@ public class UsageMatcher implements AutoCloseable {
       }
     }
     if (higherRank && !m.isMatch()) {
-      var hr = matchHigherRank(snc, verbose, mode);
+      var hr = matchHigherRank(snc, verbose, mode, exclude);
       // the walk matches names, the ancestor is where the candidates are placed: the deeper one if they agree,
       // the walk if they are on different branches, as it followed the query's classification
       if (m.ancestor != null && (!hr.isMatch() || within(m.ancestor, hr.usage))) {
@@ -303,13 +313,21 @@ public class UsageMatcher implements AutoCloseable {
    */
   public UsageMatch matchClassification(@Nullable List<SimpleNameCached> classification, @Nullable MatchingMode mode, boolean verbose)
       throws NotFoundException {
+    return matchClassification(classification, mode, Set.of(), verbose);
+  }
+
+  /**
+   * @param exclude ids of usages to exclude with all their descendants
+   */
+  public UsageMatch matchClassification(@Nullable List<SimpleNameCached> classification, @Nullable MatchingMode mode,
+                                        Set<String> exclude, boolean verbose) throws NotFoundException {
     mode = readOnlyMode(mode);
     if (!mode.higherRank() || classification == null || classification.isEmpty()) {
       return UsageMatch.empty(datasetKey, MatchType.NONE);
     }
     var snc = new SimpleNameClassified<SimpleNameCached>();
     snc.setClassification(classification);
-    return matchHigherRank(snc, verbose, mode);
+    return matchHigherRank(snc, verbose, mode, exclude);
   }
 
   /**
@@ -319,13 +337,16 @@ public class UsageMatcher implements AutoCloseable {
    * @return the usage match, an empty match if not existing (yet) or an unsupported match in case of names not included in the names index
    */
   public UsageMatch match(SimpleNameClassified<SimpleNameCached> snc, boolean allowInserts, boolean verbose) throws NotFoundException {
-    return matchName(snc, allowInserts, verbose, null);
+    return matchName(snc, allowInserts, verbose, null, Set.of());
   }
 
-  private UsageMatch matchName(SimpleNameClassified<SimpleNameCached> snc, boolean allowInserts, boolean verbose, @Nullable MatchingMode mode)
-      throws NotFoundException {
+  /**
+   * @param exclude ids of usages to exclude with all their descendants
+   */
+  private UsageMatch matchName(SimpleNameClassified<SimpleNameCached> snc, boolean allowInserts, boolean verbose,
+                               @Nullable MatchingMode mode, Set<String> exclude) throws NotFoundException {
     if (snc.getNamesIndexId() == null) {
-      var anchor = matchAnchor(snc, verbose, mode);
+      var anchor = matchAnchor(snc, verbose, mode, exclude);
       if (anchor != null) {
         return anchor;
       }
@@ -339,6 +360,9 @@ public class UsageMatcher implements AutoCloseable {
       // we modify the existing list, so use a copy. Order it by id, so the last resort pick is the same
       // between runs - a store's own order follows hash sets and changes with every new id it holds
       var candidates = new ArrayList<>(existing);
+      if (!exclude.isEmpty() && candidates.removeIf(u -> isExcluded(u, exclude)) && candidates.isEmpty()) {
+        return UsageMatch.empty(datasetKey);
+      }
       candidates.sort(Comparator.comparing(SimpleName::getId));
       var match = filterCandidates(snc, candidates, verbose, mode);
       // AMBIGUOUS remains unchanged, any other match is classified from the labels
@@ -351,6 +375,23 @@ public class UsageMatcher implements AutoCloseable {
       return match;
     }
     return UsageMatch.empty(datasetKey);
+  }
+
+  /**
+   * @return true if the usage or any taxon of its classification is excluded
+   */
+  private static boolean isExcluded(SimpleNameClassified<SimpleNameCached> u, Set<String> exclude) {
+    if (exclude.contains(u.getId())) {
+      return true;
+    }
+    if (u.getClassification() != null) {
+      for (var p : u.getClassification()) {
+        if (exclude.contains(p.getId())) {
+          return true;
+        }
+      }
+    }
+    return false;
   }
 
   /**
@@ -374,8 +415,8 @@ public class UsageMatcher implements AutoCloseable {
    *
    * @return a HIGHERRANK match or an empty NONE match if no higher rank usage could be matched
    */
-  private UsageMatch matchHigherRank(SimpleNameClassified<SimpleNameCached> snc, boolean verbose, @Nullable MatchingMode mode)
-      throws NotFoundException {
+  private UsageMatch matchHigherRank(SimpleNameClassified<SimpleNameCached> snc, boolean verbose, @Nullable MatchingMode mode,
+                                     Set<String> exclude) throws NotFoundException {
     final String cultivarUninomial = cultivarUninomial(snc);
     for (var q : higherRankCandidates(snc)) {
       // make sure the higher name is matched to the names index, but never insert
@@ -385,9 +426,9 @@ public class UsageMatcher implements AutoCloseable {
       if (q.getNamesIndexId() == null) {
         continue; // not in the names index, try the next higher rank
       }
-      var match = matchName(q, false, verbose, mode);
+      var match = matchName(q, false, verbose, mode, exclude);
       if (!match.isMatch() && q.getRank() == Rank.GENUS && q.getName().equals(cultivarUninomial)) {
-        match = matchSupragenericUninomial(q, verbose, mode);
+        match = matchSupragenericUninomial(q, verbose, mode, exclude);
       }
       // keep walking upwards if the higher rank itself is unmatched or an unresolved homonym, which has no usage.
       // An ambiguous match with a usage was told apart by the classification or picked among duplicates of one name
@@ -427,10 +468,10 @@ public class UsageMatcher implements AutoCloseable {
    * See https://github.com/gbif/checklistbank/issues/326
    */
   private UsageMatch matchSupragenericUninomial(SimpleNameClassified<SimpleNameCached> genus, boolean verbose,
-                                               @Nullable MatchingMode mode) throws NotFoundException {
+                                               @Nullable MatchingMode mode, Set<String> exclude) throws NotFoundException {
     var q = new SimpleNameClassified<SimpleNameCached>(genus, genus.getClassification());
     q.setRank(Rank.UNRANKED);
-    var m = matchName(q, false, verbose, mode);
+    var m = matchName(q, false, verbose, mode, exclude);
     if (m.isMatch() && m.usage.getRank() != null && m.usage.getRank().isSuprageneric()) {
       return m;
     }
@@ -445,8 +486,8 @@ public class UsageMatcher implements AutoCloseable {
    * @return the HIGHERRANK match of the anchor, null if there is none
    */
   @Nullable
-  private UsageMatch matchAnchor(SimpleNameClassified<SimpleNameCached> snc, boolean verbose, @Nullable MatchingMode mode)
-      throws NotFoundException {
+  private UsageMatch matchAnchor(SimpleNameClassified<SimpleNameCached> snc, boolean verbose, @Nullable MatchingMode mode,
+                                 Set<String> exclude) throws NotFoundException {
     if (snc.getName() == null || mode != null && !mode.higherRank()) {
       return null;
     }
@@ -465,7 +506,7 @@ public class UsageMatcher implements AutoCloseable {
     if (q.getNamesIndexId() == null) {
       return null;
     }
-    var m = matchName(q, false, verbose, mode);
+    var m = matchName(q, false, verbose, mode, exclude);
     // merges snap to it, they rather keep a name out than attach it to a pick among candidates
     if (m.isMatch() && (mode != null || m.type != MatchType.AMBIGUOUS) && isHigher(m.usage.getRank(), snc.getRank())) {
       LOG.debug("Matched {} {} to the {} {} it is anchored on", snc.getRank(), snc.getLabel(), m.usage.getRank(), m.usage.getLabel());

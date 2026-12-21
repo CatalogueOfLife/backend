@@ -568,7 +568,7 @@ public class MatchingWsServiceTest extends MatchingWsTestBase {
     assertMatch("Stolas costaricensis", cl, 4734997, MatchType.HIGHERRANK);
 
     // exclude Stolas, match Stelis costaricensis again but with lower confidence now
-    known(Known.EXCLUDE); assertMatch("Stolas costaricensis", cl, 1334265, MatchType.VARIANT, Set.of("7780")); // excludes Stolas family
+    known(Known.FUZZY); assertMatch("Stolas costaricensis", cl, 1334265, MatchType.VARIANT, Set.of("7780")); // excludes Stolas family
   }
 
   /**

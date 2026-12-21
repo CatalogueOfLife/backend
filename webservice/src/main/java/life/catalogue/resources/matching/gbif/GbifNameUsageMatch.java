@@ -16,6 +16,10 @@ public class GbifNameUsageMatch {
   public List<RankedName> classification;
   public Diagnostics diagnostics = new Diagnostics();
   public boolean synonym;
+  /**
+   * The environments of the accepted usage, upper case.
+   */
+  public List<String> environments;
 
   @JsonInclude(JsonInclude.Include.NON_NULL)
   public static class Usage {
@@ -26,6 +30,11 @@ public class GbifNameUsageMatch {
     public String rank;
     public String code;
     public String status;
+    public String uninomial;
+    public String genericName;
+    public String infragenericEpithet;
+    public String specificEpithet;
+    public String infraspecificEpithet;
     public String type = "SCIENTIFIC";
     public String formattedName;
   }

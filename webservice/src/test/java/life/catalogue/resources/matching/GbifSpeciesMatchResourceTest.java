@@ -6,16 +6,21 @@ import life.catalogue.api.model.Name;
 import life.catalogue.api.model.NameMatch;
 import life.catalogue.api.model.SimpleName;
 import life.catalogue.api.model.SimpleNameCached;
+import life.catalogue.api.vocab.Environment;
 import life.catalogue.api.vocab.TaxonomicStatus;
 import life.catalogue.matching.UsageMatcher;
 import life.catalogue.matching.UsageMatcherMemStore;
 import life.catalogue.matching.nidx.NameIndex;
+import life.catalogue.resources.matching.gbif.GbifMatchRequest;
+import life.catalogue.resources.matching.gbif.GbifSources;
 import life.catalogue.resources.matching.gbif.GbifNameUsageMatch;
 
 import org.gbif.nameparser.api.Rank;
 
+import java.util.EnumSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 
 import org.junit.Before;
@@ -70,11 +75,17 @@ public class GbifSpeciesMatchResourceTest {
     var d = new Dataset();
     d.setKey(3);
     d.setTitle("Firs");
-    resource = new GbifSpeciesMatchResource(d, new UsageMatcher(3, nidx, store, true), CHECKLIST);
+    GbifSources sources = new GbifSources() {
+      @Override
+      public Set<Environment> environments(String usageId) {
+        return usageId.equals("S") ? EnumSet.of(Environment.TERRESTRIAL, Environment.FRESHWATER) : Set.of();
+      }
+    };
+    resource = new GbifSpeciesMatchResource(d, new UsageMatcher(3, nidx, store, true), CHECKLIST, sources);
   }
 
   GbifNameUsageMatch match(String name, boolean strict) {
-    return resource.match(null, null, null, name, null, null, null, null, null, null, null, null, null, strict, false, new Classification());
+    return resource.match(null, GbifMatchRequest.builder().scientificName(name).strict(strict).build(), new Classification());
   }
 
   @Test
@@ -106,13 +117,13 @@ public class GbifSpeciesMatchResourceTest {
 
   @Test
   public void epithets() {
-    var m = resource.match(null, null, null, null, null, null, null, null, null, null, "Abies", " alba ", null, false, false, new Classification());
+    var m = resource.match(null, GbifMatchRequest.builder().genericName("Abies").specificEpithet(" alba ").build(), new Classification());
     assertEquals("S", m.usage.key);
 
     // an abbreviated genus is expanded by the classification
     var cl = new Classification();
     cl.setGenus("Abies");
-    m = resource.match(null, null, null, "A. alba", null, null, null, null, null, null, null, null, null, false, false, cl);
+    m = resource.match(null, GbifMatchRequest.builder().scientificName("A. alba").build(), cl);
     assertEquals("S", m.usage.key);
     assertEquals("EXACT", m.diagnostics.matchType);
   }
@@ -120,49 +131,72 @@ public class GbifSpeciesMatchResourceTest {
   @Test
   public void gbifParamNames() {
     // GBIF's scientificNameAuthorship + taxonRank, the CLB names authorship + rank are aliases
-    var m = resource.match(null, null, null, "Abies alba", "Mill.", null, "species", null, null, null, null, null, null, false, false, new Classification());
+    var m = resource.match(null, GbifMatchRequest.builder().scientificName("Abies alba").scientificNameAuthorship("Mill.").taxonRank("species").build(), new Classification());
     assertEquals("S", m.usage.key);
     assertEquals("EXACT", m.diagnostics.matchType);
 
-    m = resource.match(null, null, null, "Abies alba", null, "Mill.", null, "species", "genus", null, null, null, null, false, false, new Classification());
+    m = resource.match(null, GbifMatchRequest.builder().scientificName("Abies alba").authorship("Mill.").verbatimTaxonRank("species").rank("genus").build(), new Classification());
     assertEquals("S", m.usage.key);
     assertEquals("EXACT", m.diagnostics.matchType);
 
     // verbatimTaxonRank is used when taxonRank is missing: a genus rank does not fit the species name,
     // so the name is matched again with its parsed rank
-    m = resource.match(null, null, null, "Abies alba", "Mill.", null, null, "genus", null, null, null, null, null, false, false, new Classification());
+    m = resource.match(null, GbifMatchRequest.builder().scientificName("Abies alba").scientificNameAuthorship("Mill.").verbatimTaxonRank("genus").build(), new Classification());
     assertEquals("S", m.usage.key);
     assertTrue(m.diagnostics.note.contains("taxonRank genus ignored"));
 
     // a strict match keeps the supplied rank
-    m = resource.match(null, null, null, "Abies alba", "Mill.", null, null, "genus", null, null, null, null, null, true, false, new Classification());
+    m = resource.match(null, GbifMatchRequest.builder().scientificName("Abies alba").scientificNameAuthorship("Mill.").verbatimTaxonRank("genus").strict(true).build(), new Classification());
     assertNull(m.usage);
     assertEquals("NONE", m.diagnostics.matchType);
   }
 
   @Test
   public void usageKey() {
-    var m = resource.match(null, "SYN", null, null, null, null, null, null, null, null, null, null, null, false, false, null);
+    var m = resource.match(null, GbifMatchRequest.builder().usageKey("SYN").build(), null);
     assertEquals("SYN", m.usage.key);
     assertEquals("EXACT", m.diagnostics.matchType);
     assertEquals("S", m.acceptedUsage.key);
 
-    m = resource.match(null, null, "nope", null, null, null, null, null, null, null, null, null, null, false, false, null);
+    m = resource.match(null, GbifMatchRequest.builder().taxonID("nope").build(), null);
+    assertNull(m.usage);
+    assertEquals("NONE", m.diagnostics.matchType);
+  }
+
+  @Test
+  public void environments() {
+    var m = match("Abies alba", false);
+    assertEquals(List.of("FRESHWATER", "TERRESTRIAL"), m.environments);
+    // a synonym has those of its accepted name
+    m = match("Abies pectinata", false);
+    assertEquals(List.of("FRESHWATER", "TERRESTRIAL"), m.environments);
+    m = match("Abies", false);
+    assertNull(m.environments);
+  }
+
+  @Test
+  public void exclude() {
+    var m = resource.match(null, GbifMatchRequest.builder().scientificName("Abies alba").exclude(Set.of("S")).build(), null);
+    assertEquals("G", m.usage.key);
+    assertEquals("HIGHERRANK", m.diagnostics.matchType);
+
+    // excluding a taxon excludes everything placed within it
+    m = resource.match(null, GbifMatchRequest.builder().scientificName("Abies pectinata").exclude(Set.of("G")).build(), null);
     assertNull(m.usage);
     assertEquals("NONE", m.diagnostics.matchType);
   }
 
   @Test
   public void checklistKey() {
-    var m = resource.match(CHECKLIST, null, null, "Abies", null, null, null, null, null, null, null, null, null, false, false, new Classification());
+    var m = resource.match(CHECKLIST, GbifMatchRequest.builder().scientificName("Abies").build(), new Classification());
     assertEquals("G", m.usage.key);
     assertThrows(IllegalArgumentException.class,
-      () -> resource.match(UUID.randomUUID(), null, null, "Abies", null, null, null, null, null, null, null, null, null, false, false, new Classification())
+      () -> resource.match(UUID.randomUUID(), GbifMatchRequest.builder().scientificName("Abies").build(), new Classification())
     );
   }
 
   GbifNameUsageMatch match(String name, String taxonRank, String specificEpithet, Classification cl) {
-    return resource.match(null, null, null, name, null, null, taxonRank, null, null, null, null, specificEpithet, null, false, false, cl);
+    return resource.match(null, GbifMatchRequest.builder().scientificName(name).taxonRank(taxonRank).specificEpithet(specificEpithet).build(), cl);
   }
 
   @Test
@@ -193,7 +227,7 @@ public class GbifSpeciesMatchResourceTest {
     assertEquals("F", m.usage.key);
     assertEquals("HIGHERRANK", m.diagnostics.matchType);
 
-    m = resource.match(null, null, null, null, null, null, null, null, null, null, null, "Pinaceae", null, true, false, cl);
+    m = resource.match(null, GbifMatchRequest.builder().specificEpithet("Pinaceae").strict(true).build(), cl);
     assertNull(m.usage);
     assertEquals("NONE", m.diagnostics.matchType);
   }
@@ -206,7 +240,7 @@ public class GbifSpeciesMatchResourceTest {
     var m = match("Abies alba", null, null, cl);
     assertEquals("S", m.usage.key);
 
-    m = resource.match(null, null, null, "Abies alba", null, null, null, null, null, null, null, null, null, true, false, cl);
+    m = resource.match(null, GbifMatchRequest.builder().scientificName("Abies alba").strict(true).build(), cl);
     assertNull(m.usage);
     assertEquals("NONE", m.diagnostics.matchType);
   }

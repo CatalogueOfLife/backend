@@ -32,6 +32,7 @@ import org.junit.rules.TemporaryFolder;
 
 import static org.junit.Assert.*;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anySet;
 import static org.mockito.Mockito.*;
 
 public class LegacyIdMapJobDbTest {
@@ -70,7 +71,7 @@ public class LegacyIdMapJobDbTest {
     match.setStatus(TaxonomicStatus.ACCEPTED);
     match.setClassification(List.of());
     matcher = mock(UsageMatcher.class);
-    when(matcher.match(any(), any(MatchingMode.class), anyBoolean())).thenAnswer(inv -> {
+    when(matcher.match(any(), any(MatchingMode.class), anySet(), anyBoolean())).thenAnswer(inv -> {
       SimpleNameClassified<?> q = inv.getArgument(0);
       return "Limacoccus brasiliensis".equals(q.getName()) ? UsageMatch.match(MatchType.EXACT, match, XR_KEY, null) : UsageMatch.empty(XR_KEY);
     });

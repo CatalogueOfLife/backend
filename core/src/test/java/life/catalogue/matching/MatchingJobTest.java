@@ -39,6 +39,7 @@ import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anySet;
 import static org.mockito.Mockito.*;
 
 @RunWith(MockitoJUnitRunner.class)
@@ -57,7 +58,7 @@ public class MatchingJobTest extends EmailNotificationTemplateTest {
   public void setUp() throws Exception {
     this.cfg = TestConfigs.build();
     var matcher = mock(UsageMatcher.class);
-    when(matcher.match(any(), any(MatchingMode.class), anyBoolean())).thenReturn(UsageMatch.empty(0));
+    when(matcher.match(any(), any(MatchingMode.class), anySet(), anyBoolean())).thenReturn(UsageMatch.empty(0));
     matcherFactory = mock(UsageMatcherFactory.class);
     when(matcherFactory.persistent(anyInt())).thenReturn(matcher);
     when(matcherFactory.getNameIndex()).thenReturn(NameIndexFactory.passThru());
