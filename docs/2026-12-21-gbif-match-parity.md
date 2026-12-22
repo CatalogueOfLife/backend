@@ -132,6 +132,14 @@ Recorded as each part landed. It differs from the decisions above where it says 
   rank match. Agreement by occurrences went to 99.282%, no row got into a worse category. *Duttaphrynus melanosticus*
   stays unmatched because the accepted *Centroplax melanostica* Horváth, 1932 shares its stem, and *Carex hallerana*
   because the synonym *Carex haleana* Olney is as close as *Carex halleriana*.
+- A review of an earlier run found fuzzy matches ignoring the rank and classification sent: *Verrucomicrobia* as a
+  phylum became the class *Verrucomicrobiia*, *Teuthida* as a species the genus *Tethida*, *Ageleninae* of the
+  Agelenidae a beetle subfamily, and bacterial genera such as *Chthoniobacter* or *Candidatus Solibacter* other valid
+  genera. The placement rule above had fixed all but one: *Bicosoecida* sent as an order with the class *Bigyra*, a
+  phylum in COL, still became the subphylum *Bicosoecia* within it, as ranks above the family count as one group in the
+  candidate filter. A fuzzy match now has to keep the major rank sent with the name. The replay changes in that one row,
+  2,616 occurrences, to *Bigyra* as matching-ws gives it; 16 single words are left fuzzy, all of them misspellings of
+  the name they match.
 - `FORMAT_VERSION` of the store stays 2. `fuzzy.bin` is optional and a store without one is matched as if FUZZY was
   RELAXED, so a deploy does not rebuild every matcher store for a mode only the matching server uses by default. A
   store gets its lexicon on its next rebuild; a failure to write one is logged and leaves the store without it.

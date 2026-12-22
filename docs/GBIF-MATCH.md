@@ -156,7 +156,10 @@ are no typos:
   above it (the order for a family, the family for a genus), and never to that very taxon: `Chthoniobacter` of the
   Verrucomicrobiae is a genus the dataset lacks, not *Chthonobacter* of another phylum, `Pisciformes` of the Chordata no
   order of birds, and the class `Cyanobacteriia` is not the phylum *Cyanobacteria* of its classification. Without such
-  a classification a single word is never matched fuzzily.
+  a classification a single word is never matched fuzzily;
+- a rank above the genus sent with the name has to keep its major rank. A name spelt exactly may be an order in one
+  source and a class in another, but a fuzzy match has nothing else to confirm it: `Bicosoecida` sent as an order is no
+  misspelt subphylum *Bicosoecia*, while a family may still be a misspelt subfamily.
 
 If no name fits, the higher rank fallback fuzzes the species of an infraspecific name: `Iberus gualterianus minor` gives
 the species *Iberus gualtieranus* as a HIGHERRANK match. A fuzzy match is a VARIANT, flagged `MATCHING_FUZZY` in

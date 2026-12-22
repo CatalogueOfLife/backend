@@ -328,7 +328,8 @@ public class UsageMatcher implements AutoCloseable {
   }
 
   /**
-   * A typo is only assumed where nothing speaks against it. An authorship of the query contradicting the one of the
+   * A typo is only assumed where nothing speaks against it. A rank sent with the query that the fuzzy match does not
+   * have rules it out, see {@link #contradictsRank}. An authorship of the query contradicting the one of the
    * fuzzy match rules it out, an equal one confirms it. The other words of a binomial or trinomial are evidence of
    * their own, but a single word is only taken for a typo of a name that lies close within the taxon the higher rank
    * walk places the query in, see {@link #closelyAbove}, and is not that very taxon: Chthoniobacter of the
@@ -338,6 +339,9 @@ public class UsageMatcher implements AutoCloseable {
    */
   private boolean fuzzyPlaced(UsageMatch fm, SimpleNameClassified<SimpleNameCached> snc, Name n, boolean verbose,
                               @Nullable MatchingMode mode, Set<String> exclude) throws NotFoundException {
+    if (contradictsRank(snc.getRank(), fm.usage.getRank())) {
+      return false;
+    }
     if (snc.hasAuthorship() && fm.usage.hasAuthorship()) {
       var eq = authComp.compare(parseSciName(fm.usage), parseSciName(snc));
       if (eq.isDifferent()) {
@@ -362,6 +366,21 @@ public class UsageMatcher implements AutoCloseable {
    * @return true if the anchor is ranked no higher than the Linnean rank above the major rank of the usage: the order
    *         or below for a family, a subfamily or a superfamily, the family or below for a genus, anything for a kingdom
    */
+  /**
+   * The ranks above the genus are one group to a name spelt exactly, as sources rank the same taxon differently, see
+   * {@link #sameSupragenericGroup}. A fuzzy match has no exact name to rely on, so it has to keep the major rank sent
+   * with the query: Bicosoecida sent as an order is no misspelt subphylum Bicosoecia. Ranks below the genus are
+   * compared by the candidate filter already.
+   */
+  @VisibleForTesting
+  static boolean contradictsRank(@Nullable Rank query, @Nullable Rank usage) {
+    if (query == null || usage == null || !query.notOtherOrUnranked() || !usage.notOtherOrUnranked()
+        || query.isUncomparable() || usage.isUncomparable()) {
+      return false;
+    }
+    return query.isSuprageneric() && usage.isSuprageneric() && query.getMajorRank() != usage.getMajorRank();
+  }
+
   @VisibleForTesting
   static boolean closelyAbove(@Nullable Rank anchor, @Nullable Rank usage) {
     if (anchor == null || usage == null || anchor.isUncomparable() || usage.isUncomparable()) {

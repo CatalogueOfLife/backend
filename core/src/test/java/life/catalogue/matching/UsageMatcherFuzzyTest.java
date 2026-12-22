@@ -96,6 +96,10 @@ public class UsageMatcherFuzzyTest {
     add(store, "cho", "Chordata", null, Rank.PHYLUM, "ani");
     add(store, "ave", "Aves", null, Rank.CLASS, "cho");
     add(store, "pic", "Piciformes", null, Rank.ORDER, "ave");
+    // a subphylum one letter off an order the dataset lacks
+    add(store, "chm", "Chromista", null, Rank.KINGDOM, null);
+    add(store, "big", "Bigyra", "Cavalier-Smith, 1998", Rank.PHYLUM, "chm");
+    add(store, "bia", "Bicosoecia", null, Rank.SUBPHYLUM, "big");
     // a synonym keeping a misspelt epithet
     add(store, "ros", "Rosa", "L.", Rank.GENUS, "pla");
     add(store, "rot", "Rosa orientalis", "Dupont ex Ser.", Rank.SPECIES, "ros");
@@ -154,6 +158,20 @@ public class UsageMatcherFuzzyTest {
     var m = match("Rosa orietalis", MatchingMode.FUZZY);
     assertEquals("roi", m.usage.getId());
     assertNull(m.fuzzyEdits);
+  }
+
+  /**
+   * Ranks above the family are no contradiction for a name spelt exactly, as sources rank the same taxon differently,
+   * but a fuzzy match has nothing else to confirm it: Bicosoecida sent as an order is no misspelt subphylum Bicosoecia,
+   * though both lie in Bigyra.
+   */
+  @Test
+  public void fuzzyKeepsTheRank() {
+    var m = match("Bicosoecida", Rank.ORDER, MatchingMode.FUZZY, cl("Chromista", Rank.KINGDOM), cl("Bigyra", Rank.CLASS));
+    assertNull(m.fuzzyEdits);
+    assertEquals("big", m.usage.getId());
+    // the same major rank is no contradiction
+    assertFuzzy("bia", match("Bicosoecida", Rank.PHYLUM, MatchingMode.FUZZY, cl("Chromista", Rank.KINGDOM)));
   }
 
   @Test
@@ -308,6 +326,11 @@ public class UsageMatcherFuzzyTest {
 
   private UsageMatch match(String name, MatchingMode mode) {
     return match(name, mode, new IssueContainer.Simple());
+  }
+
+  private UsageMatch match(String name, Rank rank, MatchingMode mode, SimpleNameCached... classification) {
+    return AbstractMatchingJob.matchQuery(SimpleName.sn(rank, name), List.of(classification), new IssueContainer.Simple(),
+      false, mode, interpreter, utils, matcher).match();
   }
 
   private UsageMatch match(String name, MatchingMode mode, IssueContainer issues, SimpleNameCached... classification) {
