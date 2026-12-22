@@ -28,6 +28,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import it.unimi.dsi.fastutil.Arrays;
+import it.unimi.dsi.fastutil.ints.IntOpenHashSet;
 
 /**
  * Builds a {@link UsageMatcherFileStore} from a stream of usages.
@@ -60,6 +61,8 @@ public class UsageMatcherFileStoreBuilder implements UsageSink, AutoCloseable {
   private boolean sealed = false;
   // the sorted canonical ids of the store, known once the canonical index is written
   private int[] canonIds = new int[0];
+  // the canonical ids of (provisionally) accepted usages, whose epithets are real words to the lexicon
+  private final IntOpenHashSet acceptedCanonIds = new IntOpenHashSet();
   // slots dropped because a later add repeated their id; null while there are none
   private BitSet shadowedSlots;
   private int shadowedCount = 0;
@@ -157,6 +160,9 @@ public class UsageMatcherFileStoreBuilder implements UsageSink, AutoCloseable {
         canon.writeInt(sn.getNamesIndexId());
         canon.writeInt(n);
         canonPairs++;
+        if (sn.getStatus() != null && sn.getStatus().isTaxon()) {
+          acceptedCanonIds.add((int) sn.getNamesIndexId());
+        }
       }
       n++;
     } catch (IOException e) {
@@ -371,7 +377,8 @@ public class UsageMatcherFileStoreBuilder implements UsageSink, AutoCloseable {
   }
 
   /**
-   * Writes the lexicon of the canonical names the store holds, if it was given their keys.
+   * Writes the lexicon of the canonical names the store holds, if it was given their keys. Only the names of
+   * (provisionally) accepted usages make their epithets real words, synonyms keep misspellings.
    */
   private void writeLexicon() throws IOException {
     if (lexiconKeys == null) return;
@@ -384,7 +391,7 @@ public class UsageMatcherFileStoreBuilder implements UsageSink, AutoCloseable {
           keys.add(Map.entry(id, key));
         }
       });
-      NameLexicon.write(keys, f);
+      NameLexicon.write(keys, acceptedCanonIds::contains, f);
       LOG.info("Wrote a name lexicon of {} canonical names for dataset {}", keys.size(), datasetKey);
     } catch (IOException | RuntimeException e) {
       // the lexicon is optional, a store without one is matched as if FUZZY was RELAXED

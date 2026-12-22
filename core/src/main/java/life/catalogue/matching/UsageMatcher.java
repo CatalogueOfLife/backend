@@ -419,14 +419,20 @@ public class UsageMatcher implements AutoCloseable {
           lexicon = storage.lexicon();
           if (lexicon == null && storage instanceof UsageMatcherMemStore && nameIndex.store() != null) {
             Set<Integer> ids = new HashSet<>();
-            storage.allCanonicalIds().forEach(ids::add);
+            Set<Integer> accepted = new HashSet<>();
+            for (var id : storage.allCanonicalIds()) {
+              ids.add(id);
+              if (storage.simpleNamesByCanonicalId(id).stream().anyMatch(sn -> sn.getStatus() != null && sn.getStatus().isTaxon())) {
+                accepted.add(id);
+              }
+            }
             List<Map.Entry<Integer, String>> keys = new ArrayList<>();
             for (var e : nameIndex.store().entries()) {
               if (ids.contains(e.getValue())) {
                 keys.add(Map.entry(e.getValue(), e.getKey()));
               }
             }
-            lexicon = NameLexicon.heap(keys);
+            lexicon = NameLexicon.heap(keys, accepted::contains);
           }
           lexiconLoaded = true;
         }

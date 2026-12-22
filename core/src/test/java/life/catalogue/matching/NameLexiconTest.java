@@ -93,6 +93,18 @@ public class NameLexiconTest {
     assertNoHit(lex, "Virgularia glacialis");
   }
 
+  /**
+   * Synonyms keep misspellings and orthographic variants, so only the epithets of accepted names are words:
+   * Rosa orietalis, a synonym, does not make Streptopelia orietalis a real name.
+   */
+  @Test
+  public void synonymEpithetsAreNoWords() {
+    List<Map.Entry<Integer, String>> entries = new ArrayList<>(entries());
+    entries.add(Map.entry(1000, key("Rosa orietalis")));
+    assertHit(NameLexicon.heap(entries, id -> id != 1000), "Streptopelia orietalis", "Streptopelia orientalis", 1);
+    assertNoHit(NameLexicon.heap(entries, id -> true), "Streptopelia orietalis");
+  }
+
   @Test
   public void firstLetterIsFixed() {
     assertNoHit(lex, "Papilio nachaon");
@@ -152,7 +164,7 @@ public class NameLexiconTest {
   @Test
   public void file() throws Exception {
     File f = folder.newFile("fuzzy.bin");
-    NameLexicon.write(entries(), f);
+    NameLexicon.write(entries(), id -> true, f);
     try (Arena a = Arena.ofConfined()) {
       var mapped = NameLexicon.open(life.catalogue.matching.mmap.MmapIO.map(f, a, false));
       assertHit(mapped, "Papilio macahon", "Papilio machaon", 1);

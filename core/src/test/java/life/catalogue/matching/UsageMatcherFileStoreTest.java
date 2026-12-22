@@ -1,6 +1,7 @@
 package life.catalogue.matching;
 
 import life.catalogue.api.vocab.TaxGroup;
+import life.catalogue.api.vocab.TaxonomicStatus;
 import life.catalogue.common.io.TempFile;
 
 import org.gbif.nameparser.api.Rank;
@@ -88,6 +89,26 @@ public class UsageMatcherFileStoreTest extends UsageMatcherStoreTestBase {
       assertEquals(1, hits.size());
       assertEquals(42, hits.getFirst().canonicalId());
       assertTrue(store.lexicon().fuzzy("papilio xutus").isEmpty());
+    }
+
+    // only the epithets of accepted names are words, synonyms keep misspellings
+    var dir3 = newDir();
+    try (var builder = new UsageMatcherFileStoreBuilder(79, dir3)) {
+      builder.add(snc("pm", null, "Papilio machaon", "L.", Rank.SPECIES, 42));
+      var syn = snc("zm", "pm", "Zerynthia machaom", "L.", Rank.SPECIES, 44);
+      syn.setStatus(TaxonomicStatus.SYNONYM);
+      builder.add(syn);
+      builder.lexiconKeys(c -> {
+        c.accept(42, "papilio machaon");
+        c.accept(44, "zerynthia machaom");
+      });
+      builder.seal().close();
+    }
+    try (var store = UsageMatcherFileStore.open(79, dir3)) {
+      assertEquals(2, store.lexicon().size());
+      var hits = store.lexicon().fuzzy("papilio machaom");
+      assertEquals(1, hits.size());
+      assertEquals(42, hits.getFirst().canonicalId());
     }
 
     var dir2 = newDir();

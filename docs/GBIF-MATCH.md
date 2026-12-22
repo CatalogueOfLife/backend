@@ -140,9 +140,11 @@ canonical name, not even one ruled out by its authorship, rank or group. The can
 names index keys of the dataset, `fuzzy.bin` in the matcher store, so the spelling variants the names index unifies
 are no typos:
 - only one word may differ, never in its first letter;
-- an epithet of 4 to 9 letters may be one edit off, a longer one two, a shorter one none. An epithet used anywhere in
-  the dataset is a real word and never fuzzed: `Virgularia glacialis` is no *Virgularia gracilis* in a dataset that
-  uses *glacialis* for any other name;
+- an epithet of 4 to 9 letters may be one edit off, a longer one two, a shorter one none. An epithet of an accepted or
+  provisionally accepted name of the dataset is a real word and never fuzzed: `Virgularia glacialis` is no
+  *Virgularia gracilis* in a dataset that accepts any other name with *glacialis*. Synonyms keep misspellings and
+  orthographic variants, so theirs do not count: the synonym *Rosa orietalis* does not keep `Streptopelia orietalis`
+  from *Streptopelia orientalis*;
 - a genus with the same epithets needs 6 letters and a uninomial on its own 8, both one edit: `Evonymus europaeus` is
   *Euonymus europaeus*, `Pica concolor` no *Picea concolor*. Another rank ending of a family group name is no typo,
   `Diapriinae` stays apart from *Diapriidae*;

@@ -96,6 +96,10 @@ public class UsageMatcherFuzzyTest {
     add(store, "cho", "Chordata", null, Rank.PHYLUM, "ani");
     add(store, "ave", "Aves", null, Rank.CLASS, "cho");
     add(store, "pic", "Piciformes", null, Rank.ORDER, "ave");
+    // a synonym keeping a misspelt epithet
+    add(store, "ros", "Rosa", "L.", Rank.GENUS, "pla");
+    add(store, "rot", "Rosa orientalis", "Dupont ex Ser.", Rank.SPECIES, "ros");
+    addSynonym(store, "roi", "Rosa orietalis", "Dupont ex Ser.", "rot");
     matcher = new UsageMatcher(1, ni, store, false);
   }
 
@@ -138,6 +142,18 @@ public class UsageMatcherFuzzyTest {
     var m = match("Virgularia glacialis", MatchingMode.FUZZY);
     assertEquals(MatchType.HIGHERRANK, m.type);
     assertEquals("vir", m.usage.getId());
+  }
+
+  /**
+   * Synonyms keep misspellings, so only the epithets of accepted names are words: Rosa orietalis does not make
+   * Streptopelia orietalis a real name. The synonym itself still matches as it is.
+   */
+  @Test
+  public void synonymEpithetsAreNoWords() {
+    assertFuzzy("so", match("Streptopelia orietalis", MatchingMode.FUZZY));
+    var m = match("Rosa orietalis", MatchingMode.FUZZY);
+    assertEquals("roi", m.usage.getId());
+    assertNull(m.fuzzyEdits);
   }
 
   @Test

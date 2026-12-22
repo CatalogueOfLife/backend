@@ -24,7 +24,7 @@ public enum MatchingMode implements Described {
 
   FUZZY("RELAXED mode that also matches a name the dataset does not hold to the one name of it that differs from it by a " +
     "typo: one word may differ by one or, if it is long, two letters, never in its first letter. " +
-    "An epithet used anywhere in the dataset is no typo, nor is another rank ending of a family group name, " +
+    "An epithet of an accepted name of the dataset is no typo, nor is another rank ending of a family group name, " +
     "and a name with several names of the same distance is not matched fuzzily. The taxonomic group of the " +
     "classification is a veto for a fuzzy match. Datasets without a persistent matcher are matched in RELAXED mode.");
 

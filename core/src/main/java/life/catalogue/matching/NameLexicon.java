@@ -6,6 +6,7 @@ import java.io.*;
 import java.lang.foreign.MemorySegment;
 import java.nio.charset.StandardCharsets;
 import java.util.*;
+import java.util.function.IntPredicate;
 
 import javax.annotation.Nullable;
 
@@ -15,10 +16,11 @@ import javax.annotation.Nullable;
  * a hit is a canonical names index id of the store and the variants the index already unifies are no typos here.
  *
  * <p>Exactly one word of the name may differ, its first letter must agree and the edits allowed depend on its
- * length. An epithet the dataset uses anywhere is a real word and never taken for a typo: Virgularia glacialis
- * is no misspelt Virgularia gracilis while any glacialis exists. A uninomial is never taken for one that only
- * differs in a suprageneric rank ending, Diapriinae is no Diapriidae. Bi- and trinomials first look for another
- * epithet within their genus, then for another genus with the same epithets.
+ * length. An epithet of an accepted name of the dataset is a real word and never taken for a typo: Virgularia
+ * glacialis is no misspelt Virgularia gracilis while an accepted Ptilosarcus glacialis exists. Synonyms keep
+ * misspellings and orthographic variants, so theirs are not: Rosa orietalis does not protect Streptopelia orietalis.
+ * A uninomial is never taken for one that only differs in a suprageneric rank ending, Diapriinae is no Diapriidae.
+ * Bi- and trinomials first look for another epithet within their genus, then for another genus with the same epithets.
  *
  * <p>One flat little endian layout serves a heap array and a memory mapped file alike:
  * <pre>
@@ -29,7 +31,7 @@ import javax.annotation.Nullable;
  * int[nNames+1]  offsets of the rest of each name (its words after the first) into the blob
  * long[nDeletes] 39 bit hashes of each word and its deletions of one letter after the first, with the word index
  *                in the low 24 bits, sorted (a symmetric delete index). 39 bits keep the packed value positive
- * long[nEpithets] sorted 64 bit hashes of every epithet word
+ * long[nEpithets] sorted 64 bit hashes of every epithet word of an accepted name
  * byte[blobLen]  the ASCII words and rests
  * </pre>
  * See docs/2026-12-21-gbif-match-parity.md
@@ -100,13 +102,22 @@ public final class NameLexicon {
   }
 
   /**
-   * Builds a lexicon on the heap.
+   * Builds a lexicon on the heap in which every name is accepted.
    * @param keys canonical names index ids with their names index key
    */
   public static NameLexicon heap(Iterable<Map.Entry<Integer, String>> keys) {
+    return heap(keys, id -> true);
+  }
+
+  /**
+   * Builds a lexicon on the heap.
+   * @param keys canonical names index ids with their names index key
+   * @param accepted true for the canonical ids of a (provisionally) accepted name, whose epithets are real words
+   */
+  public static NameLexicon heap(Iterable<Map.Entry<Integer, String>> keys, IntPredicate accepted) {
     try {
       var out = new ByteArrayOutputStream();
-      write(keys, out);
+      write(keys, accepted, out);
       return new NameLexicon(MemorySegment.ofArray(out.toByteArray()));
     } catch (IOException e) {
       throw new UncheckedIOException(e);
@@ -116,10 +127,11 @@ public final class NameLexicon {
   /**
    * Writes a lexicon file.
    * @param keys canonical names index ids with their names index key
+   * @param accepted true for the canonical ids of a (provisionally) accepted name, whose epithets are real words
    */
-  public static void write(Iterable<Map.Entry<Integer, String>> keys, File f) throws IOException {
+  public static void write(Iterable<Map.Entry<Integer, String>> keys, IntPredicate accepted, File f) throws IOException {
     try (var out = new BufferedOutputStream(new FileOutputStream(f), 1 << 16)) {
-      write(keys, out);
+      write(keys, accepted, out);
     }
   }
 
@@ -132,7 +144,8 @@ public final class NameLexicon {
     }
   }
 
-  private static void write(Iterable<Map.Entry<Integer, String>> keys, OutputStream os) throws IOException {
+  private static void write(Iterable<Map.Entry<Integer, String>> keys, IntPredicate accepted, OutputStream os)
+    throws IOException {
     List<Name> names = new ArrayList<>();
     for (var e : keys) {
       String key = e.getValue();
@@ -196,11 +209,11 @@ public final class NameLexicon {
     dels = Arrays.copyOf(dels, nDel);
     Arrays.sort(dels);
 
-    // every epithet word
+    // every epithet word of an accepted name
     long[] eps = new long[0];
     int nEp = 0;
     for (var n : names) {
-      if (!n.rest.isEmpty()) {
+      if (!n.rest.isEmpty() && accepted.test(n.id)) {
         for (String ep : n.rest.split(" ")) {
           if (nEp == eps.length) {
             eps = Arrays.copyOf(eps, Math.max(1024, eps.length * 2));

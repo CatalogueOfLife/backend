@@ -121,10 +121,17 @@ Recorded as each part landed. It differs from the decisions above where it says 
   shows to be the brooms of *Cytisus*, and *Telina fabula*, given without a classification, as *Tellina fabula*. Agreement
   with matching-ws by occurrences went from 99.277% to 99.281%; most of the matches matching-ws makes and this rejects
   are wrong ones of matching-ws (*Baridinae* to *Beridinae*, *Nymphulinae* to *Nymphalinae*, *Pedosphaera*).
-- Of the design examples, *Streptopelia orietalis*, *Duttaphrynus melanosticus* and *Carex hallerana* stay unmatched
-  because COL XR holds the misspelt epithet as a synonym elsewhere (*Rosa orietalis*, *Psettichthys melanosticus*,
-  *Bartramia hallerana*), so the known epithet rule protects it. *Alburnus alburus* is not matched either for a reason
-  not yet found, although a heap store with its names matches it.
+- Only the epithets of accepted and provisionally accepted names are known epithets, not those of synonyms, which keep
+  misspellings and orthographic variants. With all epithets, four design examples stayed unmatched because COL XR
+  holds their misspelt epithet as a synonym elsewhere: *Streptopelia orietalis* (*Rosa orietalis*), *Duttaphrynus
+  melanosticus* (*Psettichthys melanosticus*), *Carex hallerana* (*Bartramia hallerana*) and *Alburnus alburus*.
+  4.62 of the 7.32 million canonical names of COL26.6 XR have an accepted usage; about 119,000 epithets occur in
+  synonyms only. Re-asking the 14,340 replay rows matched above the species, not at all or fuzzily changed 8 of them,
+  all to the answer of matching-ws: 7 new fuzzy matches (*Streptopelia orietalis*, *Alburnus alburus*, *Canis
+  familialis*, *Rhynchocypris perenurus*, *Anarrhinum duriminum*, *Nicrophorus quadripuctatus*) and one finer higher
+  rank match. Agreement by occurrences went to 99.282%, no row got into a worse category. *Duttaphrynus melanosticus*
+  stays unmatched because the accepted *Centroplax melanostica* Horváth, 1932 shares its stem, and *Carex hallerana*
+  because the synonym *Carex haleana* Olney is as close as *Carex halleriana*.
 - `FORMAT_VERSION` of the store stays 2. `fuzzy.bin` is optional and a store without one is matched as if FUZZY was
   RELAXED, so a deploy does not rebuild every matcher store for a mode only the matching server uses by default. A
   store gets its lexicon on its next rebuild; a failure to write one is logged and leaves the store without it.
