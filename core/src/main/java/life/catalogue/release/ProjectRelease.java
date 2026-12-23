@@ -217,10 +217,7 @@ public class ProjectRelease extends AbstractProjectCopy {
       try (var http = new HttpUtils()) {
         String yaml = http.get(url);
         if (logContent) {
-          System.out.println("yaml content found under " + url);
-          System.out.println("----------");
-          System.out.println(yaml);
-          System.out.println("----------");
+          LOG.info("{} read from {}:\n{}", configClass.getSimpleName(), url, yaml);
         }
         return YamlUtils.readString(configClass, yaml);
       } catch (IOException | InterruptedException e) {

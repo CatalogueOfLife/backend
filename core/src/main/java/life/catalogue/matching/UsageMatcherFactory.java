@@ -88,6 +88,13 @@ public class UsageMatcherFactory implements DatasetListener, AutoCloseable {
   private final ConcurrentHashMap<Integer, ReentrantLock> buildLocks = new ConcurrentHashMap<>();
   private final JobExecutor executor;
 
+  static {
+    // Fory prints to stdout by default. Its loggers are created when its classes load, so this has to come before FURY.
+    // An instance is created per thread and logged at INFO, which is only noise.
+    org.apache.fory.logging.LoggerFactory.useSlf4jLogging(true);
+    org.apache.fory.logging.LoggerFactory.setLogLevel(org.apache.fory.logging.LogLevel.WARN_LEVEL);
+  }
+
   static final ThreadSafeFory FURY = new ThreadLocalFory(classLoader -> {
     Fory fury = Fory.builder()
       .withLanguage(org.apache.fory.config.Language.JAVA)

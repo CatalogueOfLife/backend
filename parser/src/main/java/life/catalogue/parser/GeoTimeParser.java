@@ -127,7 +127,6 @@ public class GeoTimeParser extends ParserBase<GeoTime> {
     double minDuration = Double.MAX_VALUE;
     GeoTime best = null;
     for (var gt : GeoTime.TIMES.values()) {
-      System.out.println(String.format("%s: %s - %s", gt.toString(), gt.getStart(), gt.getEnd()));
       if (gt.includes(ma) && (
         best == null || gt.duration() != null && minDuration > gt.duration()
       )) {
