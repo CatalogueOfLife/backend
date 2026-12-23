@@ -29,6 +29,7 @@ import javax.annotation.Nullable;
 import org.apache.commons.io.FileUtils;
 import org.apache.ibatis.session.SqlSession;
 import org.apache.ibatis.session.SqlSessionFactory;
+import org.gbif.nameparser.api.Rank;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -178,7 +179,7 @@ public class MatchingSourcesBuilder {
     total.incrementAndGet();
     UsageMatch m;
     try {
-      m = AbstractMatchingJob.interpretAndMatch(sn, MatchingUtils.toSimpleNameCached(sn.getClassification()),
+      m = AbstractMatchingJob.interpretAndMatch(query(sn), MatchingUtils.toSimpleNameCached(sn.getClassification()),
         new IssueContainer.Simple(), false, MatchingMode.STRICT, interpreter, utils, main);
     } catch (RuntimeException e) {
       LOG.info("Failed to match {} {} [{}]: {}", sn.getRank(), sn.getLabel(), sn.getId(), e.getMessage());
@@ -200,6 +201,19 @@ public class MatchingSourcesBuilder {
         iucn.computeIfAbsent(acc.getId(), k -> ConcurrentHashMap.newKeySet()).add(status.name() + "\t" + sn.getId());
       }
     }
+  }
+
+  /**
+   * @return the source usage as it is matched: a rank of OTHER is no rank at all. UKSI ranks its microspecies,
+   *         nothospecies, aggregates and lichens so, which would otherwise never join the species of the same name.
+   */
+  private static SimpleName query(SimpleName sn) {
+    if (sn.getRank() == Rank.OTHER) {
+      var q = new SimpleName(sn);
+      q.setRank(null);
+      return q;
+    }
+    return sn;
   }
 
   @Nullable

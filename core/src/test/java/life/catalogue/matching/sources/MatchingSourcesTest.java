@@ -2,6 +2,10 @@ package life.catalogue.matching.sources;
 
 import life.catalogue.api.model.DSID;
 import life.catalogue.api.model.Distribution;
+import life.catalogue.api.model.Name;
+import life.catalogue.api.model.Taxon;
+import life.catalogue.api.vocab.Origin;
+import life.catalogue.api.vocab.TaxonomicStatus;
 import life.catalogue.api.vocab.area.GenericArea;
 import life.catalogue.api.vocab.Environment;
 import life.catalogue.api.vocab.ThreatStatus;
@@ -10,7 +14,9 @@ import life.catalogue.common.io.TempFile;
 import life.catalogue.common.tax.AuthorshipNormalizer;
 import life.catalogue.config.MatchingConfig;
 import life.catalogue.db.mapper.DistributionMapper;
+import life.catalogue.db.mapper.NameMapper;
 import life.catalogue.db.mapper.NameUsageMapper;
+import life.catalogue.db.mapper.TaxonMapper;
 import life.catalogue.junit.PgSetupRule;
 import life.catalogue.junit.SqlSessionFactoryRule;
 import life.catalogue.junit.TestDataRule;
@@ -25,6 +31,9 @@ import java.util.EnumSet;
 import java.util.List;
 import java.util.Set;
 
+import org.gbif.nameparser.api.NameType;
+import org.gbif.nameparser.api.Rank;
+
 import org.junit.AfterClass;
 import org.junit.BeforeClass;
 import org.junit.ClassRule;
@@ -37,7 +46,8 @@ import static org.junit.Assert.*;
 /**
  * Builds the sources of a matching server as matchingServerBuild does and reads them again.
  * Dataset 100 is the main one with Betula pubescens. Dataset 101 holds Betula pubescens accepted and as a synonym of
- * Betula klokovii, which dataset 100 lacks, as the IUCN Red List does.
+ * Betula klokovii, which dataset 100 lacks, as the IUCN Red List does, and Betula pubescens once more ranked OTHER, as
+ * UKSI ranks microspecies and aggregates.
  */
 public class MatchingSourcesTest {
   final static SqlSessionFactoryRule pg = new PgSetupRule();
@@ -59,6 +69,7 @@ public class MatchingSourcesTest {
       var dm = session.getMapper(DistributionMapper.class);
       dm.create(threat(ThreatStatus.VULNERABLE), "t1");
       dm.create(threat(ThreatStatus.ENDANGERED), "k1");
+      createUsage(session, "o1", Rank.OTHER);
     }
     tmp = TempFile.directory();
     ni = NameIndexFactory.build(NamesIndexConfig.memory(64), null, AuthorshipNormalizer.createWithoutAuthormap()).started();
@@ -84,6 +95,29 @@ public class MatchingSourcesTest {
     var infos = MatchingSourcesBuilder.build(dir, 100, List.of(mainSource, rl, missing), main, factory, 2);
     assertEquals(2, infos.size()); // the missing dataset is skipped
     sources = MatchingSources.open(dir);
+  }
+
+  private static void createUsage(org.apache.ibatis.session.SqlSession session, String id, Rank rank) {
+    var n = new Name();
+    n.setDatasetKey(101);
+    n.setId(id);
+    n.setGenus("Betula");
+    n.setSpecificEpithet("pubescens");
+    n.setScientificName("Betula pubescens");
+    n.setAuthorship("Ehrh.");
+    n.setRank(rank);
+    n.setType(NameType.SCIENTIFIC);
+    n.setOrigin(Origin.SOURCE);
+    n.applyUser(Users.TESTER);
+    session.getMapper(NameMapper.class).create(n);
+    var t = new Taxon();
+    t.setDatasetKey(101);
+    t.setId(id);
+    t.setName(n);
+    t.setStatus(TaxonomicStatus.ACCEPTED);
+    t.setOrigin(Origin.SOURCE);
+    t.applyUser(Users.TESTER);
+    session.getMapper(TaxonMapper.class).create(t);
   }
 
   private static Distribution threat(ThreatStatus status) {
@@ -113,9 +147,9 @@ public class MatchingSourcesTest {
     assertEquals(101, (int) rl.clbDatasetKey);
     assertEquals("Red List", rl.datasetTitle);
     assertEquals("RL", rl.datasetAlias); // the dataset has none
-    assertEquals(3, rl.nameUsageCount);
-    // the synonym and the accepted Betula pubescens, not Betula klokovii
-    assertEquals(2, rl.matchesToMain);
+    assertEquals(4, rl.nameUsageCount);
+    // the synonym, the accepted and the OTHER ranked Betula pubescens, not Betula klokovii
+    assertEquals(3, rl.matchesToMain);
     assertEquals(List.of(rl), sources.iucnSources());
     assertTrue(sources.sizeInBytes(rl) > 0);
   }
@@ -140,6 +174,12 @@ public class MatchingSourcesTest {
     assertEquals(MatchingSources.Outcome.NOT_JOINED, l.outcome());
     assertEquals("Betula klokovii", l.usage().name());
     assertNull(l.usage().mainId());
+
+    // a rank of OTHER is no rank to join by
+    l = sources.lookup("rl:o1");
+    assertEquals(MatchingSources.Outcome.FOUND, l.outcome());
+    assertEquals("u1", l.usage().mainId());
+    assertEquals("OTHER", l.usage().rank());
 
     assertEquals(MatchingSources.Outcome.NOT_FOUND, sources.lookup("rl:x9").outcome());
     assertEquals(MatchingSources.Outcome.UNRECOGNISED, sources.lookup("ipni:1").outcome());

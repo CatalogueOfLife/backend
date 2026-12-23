@@ -233,8 +233,10 @@ gbifSourceThreads: 8
 ```
 
 `matchingServerBuild` joins them while it still has the database, after the matcher store: every usage of a source is
-matched `STRICT`, with its classification, against the new store. Only a match to a single usage joins, a HIGHERRANK
-one does not. The ids of a source are kept joined or not, the IUCN categories of the accepted taxa of an IUCN source
+matched `STRICT`, with its classification, against the new store. A source usage ranked `OTHER` is matched without a
+rank: UKSI ranks its microspecies, nothospecies, aggregates and lichens so, about 92 GBIF occurrence names with 959k
+occurrences in the COL26 comparison, and an aggregate then joins the species it is named after, as in matching-ws. Only
+a match to a single usage joins, a HIGHERRANK one does not. The ids of a source are kept joined or not, the IUCN categories of the accepted taxa of an IUCN source
 only for the accepted taxon of the same name and rank they join. A source taxon with several categories, or a taxon
 given different ones, gets none. A source missing from the database is skipped. Everything is written to
 `<storageDir>/sources/`, which the server opens read only.
