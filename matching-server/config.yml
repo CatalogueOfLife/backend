@@ -1,0 +1,26 @@
+# Config of the matching server image. matchingDatasetKey and gbifChecklistKey are set by the Dockerfile's CMD.
+server:
+  applicationConnectors:
+    - type: http
+      port: 8080
+  adminConnectors:
+    - type: http
+      port: 8081
+  requestLog:
+    appenders: []
+logging:
+  level: WARN
+  loggers:
+    "org.eclipse.jetty.server": INFO   # keeps the "Started" line
+    "life.catalogue.WsMatchingServer": INFO
+    "life.catalogue.matching": INFO
+  appenders:
+    - type: console
+matching:
+  storageDir: /data/matching
+  uploadDir: /data/upload
+namesIndex:
+  type: chronicle
+  file: /data/matching/nidx
+  maxEntries: 30000000 # as in build-config.yml: an existing chronicle file keeps the capacity it was built with
+  verification: false

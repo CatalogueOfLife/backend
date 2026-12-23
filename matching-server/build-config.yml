@@ -1,0 +1,27 @@
+# Config of matchingServerBuild in the Jenkinsfile. The db host, database, user and password, the storage dirs and
+# gbifSourceThreads are given as dw.* system properties by the job, so no credential is ever written to a file.
+# gbifSources is left out: the build joins the defaults of webservice/src/main/resources/matching/gbif-sources.yaml,
+# the identifier sources GBIF's xcol matching-ws uses (GBIF, WoRMS, IPNI, ITIS, Dyntaxa, UKSI, Wikidata) and IUCN.
+logging:
+  level: WARN
+  loggers:
+    "life.catalogue.command": INFO
+    "life.catalogue.matching": INFO
+  appenders:
+    - type: console
+db:
+  host: localhost
+  database: clb
+  user: col
+  password: ""
+  maximumPoolSize: 16
+  minimumIdle: 0
+matchingDatasetKey: 3
+matching:
+  storageDir: /tmp/matching-build/data
+  uploadDir: /tmp/matching-build/upload
+namesIndex:
+  type: chronicle
+  file: /tmp/matching-build/data/nidx
+  maxEntries: 30000000 # a COL XR has about 7.5 million canonical names, and the matching server adds none
+  verification: false

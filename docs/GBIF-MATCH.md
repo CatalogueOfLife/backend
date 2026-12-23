@@ -257,6 +257,23 @@ matching-ws flags every id it could not use as NOT_FOUND and keeps no issue of a
 `GET /match/gbif/id/{identifier}` lists the usage of each source holding an id, joined to the dataset or not, with
 `mainIndexID` the usage it is joined to.
 
+## Docker image of the matching server
+`matching-server/` holds the image of a `WsMatchingServer` with the data of one release baked in, as matching-ws ships
+its Lucene index: `Dockerfile`, the server's `config.yml`, `build-config.yml` for `matchingServerBuild` and the
+`Jenkinsfile` of the job that builds it. The job resolves `RELEASE_KEY` (default `3LXR`, the latest public COL XR) once,
+builds the jar, runs `matchingServerBuild` against the production database with the credentials matching-ws' image job
+uses (`col-prod-db`, `col`, passed as dropwizard `dw.*` overrides so none is written to a file) and the default sources
+above, then pushes `docker.gbif.org/clb-matching:<DOCKER_TAG>-<platform>-<release>-<timestamp>` for amd64 and arm64,
+tagged like matching-ws (`xcol-amd64-latest`, `xcol-latest`, `xcol-arm64-latest`).
+
+```
+docker run -p 8080:8080 -p 8081:8081 -e JAVA_OPTS="-Xmx4g -XX:+UseZGC" docker.gbif.org/clb-matching:xcol-latest
+```
+
+The image runs as user 1000, serves the API on 8080 and the dropwizard admin (healthcheck, metrics) on 8081, and needs
+no database. Its dataset and checklist key are build args, given to the server as dropwizard overrides. It is a JDK
+image, as chronicle compiles classes at runtime.
+
 ## Not supported
 - The nested set `left`/`right` values, `processingFlags` and `timings`.
 - matching-ws' POST and v1 APIs and its `joins` debug endpoint.
