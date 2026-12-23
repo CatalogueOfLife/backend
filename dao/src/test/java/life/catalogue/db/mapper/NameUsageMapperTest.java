@@ -1,5 +1,6 @@
 package life.catalogue.db.mapper;
 
+import java.util.Set;
 import life.catalogue.api.RandomUtils;
 import life.catalogue.api.TestEntityGenerator;
 import life.catalogue.api.model.*;
@@ -29,6 +30,7 @@ import org.junit.Test;
 
 import static life.catalogue.api.TestEntityGenerator.DATASET11;
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
@@ -156,6 +158,26 @@ public class NameUsageMapperTest extends MapperTestBase<NameUsageMapper> {
     t = mapper().getTaxonInfo(key);
     assertTrue(t.getEnvironments().isEmpty());
     assertNull(t.getTemporalRangeStart());
+  }
+
+  /**
+   * Only usages with an environment are streamed, with nothing but their id and environments.
+   */
+  @Test
+  public void processEnvironments() throws Exception {
+    var key = DSID.of(TestEntityGenerator.TAXON1.getDatasetKey(), TestEntityGenerator.TAXON1.getId());
+    mapper().updateTaxonInfo(key, EnumSet.of(Environment.MARINE), null, null, Users.TESTER);
+    var key2 = DSID.of(TestEntityGenerator.TAXON2.getDatasetKey(), TestEntityGenerator.TAXON2.getId());
+    mapper().updateTaxonInfo(key2, EnumSet.noneOf(Environment.class), null, null, Users.TESTER);
+    commit();
+
+    Map<String, Set<Environment>> found = new HashMap<>();
+    mapper().processEnvironments(key.getDatasetKey()).forEach(t -> found.put(t.getId(), t.getEnvironments()));
+    assertEquals(EnumSet.of(Environment.MARINE), found.get(key.getId()));
+    assertFalse(found.containsKey(key2.getId()));
+    for (var envs : found.values()) {
+      assertFalse(envs.isEmpty());
+    }
   }
 
   /**

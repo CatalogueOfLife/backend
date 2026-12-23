@@ -851,6 +851,28 @@ public class AuthorComparatorTest {
   }
 
   /**
+   * A surname starting with a nobiliary particle is also written as one word: De Geer, DeGeer and Degeer are the same
+   * author, cited all three ways for beetles in UKSI and COL.
+   */
+  @Test
+  public void particleSurnames() throws Exception {
+    assertAuth("De Geer", Equality.EQUAL, "DeGeer");
+    assertAuth("De Geer", Equality.EQUAL, "Degeer");
+    assertAuth("DeGeer", Equality.EQUAL, "De Geer");
+    assertAuth("C. De Geer", Equality.EQUAL, "Degeer");
+    assertAuth("De Geer", "1775", Equality.EQUAL, "Degeer", "1775");
+    assertAuth("van der Wulp", Equality.EQUAL, "Vanderwulp");
+    assertAuth("Du Bois", Equality.EQUAL, "Dubois");
+    assertAuth("A. de la Cruz", Equality.EQUAL, "Delacruz");
+
+    // conflicting initials still separate relatives
+    assertAuth("C. De Geer", Equality.DIFFERENT, "K. DeGeer");
+    // the particle is no initial: Geer alone was not De Geer before and is not now
+    assertAuth("De Geer", Equality.DIFFERENT, "Degen");
+    assertAuth("De Geer", Equality.DIFFERENT, "Leer");
+  }
+
+  /**
    * The IPNI derived authormap canonicals used to collapse the first part of a compound surname into an
    * invented initial ("A A F von Waldheim" for Fischer von Waldheim), so a standard form that only the map
    * can resolve never matched a source citing initials and that first part.

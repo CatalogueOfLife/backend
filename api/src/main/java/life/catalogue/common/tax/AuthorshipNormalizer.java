@@ -265,6 +265,11 @@ public class AuthorshipNormalizer {
      * Sources regularly cite just that part, while {@link #surname} only ever holds the last word.
      */
     public final String surnamePrefix;
+    /**
+     * The surname joined with the nobiliary particles right before it, e.g. "degeer" for "de geer" or "delacruz" for
+     * "a de la cruz", as such names are also written as one word. Null if no particle precedes the surname.
+     */
+    public final String particleSurname;
     public final String suffix;
 
     public Author(String a) {
@@ -283,6 +288,7 @@ public class AuthorshipNormalizer {
         suffix = "";
       }
       surnamePrefix = compoundSurnamePrefix(a);
+      particleSurname = particleSurname(a, surname, suffix);
     }
 
     public Author(String fullname, String initials, String surname, String suffix) {
@@ -290,7 +296,26 @@ public class AuthorshipNormalizer {
       this.initials = initials;
       this.surname = Preconditions.checkNotNull(surname);
       this.surnamePrefix = null;
+      this.particleSurname = null;
       this.suffix = suffix;
+    }
+
+    /**
+     * @return the surname with the particles right before it joined into one word, or null if there are none
+     */
+    private static String particleSurname(String a, String surname, String suffix) {
+      if (a == null || surname == null || a.indexOf(' ') < 0) return null;
+      String[] words = StringUtils.split(a.toLowerCase(), ' ');
+      int end = words.length - 1;
+      if (!StringUtils.isEmpty(suffix)) {
+        end--; // the last word is the suffix
+      }
+      if (end < 1 || !words[end].equals(surname)) return null;
+      int start = end;
+      while (start > 0 && PARTICLES.contains(words[start - 1])) {
+        start--;
+      }
+      return start == end ? null : String.join("", Arrays.copyOfRange(words, start, end + 1));
     }
 
     /**

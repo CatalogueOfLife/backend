@@ -1,0 +1,193 @@
+// Builds the docker image of a ChecklistBank matching server (WsMatchingServer) for one release and pushes it to
+// docker.gbif.org/clb-matching, for amd64 and arm64, like matching-ws' JenkinsfileDocker does for matching-ws:
+//
+//   docker.gbif.org/clb-matching:<DOCKER_TAG>-<platform>-<release key>-<timestamp>
+//   docker.gbif.org/clb-matching:<DOCKER_TAG>-<platform>-latest       (with DOCKER_TAG_LATEST)
+//   docker.gbif.org/clb-matching:<DOCKER_TAG>-latest                  (amd64, with DOCKER_TAG_LATEST)
+//
+// Run it with RELEASE_KEY, a dataset key or a magic key like 3LXR (the latest public COL XR, the default), resolved
+// once by the public API at the start. The image holds everything the server needs - names index, matcher store,
+// id and IUCN sources - and needs no database; see matching-server/Dockerfile and docs/GBIF-MATCH.md.
+//
+// matchingServerBuild reads the release from the production postgres with the credentials matching-ws' image job
+// uses: 'col-prod-db' (the jdbc url) and 'col' (user and password), passed as dropwizard dw.* overrides.
+//
+// A job that has never run has no parameters yet, so its first build fails validation - after that
+// "Build with Parameters" and buildWithParameters work.
+pipeline {
+  agent any
+  tools {
+    maven 'Maven 3.9.9'
+    jdk 'LibericaJDK25'
+  }
+  options {
+    disableConcurrentBuilds()
+    buildDiscarder(logRotator(numToKeepStr: '10'))
+    timestamps()
+    ansiColor('xterm')
+    timeout(time: 4, unit: 'HOURS')
+  }
+  environment {
+    CLB_URL = credentials('col-prod-db')
+    IMAGE = 'docker.gbif.org/clb-matching'
+    BUILD_DIR = "${env.WORKSPACE}/matching-build"
+  }
+  parameters {
+    string(name: 'RELEASE_KEY', defaultValue: '3LXR',
+           description: 'Key of the release to serve, or a magic key like 3LXR (latest public COL XR) or 3LR')
+    string(name: 'DOCKER_TAG', defaultValue: 'xcol', description: 'First part of the image tags')
+    booleanParam(name: 'DOCKER_TAG_LATEST', defaultValue: true, description: 'Also tag the image as latest')
+    string(name: 'GBIF_CHECKLIST_KEY', defaultValue: '7ddf754f-d193-4cc9-b351-99906754a03b',
+           description: 'GBIF checklist key /match/gbif answers for, COL by default')
+    string(name: 'JVM_OPTIONS', defaultValue: '-Xmx12g', description: 'JVM options of matchingServerBuild')
+    string(name: 'THREADS', defaultValue: '8', description: 'Threads matchingServerBuild joins the sources with')
+  }
+
+  stages {
+    stage('Validate') {
+      steps {
+        script {
+          if (!(params.RELEASE_KEY?.trim() ==~ /[0-9]+(L[A-Z]*)?/)) {
+            error("RELEASE_KEY must be a dataset key or a magic key like 3LXR, got '${params.RELEASE_KEY}'")
+          }
+          if (!(params.DOCKER_TAG ==~ /[a-z0-9][a-z0-9._-]*/)) {
+            error("DOCKER_TAG is no valid tag: '${params.DOCKER_TAG}'")
+          }
+          if (!(params.GBIF_CHECKLIST_KEY ==~ /[0-9a-f-]{36}/)) {
+            error("GBIF_CHECKLIST_KEY is no UUID: '${params.GBIF_CHECKLIST_KEY}'")
+          }
+        }
+      }
+    }
+
+    stage('Resolve release') {
+      steps {
+        script {
+          // resolved once, so the whole build uses the same release even if a newer one is published meanwhile
+          env.KEY = params.RELEASE_KEY.trim()
+          if (!env.KEY.isInteger()) {
+            env.KEY = sh(returnStdout: true, script: """
+              curl -fsS https://api.checklistbank.org/dataset/${env.KEY} | grep -o '"key" *: *[0-9]*' | head -1 | grep -o '[0-9]*\$'
+            """).trim()
+            if (!env.KEY.isInteger()) {
+              error("${params.RELEASE_KEY} did not resolve to a dataset key, got '${env.KEY}'")
+            }
+            echo "${params.RELEASE_KEY} is release ${env.KEY}"
+          }
+          currentBuild.displayName = "#${BUILD_NUMBER} release ${env.KEY}" +
+            (env.KEY == params.RELEASE_KEY.trim() ? '' : " (${params.RELEASE_KEY.trim()})")
+        }
+      }
+    }
+
+    stage('Maven build') {
+      steps {
+        withMaven(
+          globalMavenSettingsConfig: 'org.jenkinsci.plugins.configfiles.maven.GlobalMavenSettingsConfig1387378707709',
+          mavenOpts: '-Xmx2048m',
+          mavenSettingsConfig: 'b043019e-79d8-48fd-8ecf-b20e3fb0a3cc'
+        ) {
+          sh 'mvn -B -DskipTests clean package -pl webservice -am'
+        }
+        script {
+          // the shaded jar, not its sources/tests/original siblings
+          env.JAR = sh(returnStdout: true, script: '''
+            ls webservice/target/webservice-*.jar | grep -Ev -- '-(sources|tests|javadoc)\\.jar$' | grep -v original | head -1
+          ''').trim()
+          env.APP_VERSION = (env.JAR =~ /webservice-(.+)\.jar$/)[0][1] + '-' +
+            sh(returnStdout: true, script: 'git rev-parse --short HEAD').trim()
+          echo "Built ${env.JAR}, version ${env.APP_VERSION}"
+        }
+      }
+    }
+
+    stage('Build matching data') {
+      steps {
+        withCredentials([usernamePassword(credentialsId: 'col', usernameVariable: 'CLB_USER', passwordVariable: 'CLB_PASSWORD')]) {
+          // the jdbc url of col-prod-db gives host[:port] and database
+          sh '''
+            set -eu
+            rm -rf "$BUILD_DIR" && mkdir -p "$BUILD_DIR/data" "$BUILD_DIR/upload"
+            HOSTPORT=$(echo "$CLB_URL" | sed -E 's#^jdbc:postgresql://([^/]+)/.*#\\1#')
+            DB=$(echo "$CLB_URL" | sed -E 's#^jdbc:postgresql://[^/]+/([^?]+).*#\\1#')
+            HOST=${HOSTPORT%%:*}
+            PORT=5432; case "$HOSTPORT" in *:*) PORT=${HOSTPORT##*:};; esac
+            java $JVM_OPTIONS -XX:+ExitOnOutOfMemoryError \
+              --enable-native-access=ALL-UNNAMED --sun-misc-unsafe-memory-access=allow \
+              --add-opens=java.base/java.lang=ALL-UNNAMED --add-opens=java.base/java.lang.reflect=ALL-UNNAMED \
+              --add-opens=java.base/java.io=ALL-UNNAMED --add-opens=java.base/java.util=ALL-UNNAMED \
+              --add-opens=java.base/sun.nio.ch=ALL-UNNAMED \
+              --add-opens=jdk.compiler/com.sun.tools.javac=ALL-UNNAMED \
+              --add-opens=jdk.compiler/com.sun.tools.javac.file=ALL-UNNAMED \
+              -Dchronicle.analytics.disable=true \
+              -Ddw.db.host="$HOST" -Ddw.db.port="$PORT" -Ddw.db.database="$DB" \
+              -Ddw.db.user="$CLB_USER" -Ddw.db.password="$CLB_PASSWORD" \
+              -Ddw.matchingDatasetKey="$KEY" -Ddw.gbifSourceThreads="$THREADS" \
+              -Ddw.matching.uploadDir="$BUILD_DIR/upload" \
+              -cp "$JAR" life.catalogue.WsMatchingServer \
+              matchingServerBuild --key "$KEY" --dir "$BUILD_DIR/data" matching-server/build-config.yml
+            # the build ends without an exception when it finds an earlier build, so check it built everything
+            test -s "$BUILD_DIR/data/nidx/names"
+            test -s "$BUILD_DIR/data/$KEY/usages.bin"
+            test -s "$BUILD_DIR/data/$KEY/fuzzy.bin"
+            test -s "$BUILD_DIR/data/sources/sources.json"
+            rm -rf "$BUILD_DIR/upload"
+            cp "$JAR" "$BUILD_DIR/app.jar"
+            cp matching-server/config.yml "$BUILD_DIR/config.yml"
+            du -sh "$BUILD_DIR"/data/*
+          '''
+        }
+      }
+    }
+
+    stage('Docker image linux/amd64') {
+      steps {
+        script {
+          def platform = 'amd64'
+          def fullTag = "${params.DOCKER_TAG}-${platform}-${env.KEY}-${new Date().format('yyyyMMdd-HHmmss')}"
+          sh """
+            docker build -f matching-server/Dockerfile --platform linux/${platform} \\
+              --build-arg DATASET_KEY=${env.KEY} --build-arg GBIF_CHECKLIST_KEY=${params.GBIF_CHECKLIST_KEY} \\
+              --build-arg APP_VERSION=${env.APP_VERSION} -t ${IMAGE}:${fullTag} "${BUILD_DIR}"
+            docker push ${IMAGE}:${fullTag}
+          """
+          if (params.DOCKER_TAG_LATEST) {
+            sh """
+              docker tag ${IMAGE}:${fullTag} ${IMAGE}:${params.DOCKER_TAG}-${platform}-latest
+              docker tag ${IMAGE}:${fullTag} ${IMAGE}:${params.DOCKER_TAG}-latest
+              docker push ${IMAGE}:${params.DOCKER_TAG}-${platform}-latest
+              docker push ${IMAGE}:${params.DOCKER_TAG}-latest
+              docker rmi ${IMAGE}:${params.DOCKER_TAG}-${platform}-latest ${IMAGE}:${params.DOCKER_TAG}-latest
+            """
+          }
+          sh "docker rmi ${IMAGE}:${fullTag}"
+          echo "Pushed ${IMAGE}:${fullTag}"
+        }
+      }
+    }
+
+    stage('Docker image linux/arm64') {
+      steps {
+        script {
+          def platform = 'arm64'
+          def fullTag = "${params.DOCKER_TAG}-${platform}-${env.KEY}-${new Date().format('yyyyMMdd-HHmmss')}"
+          sh """
+            docker buildx build -f matching-server/Dockerfile --platform linux/${platform} \\
+              --build-arg DATASET_KEY=${env.KEY} --build-arg GBIF_CHECKLIST_KEY=${params.GBIF_CHECKLIST_KEY} \\
+              --build-arg APP_VERSION=${env.APP_VERSION} -t ${IMAGE}:${fullTag} --push "${BUILD_DIR}"
+          """
+          if (params.DOCKER_TAG_LATEST) {
+            sh "docker buildx imagetools create -t ${IMAGE}:${params.DOCKER_TAG}-${platform}-latest ${IMAGE}:${fullTag}"
+          }
+          echo "Pushed ${IMAGE}:${fullTag}"
+        }
+      }
+    }
+  }
+
+  post {
+    always { sh 'rm -rf "$BUILD_DIR"' }
+    success { echo "Matching server images of release ${env.KEY} pushed." }
+    failure { echo "Matching server image build for release ${params.RELEASE_KEY} FAILED." }
+  }
+}

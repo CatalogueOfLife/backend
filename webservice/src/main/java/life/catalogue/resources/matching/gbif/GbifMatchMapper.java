@@ -1,12 +1,16 @@
 package life.catalogue.resources.matching.gbif;
 
+import life.catalogue.api.model.Name;
 import life.catalogue.api.model.SimpleName;
 import life.catalogue.api.model.SimpleNameCached;
 import life.catalogue.api.model.SimpleNameClassified;
 import life.catalogue.api.vocab.MatchType;
 import life.catalogue.api.vocab.TaxonomicStatus;
+import life.catalogue.parser.NameParser;
 import life.catalogue.matching.UsageMatch;
 import life.catalogue.matching.UsageMatcher;
+import life.catalogue.matching.similarity.ScientificNameSimilarity;
+import life.catalogue.matching.RankComparator;
 import life.catalogue.resources.matching.openrefine.OpenRefineMapper;
 
 import org.gbif.nameparser.api.Rank;
@@ -24,6 +28,9 @@ import org.apache.commons.lang3.StringUtils;
  * Kept free of HTTP concerns so it can be unit tested in isolation.
  */
 public class GbifMatchMapper {
+
+  private static final double FUZZY_MAX = 95;
+  private static final ScientificNameSimilarity SIMILARITY = new ScientificNameSimilarity();
 
   private GbifMatchMapper() {}
 
@@ -46,8 +53,15 @@ public class GbifMatchMapper {
       gm.diagnostics.matchType = gbifType(MatchType.NONE);
     }
     // there is no match to be confident about, see https://github.com/gbif/matching-ws/issues/13
-    gm.diagnostics.confidence = m != null && m.isMatch() ? confidence(type, query == null ? null : query.getRank(), m.usage.getRank()) : null;
-    if (gm.diagnostics.matchType == null || !gm.diagnostics.matchType.equals(type.name())) {
+    if (m != null && m.isMatch()) {
+      Rank queryRank = query == null ? null : query.getRank();
+      gm.diagnostics.confidence = m.fuzzyEdits != null
+        ? fuzzyConfidence(query, m.usage, queryRank)
+        : confidence(type, queryRank, m.usage.getRank());
+    }
+    if (m != null && m.fuzzyEdits != null) {
+      gm.diagnostics.note = "fuzzy match of " + m.fuzzyEdits + (m.fuzzyEdits == 1 ? " edit" : " edits");
+    } else if (gm.diagnostics.matchType == null || !gm.diagnostics.matchType.equals(type.name())) {
       gm.diagnostics.note = "clb matchType=" + type;
     }
     if (verbose && m != null && m.alternatives != null && !m.alternatives.isEmpty()) {
@@ -68,6 +82,17 @@ public class GbifMatchMapper {
    */
   static int confidence(MatchType type, @Nullable Rank queryRank, @Nullable Rank usageRank) {
     return (int) OpenRefineMapper.score(type, queryRank, usageRank);
+  }
+
+  /**
+   * The similarity of the names, at most 95 so a typo stays below a stemmed spelling variant of 98,
+   * lowered like any other match when the usage has another rank than the query asked for.
+   */
+  static int fuzzyConfidence(@Nullable SimpleName query, SimpleName usage, @Nullable Rank queryRank) {
+    double sim = query == null || query.getName() == null || usage.getName() == null
+      ? FUZZY_MAX
+      : Math.min(FUZZY_MAX, SIMILARITY.getSimilarity(query.getName(), usage.getName()));
+    return (int) Math.max(0, sim - RankComparator.scorePenalty(queryRank, usage.getRank()));
   }
 
   /**
@@ -155,6 +180,28 @@ public class GbifMatchMapper {
     u.code = sn.getCode() == null ? null : sn.getCode().name();
     u.status = gbifStatus(sn.getStatus());
     u.formattedName = sn.getLabelHtml();
+    setNameParts(u, sn);
     return u;
+  }
+
+  /**
+   * The store keeps no parsed names, so the parts and the name type are parsed again, as GBIF's pipelines read them.
+   */
+  private static void setNameParts(GbifNameUsageMatch.Usage u, SimpleName sn) {
+    if (sn.getName() == null) {
+      return;
+    }
+    var opt = NameParser.PARSER.parse(sn);
+    if (opt.isPresent()) {
+      Name n = opt.get().getName();
+      u.type = n.getType() == null ? null : n.getType().name();
+      if (n.getType() != null && n.getType().isParsable()) {
+        u.uninomial = n.getUninomial();
+        u.genericName = n.getGenus();
+        u.infragenericEpithet = n.getInfragenericEpithet();
+        u.specificEpithet = n.getSpecificEpithet();
+        u.infraspecificEpithet = n.getInfraspecificEpithet();
+      }
+    }
   }
 }

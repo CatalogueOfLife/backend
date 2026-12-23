@@ -165,6 +165,16 @@
     HAVING count(DISTINCT threat_status) > 1
   </select>
 
+  <!-- taxa with a single threat status, ignoring NOT_EVALUATED -->
+  <select id="processThreatStatus" parameterType="map" resultType="life.catalogue.db.mapper.DistributionMapper$TaxonThreatStatus"
+          resultOrdered="true" fetchSize="2500" resultSetType="FORWARD_ONLY">
+    SELECT taxon_id AS taxonId, min(threat_status) AS status
+    FROM distribution
+    WHERE dataset_key = #{datasetKey} AND threat_status IS NOT NULL AND threat_status != 'NOT_EVALUATED'
+    GROUP BY taxon_id
+    HAVING count(DISTINCT threat_status) = 1
+  </select>
+
   <select id="processSector" parameterType="map" resultMap="distributionResultMap" resultOrdered="true" fetchSize="1000" resultSetType="FORWARD_ONLY">
     SELECT <include refid="SELECT"/>
     FROM <include refid="FROM"/>

@@ -6,8 +6,12 @@ import life.catalogue.db.PgConfig;
 import life.catalogue.dw.cors.CorsBundleConfiguration;
 import life.catalogue.dw.cors.CorsConfiguration;
 import life.catalogue.matching.nidx.NamesIndexConfig;
+import life.catalogue.matching.sources.MatchingSource;
 
+import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.net.URI;
+import java.util.List;
 import java.util.Properties;
 import java.util.UUID;
 
@@ -59,6 +63,21 @@ public class WsMatchingServerConfig extends Configuration implements CorsBundleC
   @Nullable
   public UUID gbifChecklistKey;
 
+  /**
+   * The datasets matchingServerBuild joins to the matching dataset, by their CLB dataset key, to resolve the ids of
+   * the GBIF species match and give its IUCN categories. The entry without a key is the matching dataset itself.
+   * Null for the bundled defaults, see {@link MatchingSource#defaults()}, an empty list for none.
+   */
+  @Valid
+  @Nullable
+  public List<MatchingSource> gbifSources;
+
+  /**
+   * The threads matchingServerBuild matches the names of a source with.
+   */
+  @Min(1)
+  public int gbifSourceThreads = Math.max(1, Runtime.getRuntime().availableProcessors() - 1);
+
   @NotNull
   public URI clbURI = URI.create("https://www.checklistbank.org");
 
@@ -91,6 +110,20 @@ public class WsMatchingServerConfig extends Configuration implements CorsBundleC
   public void logDirectories() {
     LOG.info("Use matcher storage directory {}", matching.storageDir);
     LOG.info("Use matcher upload directory {}", matching.uploadDir);
+  }
+
+  /**
+   * @return the configured sources, the defaults if there are none configured
+   */
+  public List<MatchingSource> gbifSources() {
+    if (gbifSources != null) {
+      return gbifSources;
+    }
+    try {
+      return MatchingSource.defaults();
+    } catch (IOException e) {
+      throw new UncheckedIOException("Failed to read the default GBIF matching sources", e);
+    }
   }
 
   public String versionString() {

@@ -6,6 +6,8 @@ import life.catalogue.api.util.ObjectUtils;
 import life.catalogue.dao.DatasetInfoCache;
 import life.catalogue.db.MybatisFactory;
 import life.catalogue.db.mapper.DatasetMapper;
+import life.catalogue.matching.sources.MatchingSources;
+import life.catalogue.matching.sources.MatchingSourcesBuilder;
 
 import java.io.File;
 
@@ -111,7 +113,12 @@ public class MatchingServerBuildCmd extends ConfiguredCommand<WsMatchingServerCo
         System.out.println("Index dataset " + key + " " + d.getTitle());
       }
       // names index and matcher store. The matching server is DB free, so nidx ids are generated on the fly.
-      MatcherStoreBuilder.build(key, cfg.namesIndex, cfg.matching, factory, null);
+      // the sources are joined to the new matcher while there still is a database
+      MatcherStoreBuilder.build(key, cfg.namesIndex, cfg.matching, factory, null, matcher -> {
+        var sources = cfg.gbifSources();
+        LOG.info("Join {} GBIF matching sources to dataset {}", sources.size(), key);
+        MatchingSourcesBuilder.build(MatchingSources.dir(cfg.matching.storageDir), key, sources, matcher, factory, cfg.gbifSourceThreads);
+      });
       LOG.info("Done building matching index for dataset {} at {}", key, buildDir.getAbsolutePath());
       System.out.println("Done !!!");
     }

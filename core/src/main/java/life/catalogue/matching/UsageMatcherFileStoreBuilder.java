@@ -1,7 +1,10 @@
 package life.catalogue.matching;
 
 import life.catalogue.api.model.SimpleNameCached;
+import life.catalogue.db.PgUtils;
+import life.catalogue.db.mapper.NamesIndexMapper;
 import life.catalogue.matching.mmap.MmapIO;
+import life.catalogue.matching.nidx.NameIndex;
 
 import java.io.File;
 import java.io.IOException;
@@ -10,13 +13,22 @@ import java.lang.foreign.MemorySegment;
 import java.nio.charset.StandardCharsets;
 import java.nio.channels.FileChannel;
 import java.nio.file.StandardOpenOption;
+import java.util.ArrayList;
 import java.util.BitSet;
+import java.util.List;
+import java.util.Map;
+import java.util.function.BiConsumer;
+
+import javax.annotation.Nullable;
 
 import org.apache.commons.io.FileUtils;
+import org.apache.ibatis.session.SqlSession;
+import org.apache.ibatis.session.SqlSessionFactory;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import it.unimi.dsi.fastutil.Arrays;
+import it.unimi.dsi.fastutil.ints.IntOpenHashSet;
 
 /**
  * Builds a {@link UsageMatcherFileStore} from a stream of usages.
@@ -47,9 +59,24 @@ public class UsageMatcherFileStoreBuilder implements UsageSink, AutoCloseable {
   private int canonPairs = 0;
   private long pos = 0;
   private boolean sealed = false;
+  // the sorted canonical ids of the store, known once the canonical index is written
+  private int[] canonIds = new int[0];
+  // the canonical ids of (provisionally) accepted usages, whose epithets are real words to the lexicon
+  private final IntOpenHashSet acceptedCanonIds = new IntOpenHashSet();
   // slots dropped because a later add repeated their id; null while there are none
   private BitSet shadowedSlots;
   private int shadowedCount = 0;
+  // the names index keys of the canonical names, for the lexicon. None means no lexicon
+  @Nullable
+  private LexiconKeys lexiconKeys;
+
+  /**
+   * Hands the names index key of every canonical name to a consumer, also of names the store does not hold.
+   */
+  @FunctionalInterface
+  public interface LexiconKeys {
+    void forEach(BiConsumer<Integer, String> consumer);
+  }
 
   public UsageMatcherFileStoreBuilder(int datasetKey, File dir) throws IOException {
     this.datasetKey = datasetKey;
@@ -75,6 +102,44 @@ public class UsageMatcherFileStoreBuilder implements UsageSink, AutoCloseable {
   }
 
   /**
+   * Loads the dataset with its persisted name matches, and the lexicon from the names index table.
+   */
+  @Override
+  public int load(SqlSessionFactory factory) {
+    int cnt = UsageSink.super.load(factory);
+    lexiconKeys(c -> {
+      try (SqlSession session = factory.openSession()) {
+        PgUtils.consume(() -> session.getMapper(NamesIndexMapper.class).processDataset(datasetKey),
+          e -> c.accept(e.getKey(), e.getNormalized()));
+      }
+    });
+    return cnt;
+  }
+
+  /**
+   * Loads the dataset rematched against the given names index, and the lexicon from the keys of that index.
+   */
+  @Override
+  public int load(SqlSessionFactory factory, NameIndex ni) {
+    int cnt = UsageSink.super.load(factory, ni);
+    if (ni.store() != null) {
+      lexiconKeys(c -> {
+        for (var e : ni.store().entries()) {
+          c.accept(e.getValue(), e.getKey());
+        }
+      });
+    }
+    return cnt;
+  }
+
+  /**
+   * @param keys the names index keys of the canonical names, to build the lexicon for fuzzy matching from on sealing
+   */
+  public void lexiconKeys(@Nullable LexiconKeys keys) {
+    this.lexiconKeys = keys;
+  }
+
+  /**
    * Appends a usage. Ids should be unique - if the same id is added twice the later record wins, exactly
    * like a map put, and the shadowed record is skipped by the sealed store.
    */
@@ -95,6 +160,9 @@ public class UsageMatcherFileStoreBuilder implements UsageSink, AutoCloseable {
         canon.writeInt(sn.getNamesIndexId());
         canon.writeInt(n);
         canonPairs++;
+        if (sn.getStatus() != null && sn.getStatus().isTaxon()) {
+          acceptedCanonIds.add((int) sn.getNamesIndexId());
+        }
       }
       n++;
     } catch (IOException e) {
@@ -123,6 +191,7 @@ public class UsageMatcherFileStoreBuilder implements UsageSink, AutoCloseable {
 
     writeCanonical();
     writeGroups();
+    writeLexicon();
 
     FileUtils.deleteQuietly(recordsTmp);
     FileUtils.deleteQuietly(offsetsTmp);
@@ -290,6 +359,7 @@ public class UsageMatcherFileStoreBuilder implements UsageSink, AutoCloseable {
       }
     }
     starts[nCanon] = size;
+    canonIds = distinct;
 
     try (var out = new MmapIO.LeOut(new File(dir, UsageMatcherFileStore.CANONICAL_FILE))) {
       out.writeInt(UsageMatcherFileStore.MAGIC_CANONICAL);
@@ -303,6 +373,30 @@ public class UsageMatcherFileStoreBuilder implements UsageSink, AutoCloseable {
       for (int i = 0; i <= nCanon; i++) out.writeInt(starts[i]);
       for (int t : table) out.writeInt(t);
       for (int i = 0; i < size; i++) out.writeInt(slots[i]);
+    }
+  }
+
+  /**
+   * Writes the lexicon of the canonical names the store holds, if it was given their keys. Only the names of
+   * (provisionally) accepted usages make their epithets real words, synonyms keep misspellings.
+   */
+  private void writeLexicon() throws IOException {
+    if (lexiconKeys == null) return;
+    final int[] ids = canonIds;
+    List<Map.Entry<Integer, String>> keys = new ArrayList<>(ids.length);
+    File f = new File(dir, UsageMatcherFileStore.FUZZY_FILE);
+    try {
+      lexiconKeys.forEach((id, key) -> {
+        if (id != null && key != null && java.util.Arrays.binarySearch(ids, id) >= 0) {
+          keys.add(Map.entry(id, key));
+        }
+      });
+      NameLexicon.write(keys, acceptedCanonIds::contains, f);
+      LOG.info("Wrote a name lexicon of {} canonical names for dataset {}", keys.size(), datasetKey);
+    } catch (IOException | RuntimeException e) {
+      // the lexicon is optional, a store without one is matched as if FUZZY was RELAXED
+      FileUtils.deleteQuietly(f);
+      LOG.warn("Failed to write the name lexicon of dataset {}, it will have no fuzzy matches", datasetKey, e);
     }
   }
 

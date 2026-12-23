@@ -1,0 +1,110 @@
+# The secondary datasets the matching server joins to its main dataset, for the GBIF species match.
+# Ported from datasets.yaml of GBIF's matching-ws, https://github.com/gbif/matching-ws, Apache License 2.0.
+# Datasets are given by their ChecklistBank key; title, alias and GBIF key are read from the dataset when the matching
+# server is built. The entry without a key is the main dataset itself.
+#
+# recognisedPrefixes: an id starting with one of them belongs to the source, the first source that fits takes it
+# removePrefixForMatching: remove the recognised prefix before looking the id up
+# indexedPrefix: put before the id once its recognised prefix was removed, as the source holds its ids with it
+# prefixToAddToOutput: put before an id of the source in responses
+# roles: IDENTIFIER resolves ids, IUCN gives the IUCN Red List category of the taxa it joins
+
+# col:N = Animalia
+- alias: "COLXR"
+  recognisedPrefixes:
+    - "col:"
+    - "colxr:"
+  removePrefixForMatching: true
+  examples:
+    - "col:N"
+
+# gbif:1 = Animalia
+- alias: "GBIF"
+  key: 53147
+  recognisedPrefixes:
+    - "gbif:"
+  prefixToAddToOutput: "https://www.gbif.org/species/"
+  removePrefixForMatching: true
+  examples:
+    - "gbif:1"
+
+# iucn:22693431 = Calidris ferruginea, the IUCN taxon id
+- alias: "IUCN"
+  key: 53131
+  roles:
+    - IDENTIFIER
+    - IUCN
+  recognisedPrefixes:
+    - "iucn:"
+  removePrefixForMatching: true
+  examples:
+    - "iucn:22693431"
+
+# the source holds no lsid prefix, so it is added to the output
+- alias: "IPNI"
+  key: 2006
+  recognisedPrefixes:
+    - "urn:lsid:ipni.org:names:"
+    - "ipni:"
+    - "https://www.ipni.org/n/"
+  prefixToAddToOutput: "urn:lsid:ipni.org:names:"
+  removePrefixForMatching: true
+  examples:
+    - "urn:lsid:ipni.org:names:2006-1"
+    - "ipni:2006-1"
+    - "https://www.ipni.org/n/2006-1"
+
+# the source holds the lsid prefix
+- alias: "WoRMS"
+  key: 2011
+  indexedPrefix: "urn:lsid:marinespecies.org:taxname:"
+  recognisedPrefixes:
+    - "urn:lsid:marinespecies.org:taxname:"
+    - "worms:"
+    - "AphiaID:"
+    - "http://marinespecies.org/data.php?id="
+    - "https://marinespecies.org/data.php?id="
+    - "https://www.marinespecies.org/aphia.php?p=taxdetails&id="
+  removePrefixForMatching: true
+  examples:
+    - "urn:lsid:marinespecies.org:taxname:105838"
+    - "AphiaID:105838"
+
+# the prefixes are part of the ids
+- alias: "UKSI"
+  key: 7888
+  recognisedPrefixes:
+    - "NHMSYS"
+    - "NBNSYS"
+  removePrefixForMatching: false
+  examples:
+    - "NHMSYS0000530537"
+
+- alias: "Dyntaxa"
+  key: 2041
+  indexedPrefix: "urn:lsid:dyntaxa.se:Taxon:"
+  recognisedPrefixes:
+    - "urn:lsid:dyntaxa.se:Taxon:"
+    - "urn:lsid:dyntaxa.se:taxon:"
+  removePrefixForMatching: true
+  examples:
+    - "urn:lsid:dyntaxa.se:Taxon:103038"
+
+- alias: "ITIS"
+  key: 2144
+  recognisedPrefixes:
+    - "itis:"
+    - "tsn:"
+    - "https://www.itis.gov/servlet/SingleRpt/SingleRpt?search_topic=TSN&search_value="
+  removePrefixForMatching: true
+  examples:
+    - "itis:179628"
+    - "tsn:179628"
+
+- alias: "wikidata"
+  key: 314569
+  recognisedPrefixes:
+    - "Q"
+  removePrefixForMatching: false
+  examples:
+    - "Q106976267"

@@ -6,7 +6,9 @@ import life.catalogue.api.model.Dataset;
 import life.catalogue.db.mapper.DatasetMapper;
 import life.catalogue.matching.UsageMatcher;
 import life.catalogue.matching.UsageMatcherFactory;
+import life.catalogue.resources.matching.gbif.GbifMatchRequest;
 import life.catalogue.resources.matching.gbif.GbifNameUsageMatch;
+import life.catalogue.resources.matching.gbif.PgGbifSources;
 import life.catalogue.resources.matching.gbif.GbifSpeciesMatcher;
 
 import java.io.IOException;
@@ -37,30 +39,17 @@ public class DatasetGbifMatchResource {
   public DatasetGbifMatchResource(UsageMatcherFactory matcherFactory, SqlSessionFactory factory) {
     this.matcherFactory = matcherFactory;
     this.factory = factory;
-    this.gbif = new GbifSpeciesMatcher(matcherFactory.getNameIndex());
+    // any dataset, also small ones that cannot tell a typo from a real name they lack: no fuzzy matches
+    this.gbif = new GbifSpeciesMatcher(matcherFactory.getNameIndex(), false);
   }
 
   @GET
   public GbifNameUsageMatch match(@PathParam("key") int datasetKey,
-                                  @QueryParam("usageKey") String usageKey,
-                                  @QueryParam("taxonID") String taxonID,
-                                  @QueryParam("scientificName") String scientificName,
-                                  @QueryParam("scientificNameAuthorship") String scientificNameAuthorship,
-                                  @QueryParam("authorship") String authorship,
-                                  @QueryParam("taxonRank") String taxonRank,
-                                  @QueryParam("verbatimTaxonRank") String verbatimTaxonRank,
-                                  @QueryParam("rank") String rank,
-                                  @QueryParam("code") String code,
-                                  @QueryParam("genericName") String genericName,
-                                  @QueryParam("specificEpithet") String specificEpithet,
-                                  @QueryParam("infraspecificEpithet") String infraspecificEpithet,
-                                  @QueryParam("strict") boolean strict,
-                                  @QueryParam("verbose") boolean verbose,
+                                  @BeanParam GbifMatchRequest req,
                                   @BeanParam Classification classification
   ) {
     try (UsageMatcher matcher = fileMatcher(datasetKey)) {
-      return gbif.match(matcher, usageKey, taxonID, scientificName, scientificNameAuthorship, authorship, taxonRank,
-        verbatimTaxonRank, rank, code, genericName, specificEpithet, infraspecificEpithet, strict, verbose, classification);
+      return gbif.match(matcher, new PgGbifSources(factory, datasetKey), req, classification);
     }
   }
 

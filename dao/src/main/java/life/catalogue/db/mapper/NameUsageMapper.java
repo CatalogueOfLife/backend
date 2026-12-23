@@ -434,6 +434,12 @@ public interface NameUsageMapper extends SectorProcessable<NameUsageBase>, CopyD
   Taxon getTaxonInfo(@Param("key") DSID<String> key);
 
   /**
+   * Iterates the usages of a dataset with at least one environment, as taxa with nothing but their id, extinct flag,
+   * temporal range and environments, like {@link #getTaxonInfo(DSID)}.
+   */
+  Cursor<Taxon> processEnvironments(@Param("datasetKey") int datasetKey);
+
+  /**
    * Updates the environments and temporal range of a taxon, never its extinct flag.
    */
   void updateTaxonInfo(@Param("key") DSID<String> key,

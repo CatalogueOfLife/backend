@@ -14,6 +14,7 @@ import java.util.List;
 
 import org.apache.ibatis.session.SqlSession;
 import org.apache.ibatis.session.SqlSessionFactory;
+import org.junit.After;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.mockito.junit.MockitoJUnitRunner;
@@ -25,6 +26,16 @@ import static org.mockito.Mockito.when;
 
 @RunWith(MockitoJUnitRunner.class)
 public class HomotypicConsolidatorTest {
+  private final DatasetInfoCache infoCache = DatasetInfoCache.CACHE;
+
+  /**
+   * The mocked info cache replaces the global one. Left in place it answers every later test class of the same JVM
+   * with a COL project, which failed IdentifierScopeResolverTest and DoiHandlerTest depending on the forks.
+   */
+  @After
+  public void restoreInfoCache() {
+    DatasetInfoCache.CACHE = infoCache;
+  }
 
   @Test
   public void findPrimaryUsage() throws Exception {

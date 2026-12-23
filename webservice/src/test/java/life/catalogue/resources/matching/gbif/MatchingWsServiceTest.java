@@ -34,7 +34,7 @@ public class MatchingWsServiceTest extends MatchingWsTestBase {
     assertEquals(MatchType.EXACT.name(), correct.diagnostics.matchType);
 
     // the typo matches the same usage
-    known(Known.FUZZY); assertMatch("Ablabera ruipes", cl, correct.usage.key);
+    assertMatch("Ablabera ruipes", cl, correct.usage.key);
   }
 
   /**
@@ -64,10 +64,10 @@ public class MatchingWsServiceTest extends MatchingWsTestBase {
     // genus Aneplus is order=Coleoptera, but Anelus is a Spirobolida in class Diplopoda
     cl.setClass_("Diplopoda");
     cl.setOrder("Spirobolida");
-    known(Known.FUZZY); assertMatch("Aneplus", cl, "1027792");
+    known(Known.FUZZY_KNOWN_NAME); assertMatch("Aneplus", cl, "1027792");
 
     cl.setFamily("Atopetholidae");
-    known(Known.FUZZY); assertMatch("Aneplus", cl, "1027792");
+    known(Known.FUZZY_KNOWN_NAME); assertMatch("Aneplus", cl, "1027792");
 
     assertNoMatch("Anmeplues", cl());
   }
@@ -114,7 +114,7 @@ public class MatchingWsServiceTest extends MatchingWsTestBase {
 
     cl.setKingdom("Plantae");
     assertMatch("Oenanthe", cl, 3034893);
-    known(Known.FUZZY); assertMatch("Oenante", cl, 3034893);
+    known(Known.FUZZY_BUDGET); assertMatch("Oenante", cl, 3034893);
 
     // Acanthophora
     cl = cl();
@@ -133,9 +133,9 @@ public class MatchingWsServiceTest extends MatchingWsTestBase {
 
     cl.setFamily("Araliaceae");
     assertMatch("Acanthophora", cl, 3036337);
-    known(Known.FUZZY); assertMatch("Acantophora", cl, 3036337); // fuzzy match
+    assertMatch("Acantophora", cl, 3036337); // fuzzy match
     // try matching with authors
-    known(Known.FUZZY); assertMatch("Acantophora Merrill", cl, 3036337); // fuzzy match
+    assertMatch("Acantophora Merrill", cl, 3036337); // fuzzy match
 
     cl.setFamily("Rhodomelaceae");
     assertMatch("Acanthophora", cl, 2659277);
@@ -161,7 +161,7 @@ public class MatchingWsServiceTest extends MatchingWsTestBase {
     // Picea concolor is a plant, but this fuzzy match is too far off
     known(Known.KINGDOM); assertMatch("Pima concolor", cl, 6);
     // this one should match though
-    known(Known.FUZZY); assertMatch("Pica concolor", cl, 5284657);
+    known(Known.FUZZY_BUDGET); assertMatch("Pica concolor", cl, 5284657);
     // and this will go to the family
     cl.setFamily("Pinaceae");
     assertMatch("Pima concolor", cl, 3925);
@@ -252,16 +252,16 @@ public class MatchingWsServiceTest extends MatchingWsTestBase {
     assertMatch("Daphne Müller, 1785", cl, 2234879);
     assertMatch("Daphne Müller, 1776", cl, 2234879);
 
-    known(Known.FUZZY); assertMatch("Daphnia Korth", cl, 3626852);
+    known(Known.FUZZY_KNOWN_NAME); assertMatch("Daphnia Korth", cl, 3626852);
     cl.setKingdom("Plantae");
     cl.setFamily("Oxalidaceae");
-    known(Known.FUZZY); assertMatch("Daphnia Korth", cl, 3626852);
+    known(Known.FUZZY_KNOWN_NAME); assertMatch("Daphnia Korth", cl, 3626852);
     cl = cl();
 
     assertMatch("Daphnia Rafinesque", cl, 7956551);
     cl.setKingdom("Animalia");
     cl.setFamily("Calanidae");
-    known(Known.FUZZY); assertMatch("Daphnia Rafinesque", cl, 4333792);
+    known(Known.FUZZY_KNOWN_NAME); assertMatch("Daphnia Rafinesque", cl, 4333792);
     cl = cl();
 
     assertMatch("Carpobrotus edulis", cl, 3084842);
@@ -439,7 +439,7 @@ public class MatchingWsServiceTest extends MatchingWsTestBase {
     Classification cl = cl();
     cl.setFamily("Helicidae");
     assertMatch("iberus gualtieranus", cl, 4564258);
-    known(Known.FUZZY); assertMatch("Iberus gualterianus", cl, 4564258);
+    assertMatch("Iberus gualterianus", cl, 4564258);
   }
 
   /**
@@ -513,14 +513,14 @@ public class MatchingWsServiceTest extends MatchingWsTestBase {
     // http://www.gbif.org/occurrence/164267402/verbatim
     Classification cl = cl();
     assertMatch("Zabidius novemaculeatus", cl, 2394331);
-    known(Known.FUZZY); assertMatch("Zabideus novemaculeatus", cl, 2394331);
+    assertMatch("Zabideus novemaculeatus", cl, 2394331);
 
     cl.setFamily("Ephippidae");
     assertMatch("Zabidius novemaculeatus", cl, 2394331);
-    known(Known.FUZZY); assertMatch("Zabidius novaemaculeatus", cl, 2394331);
-    known(Known.FUZZY); assertMatch("Zabidius novaemaculeata", cl, 2394331);
+    assertMatch("Zabidius novaemaculeatus", cl, 2394331);
+    assertMatch("Zabidius novaemaculeata", cl, 2394331);
     // no name normalization on the genus, but a fuzzy match
-    known(Known.FUZZY); assertMatch("Zabideus novemaculeatus", cl, "2394331", MatchType.VARIANT);
+    assertMatch("Zabideus novemaculeatus", cl, "2394331", MatchType.VARIANT);
 
     cl = cl();
     cl.setKingdom("Animalia");
@@ -539,10 +539,10 @@ public class MatchingWsServiceTest extends MatchingWsTestBase {
   @Test
   public void testIberusGualtieranus() {
     Classification cl = cl();
-    known(Known.FUZZY); assertMatch("Iberus gualterianus minor Serradell", cl, 4564258);
+    assertMatch("Iberus gualterianus minor Serradell", cl, 4564258);
 
     cl.setFamily("Helicidae");
-    known(Known.FUZZY); assertMatch("Iberus gualterianus minor Serradell", cl, 4564258);
+    assertMatch("Iberus gualterianus minor Serradell", cl, 4564258);
   }
 
   /**
@@ -560,7 +560,7 @@ public class MatchingWsServiceTest extends MatchingWsTestBase {
     cl.setClass_("Insecta");
 
     // Stelis costaricensis
-    known(Known.FUZZY); assertMatch("Stolas costaricensis", cl, 1334265, MatchType.VARIANT);
+    known(Known.FUZZY_BUDGET); assertMatch("Stolas costaricensis", cl, 1334265, MatchType.VARIANT);
 
     // Stolas again
     cl.setOrder("Coleoptera");
@@ -568,7 +568,7 @@ public class MatchingWsServiceTest extends MatchingWsTestBase {
     assertMatch("Stolas costaricensis", cl, 4734997, MatchType.HIGHERRANK);
 
     // exclude Stolas, match Stelis costaricensis again but with lower confidence now
-    known(Known.EXCLUDE); assertMatch("Stolas costaricensis", cl, 1334265, MatchType.VARIANT, Set.of("7780")); // excludes Stolas family
+    known(Known.FUZZY_BUDGET); assertMatch("Stolas costaricensis", cl, 1334265, MatchType.VARIANT, Set.of("7780")); // excludes Stolas family
   }
 
   /**
@@ -650,7 +650,7 @@ public class MatchingWsServiceTest extends MatchingWsTestBase {
 
     // we dont have dinosauria, just a bad genus match Dinosaura (4819911) and a higher match Reptilia (358)
     assertMatch("Dinosauria", Rank.CLASS, cl, 358, MatchType.HIGHERRANK);
-    known(Known.FUZZY); assertMatch("Dinosauria", Rank.GENUS, cl, 4819911, MatchType.VARIANT);
+    known(Known.FUZZY_PLACED); assertMatch("Dinosauria", Rank.GENUS, cl, 4819911, MatchType.VARIANT);
     assertMatch("Dinosaura", Rank.GENUS, cl, 4819911, MatchType.EXACT);
   }
 

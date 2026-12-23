@@ -37,8 +37,12 @@ public abstract class MatchingWsTestBase {
    * Why a case does not pass: a gap ChecklistBank still has, or a deliberate difference to matching-ws.
    */
   enum Known {
-    FUZZY(false, "no fuzzy matching of misspelt names yet"),
-    EXCLUDE(false, "excluding taxa by key is not supported yet"),
+    FUZZY_KNOWN_NAME(true, "a name the dataset holds is never taken for a typo of another, even if its authorship or "
+      + "classification disagree: Daphnia Korth is no Dapania Korth., Aneplus in Diplopoda no Anelus"),
+    FUZZY_BUDGET(true, "only a genus of 6 or more letters and a uninomial of 8 or more are matched fuzzily, with one letter "
+      + "off: Pica concolor is no Picea concolor, Oenante no Oenanthe, Stolas no Stelis"),
+    FUZZY_PLACED(true, "a single word is only matched fuzzily within the taxon its classification places it in, at most one "
+      + "Linnean rank above: Dinosauria of the Reptilia is no genus Dinosaura"),
     HOMONYMS(false, "homonyms without evidence should give their lowest shared higher taxon or nothing, CatalogueOfLife/backend#1651"),
     AUTHOR_TIE(false, "of two compatible authorships the closer one should win, CatalogueOfLife/backend#1652"),
     KINGDOM(true, "a bi- or trinomial given with nothing but a contradicting kingdom matches in RELAXED mode, "
@@ -125,8 +129,13 @@ public abstract class MatchingWsTestBase {
   }
 
   static GbifNameUsageMatch query(@Nullable String usageKey, String name, @Nullable Rank rank, Classification cl, boolean strict) {
-    return resource.match(null, usageKey, null, name, null, null, rank == null ? null : rank.name(), null, null, null,
-      null, null, null, strict, true, cl);
+    return query(usageKey, name, rank, cl, strict, Set.of());
+  }
+
+  static GbifNameUsageMatch query(@Nullable String usageKey, String name, @Nullable Rank rank, Classification cl, boolean strict,
+                                  Set<String> exclude) {
+    return resource.match(null, GbifMatchRequest.builder().usageKey(usageKey).scientificName(name)
+      .taxonRank(rank == null ? null : rank.name()).exclude(exclude).strict(strict).verbose(true).build(), cl);
   }
 
   static GbifNameUsageMatch match(String name, Classification cl) {
@@ -145,11 +154,8 @@ public abstract class MatchingWsTestBase {
     return assertMatch(null, name, rank, cl, expectedKey, type, false);
   }
 
-  /**
-   * matching-ws excludes taxa by key, which the CLB matcher does not support yet. The exclusion is ignored here.
-   */
   static GbifNameUsageMatch assertMatch(String name, Classification cl, Object expectedKey, MatchType type, Set<String> exclude) {
-    return assertMatch(null, name, null, cl, expectedKey, type, false);
+    return assertMatch(null, name, null, cl, expectedKey, type, false, exclude);
   }
 
   /**
@@ -158,7 +164,13 @@ public abstract class MatchingWsTestBase {
    */
   static GbifNameUsageMatch assertMatch(@Nullable String usageKey, String name, @Nullable Rank rank, Classification cl,
                                         @Nullable Object expectedKey, @Nullable MatchType type, boolean strict) {
-    var best = query(usageKey, name, rank, cl, strict);
+    return assertMatch(usageKey, name, rank, cl, expectedKey, type, strict, Set.of());
+  }
+
+  static GbifNameUsageMatch assertMatch(@Nullable String usageKey, String name, @Nullable Rank rank, Classification cl,
+                                        @Nullable Object expectedKey, @Nullable MatchType type, boolean strict,
+                                        Set<String> exclude) {
+    var best = query(usageKey, name, rank, cl, strict, exclude);
     print(name, best);
     check(name, () -> {
       if (expectedKey == null) {

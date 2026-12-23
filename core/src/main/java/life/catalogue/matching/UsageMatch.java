@@ -33,15 +33,22 @@ public class UsageMatch implements DSID<String> {
   @JsonIgnore
   @Nullable
   public final SimpleNameClassified<SimpleNameCached> ancestor;
+  /**
+   * For a fuzzy match of a name the dataset does not hold: the edits between the names index keys of the query and the
+   * matched name, null for any other match. The match is a {@link MatchType#VARIANT}, see MatchingMode.FUZZY.
+   */
+  @JsonIgnore
+  @Nullable
+  public final Integer fuzzyEdits;
 
   protected UsageMatch(UsageMatch src) {
     this(src.datasetKey, src.usage, src.sectorKey, src.type, src.ignore, src.doubtfulUsage, src.alternatives, src.unresolvedHomonym,
-      src.ancestor);
+      src.ancestor, src.fuzzyEdits);
   }
 
   protected UsageMatch(UsageMatch src, MatchType type) {
     this(src.datasetKey, src.usage, src.sectorKey, type, src.ignore, src.doubtfulUsage, src.alternatives, src.unresolvedHomonym,
-      src.ancestor);
+      src.ancestor, src.fuzzyEdits);
   }
 
   protected UsageMatch(int datasetKey, SimpleNameClassified<SimpleNameCached> usage, Integer sectorKey, MatchType type, boolean ignore, SimpleNameClassified<SimpleNameCached> doubtfulUsage, List<SimpleNameClassified<SimpleNameCached>> alternatives) {
@@ -51,6 +58,12 @@ public class UsageMatch implements DSID<String> {
   protected UsageMatch(int datasetKey, SimpleNameClassified<SimpleNameCached> usage, Integer sectorKey, MatchType type, boolean ignore,
                        SimpleNameClassified<SimpleNameCached> doubtfulUsage, List<SimpleNameClassified<SimpleNameCached>> alternatives,
                        boolean unresolvedHomonym, @Nullable SimpleNameClassified<SimpleNameCached> ancestor) {
+    this(datasetKey, usage, sectorKey, type, ignore, doubtfulUsage, alternatives, unresolvedHomonym, ancestor, null);
+  }
+
+  private UsageMatch(int datasetKey, SimpleNameClassified<SimpleNameCached> usage, Integer sectorKey, MatchType type, boolean ignore,
+                     SimpleNameClassified<SimpleNameCached> doubtfulUsage, List<SimpleNameClassified<SimpleNameCached>> alternatives,
+                     boolean unresolvedHomonym, @Nullable SimpleNameClassified<SimpleNameCached> ancestor, @Nullable Integer fuzzyEdits) {
     this.datasetKey = datasetKey;
     this.usage = usage;
     this.sectorKey = sectorKey;
@@ -60,13 +73,22 @@ public class UsageMatch implements DSID<String> {
     this.alternatives = alternatives;
     this.unresolvedHomonym = unresolvedHomonym;
     this.ancestor = ancestor;
+    this.fuzzyEdits = fuzzyEdits;
   }
 
   /**
    * @return a copy of this match carrying the given ancestor
    */
   public UsageMatch withAncestor(@Nullable SimpleNameClassified<SimpleNameCached> ancestor) {
-    return new UsageMatch(datasetKey, usage, sectorKey, type, ignore, doubtfulUsage, alternatives, unresolvedHomonym, ancestor);
+    return new UsageMatch(datasetKey, usage, sectorKey, type, ignore, doubtfulUsage, alternatives, unresolvedHomonym, ancestor, fuzzyEdits);
+  }
+
+  /**
+   * @return a fuzzy VARIANT match of the usage of this match
+   */
+  public UsageMatch fuzzy(int edits) {
+    return new UsageMatch(datasetKey, usage, sectorKey, MatchType.VARIANT, ignore, doubtfulUsage, alternatives, unresolvedHomonym,
+      ancestor, edits);
   }
 
   public static UsageMatch ignore(UsageMatch original) {

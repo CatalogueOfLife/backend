@@ -161,4 +161,46 @@ public class GbifMatchMapperTest {
     m = GbifMatchMapper.map(query, UsageMatch.match(MatchType.EXACT, osteichthyes, 3, null), false, 1);
     assertEquals(100, (int) m.diagnostics.confidence);
   }
+
+  @Test
+  public void nameParts() {
+    var alba = usage("S", Rank.SPECIES, TaxonomicStatus.ACCEPTED, "Abies alba", "Mill.", ABIES);
+    var m = GbifMatchMapper.map(null, UsageMatch.match(MatchType.EXACT, alba, 3, null), false, 0);
+    assertNull(m.usage.uninomial);
+    assertEquals("Abies", m.usage.genericName);
+    assertEquals("alba", m.usage.specificEpithet);
+    assertNull(m.usage.infraspecificEpithet);
+    assertEquals("SCIENTIFIC", m.usage.type);
+
+    var apennina = usage("SSP", Rank.SUBSPECIES, TaxonomicStatus.ACCEPTED, "Abies alba subsp. apennina", "Brullo et al.", ABIES);
+    m = GbifMatchMapper.map(null, UsageMatch.match(MatchType.EXACT, apennina, 3, null), false, 0);
+    assertEquals("Abies", m.usage.genericName);
+    assertEquals("alba", m.usage.specificEpithet);
+    assertEquals("apennina", m.usage.infraspecificEpithet);
+
+    var culex = usage("C", Rank.SPECIES, TaxonomicStatus.ACCEPTED, "Culex (Culex) pipiens", "Linnaeus, 1758");
+    m = GbifMatchMapper.map(null, UsageMatch.match(MatchType.EXACT, culex, 3, null), false, 0);
+    assertEquals("Culex", m.usage.genericName);
+    assertEquals("Culex", m.usage.infragenericEpithet);
+    assertEquals("pipiens", m.usage.specificEpithet);
+
+    var abies = usage("G", Rank.GENUS, TaxonomicStatus.ACCEPTED, "Abies", "Mill.", PINACEAE);
+    m = GbifMatchMapper.map(null, UsageMatch.match(MatchType.EXACT, abies, 3, null), false, 0);
+    assertEquals("Abies", m.usage.uninomial);
+    assertNull(m.usage.genericName);
+    assertNull(m.usage.specificEpithet);
+
+    // the accepted usage of a synonym is parsed too
+    var acc = cached("S", Rank.SPECIES, "Abies alba");
+    acc.setStatus(TaxonomicStatus.ACCEPTED);
+    var syn = usage("SYN", Rank.SPECIES, TaxonomicStatus.SYNONYM, "Abies pectinata", "DC.", acc, ABIES);
+    m = GbifMatchMapper.map(null, UsageMatch.match(MatchType.EXACT, syn, 3, null), false, 0);
+    assertEquals("pectinata", m.usage.specificEpithet);
+    assertEquals("alba", m.acceptedUsage.specificEpithet);
+
+    var otu = usage("O", Rank.UNRANKED, TaxonomicStatus.ACCEPTED, "BOLD:AAA1234", null);
+    m = GbifMatchMapper.map(null, UsageMatch.match(MatchType.EXACT, otu, 3, null), false, 0);
+    assertEquals("IDENTIFIER", m.usage.type);
+    assertNull(m.usage.uninomial);
+  }
 }

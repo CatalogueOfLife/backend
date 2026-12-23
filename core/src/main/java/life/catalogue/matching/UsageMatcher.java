@@ -69,6 +69,10 @@ public class UsageMatcher implements AutoCloseable {
   private int leases = 0;
   private boolean retired = false;
   private boolean closed = false;
+  // the lexicon to find misspelt names in, loaded on the first fuzzy match
+  private final Object lexiconLock = new Object();
+  private volatile boolean lexiconLoaded = false;
+  private NameLexicon lexicon;
 
   public UsageMatcher(int datasetKey, NameIndex nameIndex, UsageMatcherStore storage, boolean keepStoreOpen) {
     this.keepStoreOpen = keepStoreOpen;
@@ -184,7 +188,7 @@ public class UsageMatcher implements AutoCloseable {
    * and must not be redirected to a higher rank taxon. The taxonomic group veto is always strict here.
    */
   public UsageMatch match(SimpleNameClassified<SimpleNameCached> snc, boolean allowInserts, boolean verbose, boolean higherRank) throws NotFoundException {
-    return match(snc, allowInserts, verbose, higherRank, null);
+    return match(snc, allowInserts, verbose, higherRank, null, Set.of());
   }
 
   /**
@@ -199,18 +203,24 @@ public class UsageMatcher implements AutoCloseable {
    * See https://github.com/CatalogueOfLife/backend/issues/1650
    *
    * @param mode RELAXED if null
-   * @throws IllegalArgumentException for FUZZY, which is not available yet
    */
   public UsageMatch match(SimpleNameClassified<SimpleNameCached> snc, @Nullable MatchingMode mode, boolean verbose)
       throws NotFoundException {
+    return match(snc, mode, Set.of(), verbose);
+  }
+
+  /**
+   * Like {@link #match(SimpleNameClassified, MatchingMode, boolean)}, but without the usages of the given ids and
+   * everything placed within them, so the next best candidate can win, also in the higher rank fallback.
+   * @param exclude ids of usages to exclude with all their descendants
+   */
+  public UsageMatch match(SimpleNameClassified<SimpleNameCached> snc, @Nullable MatchingMode mode, Set<String> exclude,
+                          boolean verbose) throws NotFoundException {
     mode = readOnlyMode(mode);
-    return match(snc, false, verbose, mode.higherRank(), mode);
+    return match(snc, false, verbose, mode.higherRank(), mode, exclude);
   }
 
   private static MatchingMode readOnlyMode(@Nullable MatchingMode mode) {
-    if (mode == MatchingMode.FUZZY) {
-      throw new IllegalArgumentException("Fuzzy name matching is not available yet");
-    }
     return mode == null ? MatchingMode.RELAXED : mode;
   }
 
@@ -218,23 +228,29 @@ public class UsageMatcher implements AutoCloseable {
    * @param mode the mode of an external query, null for names held in ChecklistBank, which always match strictly
    */
   private UsageMatch match(SimpleNameClassified<SimpleNameCached> snc, boolean allowInserts, boolean verbose, boolean higherRank,
-                           @Nullable MatchingMode mode) throws NotFoundException {
-    var m = matchName(snc, allowInserts, verbose, mode);
+                           @Nullable MatchingMode mode, Set<String> exclude) throws NotFoundException {
+    var m = matchName(snc, allowInserts, verbose, mode, exclude);
     if (mode != null && m.type == MatchType.VARIANT && isAlternativesAnchor(snc, m.usage)) {
       return higherRank ? UsageMatch.match(MatchType.HIGHERRANK, m.usage, datasetKey, m.alternatives) : UsageMatch.empty(datasetKey, MatchType.NONE);
     }
     if (!m.isMatch() && mode != null && mode.relaxedAuthorship()) {
       var basionym = basionymAuthorOnly(snc);
       if (basionym != null) {
-        var bm = matchName(basionym, false, verbose, mode);
+        var bm = matchName(basionym, false, verbose, mode, exclude);
         // without a rank the matcher also accepts authorships it cannot compare, which proves nothing here
         if (bm.isMatch() && equalAuthorship(bm.usage, basionym)) {
           return bm;
         }
       }
     }
+    if (!m.isMatch() && mode != null && mode.fuzzy() && !hasCandidates(snc)) {
+      var fm = matchFuzzy(snc, verbose, mode, exclude);
+      if (fm != null) {
+        return fm;
+      }
+    }
     if (higherRank && !m.isMatch()) {
-      var hr = matchHigherRank(snc, verbose, mode);
+      var hr = matchHigherRank(snc, verbose, mode, exclude);
       // the walk matches names, the ancestor is where the candidates are placed: the deeper one if they agree,
       // the walk if they are on different branches, as it followed the query's classification
       if (m.ancestor != null && (!hr.isMatch() || within(m.ancestor, hr.usage))) {
@@ -247,6 +263,201 @@ public class UsageMatcher implements AutoCloseable {
       }
     }
     return m;
+  }
+
+  /**
+   * @return true if the dataset holds usages of the canonical name of the query, whether they fit the query or not
+   */
+  private boolean hasCandidates(SimpleNameClassified<SimpleNameCached> snc) {
+    return snc.getNamesIndexId() != null && !store().simpleNamesByCanonicalId(snc.getNamesIndexId()).isEmpty();
+  }
+
+  /**
+   * Matches a scientific name the dataset does not hold to the one name of it that differs by a typo, see
+   * {@link NameLexicon}. The usages of that name are filtered as in STRICT mode, so the taxonomic group of the query is
+   * a veto, and a homonym that cannot be told apart, or near names of the same distance, are no match. The name has to
+   * be where the query is placed, see {@link #fuzzyPlaced}.
+   * @return a fuzzy VARIANT match, null if there is none
+   */
+  @Nullable
+  private UsageMatch matchFuzzy(SimpleNameClassified<SimpleNameCached> snc, boolean verbose, @Nullable MatchingMode mode,
+                                Set<String> exclude) throws NotFoundException {
+    var lex = lexicon();
+    if (lex == null || snc.getName() == null) {
+      return null;
+    }
+    var opt = NameParser.PARSER.parse(snc);
+    if (opt.isEmpty()) {
+      return null;
+    }
+    Name n = opt.get().getName();
+    if (n.getType() != NameType.SCIENTIFIC || isIndetermined(n)) {
+      return null;
+    }
+    if (n.getRank() == null) {
+      n.setRank(ScientificName.CANONICAL_RANK);
+    }
+    List<UsageMatch> found = new ArrayList<>();
+    for (var hit : lex.fuzzy(NameIndexImpl.key(n))) {
+      var q = snc instanceof QueryName qn
+              ? new QueryName(snc, snc.getClassification(), qn.isUnmarkedRank())
+              : new SimpleNameClassified<SimpleNameCached>(snc, snc.getClassification());
+      q.setNamesIndexId(hit.canonicalId());
+      var m = matchName(q, false, verbose, MatchingMode.STRICT, exclude);
+      if (m.isMatch()) {
+        if (m.type == MatchType.AMBIGUOUS) {
+          return null;
+        }
+        found.add(m.fuzzy(hit.distance()));
+      } else if (m.unresolvedHomonym) {
+        return null;
+      }
+    }
+    var fm = oneTaxon(found);
+    if (fm != null && !fuzzyPlaced(fm, snc, n, verbose, mode, exclude)) {
+      LOG.debug("{} {} is not placed where {} {} is, no fuzzy match", snc.getRank(), snc.getLabel(), fm.usage.getRank(),
+        fm.usage.getLabel());
+      return null;
+    }
+    if (fm != null) {
+      LOG.debug("Fuzzy matched {} {} to {} {}", snc.getRank(), snc.getLabel(), fm.usage.getRank(), fm.usage.getLabel());
+    } else if (found.size() > 1) {
+      LOG.debug("{} names are as close to {} {}, no fuzzy match", found.size(), snc.getRank(), snc.getLabel());
+    }
+    return fm;
+  }
+
+  /**
+   * A typo is only assumed where nothing speaks against it. A rank sent with the query that the fuzzy match does not
+   * have rules it out, see {@link #contradictsRank}. An authorship of the query contradicting the one of the
+   * fuzzy match rules it out, an equal one confirms it. The other words of a binomial or trinomial are evidence of
+   * their own, but a single word is only taken for a typo of a name that lies close within the taxon the higher rank
+   * walk places the query in, see {@link #closelyAbove}, and is not that very taxon: Chthoniobacter of the
+   * Verrucomicrobiae is a genus the dataset lacks, not Chthonobacter of another phylum, Pisciformes of the Chordata no
+   * order of birds, and the class Cyanobacteriia is not the phylum Cyanobacteria of its classification. A single word
+   * the walk places nowhere is taken for a typo of nothing.
+   */
+  private boolean fuzzyPlaced(UsageMatch fm, SimpleNameClassified<SimpleNameCached> snc, Name n, boolean verbose,
+                              @Nullable MatchingMode mode, Set<String> exclude) throws NotFoundException {
+    if (contradictsRank(snc.getRank(), fm.usage.getRank())) {
+      return false;
+    }
+    if (snc.hasAuthorship() && fm.usage.hasAuthorship()) {
+      var eq = authComp.compare(parseSciName(fm.usage), parseSciName(snc));
+      if (eq.isDifferent()) {
+        return false;
+      } else if (eq == Equality.EQUAL) {
+        return true;
+      }
+    }
+    if (n.getSpecificEpithet() != null) {
+      return true;
+    }
+    var hr = matchHigherRank(snc, verbose, mode, exclude);
+    if (!hr.isMatch() || !closelyAbove(hr.usage.getRank(), fm.usage.getRank())) {
+      return false;
+    }
+    final String placed = taxonId(hr.usage);
+    return !placed.equals(taxonId(fm.usage)) && fm.usage.getClassification() != null
+      && fm.usage.getClassification().stream().anyMatch(p -> placed.equals(p.getId()));
+  }
+
+  /**
+   * @return true if the anchor is ranked no higher than the Linnean rank above the major rank of the usage: the order
+   *         or below for a family, a subfamily or a superfamily, the family or below for a genus, anything for a kingdom
+   */
+  /**
+   * The ranks above the genus are one group to a name spelt exactly, as sources rank the same taxon differently, see
+   * {@link #sameSupragenericGroup}. A fuzzy match has no exact name to rely on, so it has to keep the major rank sent
+   * with the query: Bicosoecida sent as an order is no misspelt subphylum Bicosoecia. Ranks below the genus are
+   * compared by the candidate filter already.
+   */
+  @VisibleForTesting
+  static boolean contradictsRank(@Nullable Rank query, @Nullable Rank usage) {
+    if (query == null || usage == null || !query.notOtherOrUnranked() || !usage.notOtherOrUnranked()
+        || query.isUncomparable() || usage.isUncomparable()) {
+      return false;
+    }
+    return query.isSuprageneric() && usage.isSuprageneric() && query.getMajorRank() != usage.getMajorRank();
+  }
+
+  @VisibleForTesting
+  static boolean closelyAbove(@Nullable Rank anchor, @Nullable Rank usage) {
+    if (anchor == null || usage == null || anchor.isUncomparable() || usage.isUncomparable()) {
+      return false;
+    }
+    int idx = Rank.LINNEAN_RANKS.indexOf(usage.getMajorRank());
+    return idx == 0 || idx > 0 && !anchor.higherThan(Rank.LINNEAN_RANKS.get(idx - 1));
+  }
+
+  /**
+   * Names as close to a query are no guess if they are one taxon: a synonym and its accepted name.
+   * @return the only match, or of several the one of the accepted name all of them lead to, else null
+   */
+  @Nullable
+  private static UsageMatch oneTaxon(List<UsageMatch> matches) {
+    if (matches.size() < 2) {
+      return matches.isEmpty() ? null : matches.getFirst();
+    }
+    String accepted = acceptedId(matches.getFirst().usage);
+    for (var m : matches) {
+      if (accepted == null || !accepted.equals(acceptedId(m.usage))) {
+        return null;
+      }
+    }
+    for (var m : matches) {
+      if (accepted.equals(m.usage.getId())) {
+        return m;
+      }
+    }
+    return null;
+  }
+
+  @Nullable
+  private static String acceptedId(SimpleNameCached u) {
+    return u.getStatus() != null && u.getStatus().isSynonym() ? u.getParent() : u.getId();
+  }
+
+  /**
+   * @return true for a name of species rank or below that lacks its lowest epithet, Xysticus sp.
+   */
+  private static boolean isIndetermined(Name n) {
+    return n.getRank() != null && n.getRank().isSpeciesOrBelow()
+      && (n.getSpecificEpithet() == null || n.getRank().isInfraspecific() && n.getInfraspecificEpithet() == null);
+  }
+
+  /**
+   * @return the lexicon of the store. A heap store has none and gets one built from the names index the first time
+   *         it is needed, a store reading postgres none at all.
+   */
+  @Nullable
+  private NameLexicon lexicon() {
+    if (!lexiconLoaded) {
+      synchronized (lexiconLock) {
+        if (!lexiconLoaded) {
+          lexicon = storage.lexicon();
+          if (lexicon == null && storage instanceof UsageMatcherMemStore && nameIndex.store() != null) {
+            Set<Integer> ids = new HashSet<>();
+            Set<Integer> accepted = new HashSet<>();
+            for (var id : storage.allCanonicalIds()) {
+              ids.add(id);
+              if (storage.simpleNamesByCanonicalId(id).stream().anyMatch(sn -> sn.getStatus() != null && sn.getStatus().isTaxon())) {
+                accepted.add(id);
+              }
+            }
+            List<Map.Entry<Integer, String>> keys = new ArrayList<>();
+            for (var e : nameIndex.store().entries()) {
+              if (ids.contains(e.getValue())) {
+                keys.add(Map.entry(e.getValue(), e.getKey()));
+              }
+            }
+            lexicon = NameLexicon.heap(keys, accepted::contains);
+          }
+          lexiconLoaded = true;
+        }
+      }
+    }
+    return lexicon;
   }
 
   /**
@@ -303,13 +514,21 @@ public class UsageMatcher implements AutoCloseable {
    */
   public UsageMatch matchClassification(@Nullable List<SimpleNameCached> classification, @Nullable MatchingMode mode, boolean verbose)
       throws NotFoundException {
+    return matchClassification(classification, mode, Set.of(), verbose);
+  }
+
+  /**
+   * @param exclude ids of usages to exclude with all their descendants
+   */
+  public UsageMatch matchClassification(@Nullable List<SimpleNameCached> classification, @Nullable MatchingMode mode,
+                                        Set<String> exclude, boolean verbose) throws NotFoundException {
     mode = readOnlyMode(mode);
     if (!mode.higherRank() || classification == null || classification.isEmpty()) {
       return UsageMatch.empty(datasetKey, MatchType.NONE);
     }
     var snc = new SimpleNameClassified<SimpleNameCached>();
     snc.setClassification(classification);
-    return matchHigherRank(snc, verbose, mode);
+    return matchHigherRank(snc, verbose, mode, exclude);
   }
 
   /**
@@ -319,13 +538,16 @@ public class UsageMatcher implements AutoCloseable {
    * @return the usage match, an empty match if not existing (yet) or an unsupported match in case of names not included in the names index
    */
   public UsageMatch match(SimpleNameClassified<SimpleNameCached> snc, boolean allowInserts, boolean verbose) throws NotFoundException {
-    return matchName(snc, allowInserts, verbose, null);
+    return matchName(snc, allowInserts, verbose, null, Set.of());
   }
 
-  private UsageMatch matchName(SimpleNameClassified<SimpleNameCached> snc, boolean allowInserts, boolean verbose, @Nullable MatchingMode mode)
-      throws NotFoundException {
+  /**
+   * @param exclude ids of usages to exclude with all their descendants
+   */
+  private UsageMatch matchName(SimpleNameClassified<SimpleNameCached> snc, boolean allowInserts, boolean verbose,
+                               @Nullable MatchingMode mode, Set<String> exclude) throws NotFoundException {
     if (snc.getNamesIndexId() == null) {
-      var anchor = matchAnchor(snc, verbose, mode);
+      var anchor = matchAnchor(snc, verbose, mode, exclude);
       if (anchor != null) {
         return anchor;
       }
@@ -339,6 +561,9 @@ public class UsageMatcher implements AutoCloseable {
       // we modify the existing list, so use a copy. Order it by id, so the last resort pick is the same
       // between runs - a store's own order follows hash sets and changes with every new id it holds
       var candidates = new ArrayList<>(existing);
+      if (!exclude.isEmpty() && candidates.removeIf(u -> isExcluded(u, exclude)) && candidates.isEmpty()) {
+        return UsageMatch.empty(datasetKey);
+      }
       candidates.sort(Comparator.comparing(SimpleName::getId));
       var match = filterCandidates(snc, candidates, verbose, mode);
       // AMBIGUOUS remains unchanged, any other match is classified from the labels
@@ -351,6 +576,23 @@ public class UsageMatcher implements AutoCloseable {
       return match;
     }
     return UsageMatch.empty(datasetKey);
+  }
+
+  /**
+   * @return true if the usage or any taxon of its classification is excluded
+   */
+  private static boolean isExcluded(SimpleNameClassified<SimpleNameCached> u, Set<String> exclude) {
+    if (exclude.contains(u.getId())) {
+      return true;
+    }
+    if (u.getClassification() != null) {
+      for (var p : u.getClassification()) {
+        if (exclude.contains(p.getId())) {
+          return true;
+        }
+      }
+    }
+    return false;
   }
 
   /**
@@ -374,20 +616,28 @@ public class UsageMatcher implements AutoCloseable {
    *
    * @return a HIGHERRANK match or an empty NONE match if no higher rank usage could be matched
    */
-  private UsageMatch matchHigherRank(SimpleNameClassified<SimpleNameCached> snc, boolean verbose, @Nullable MatchingMode mode)
-      throws NotFoundException {
+  private UsageMatch matchHigherRank(SimpleNameClassified<SimpleNameCached> snc, boolean verbose, @Nullable MatchingMode mode,
+                                     Set<String> exclude) throws NotFoundException {
     final String cultivarUninomial = cultivarUninomial(snc);
     for (var q : higherRankCandidates(snc)) {
       // make sure the higher name is matched to the names index, but never insert
       if (q.getNamesIndexId() == null) {
         q.applyMatch(nameIndex.match(q, false, false));
       }
-      if (q.getNamesIndexId() == null) {
+      // a species may be misspelt, as in Iberus gualterianus minor: the one higher rank that is matched fuzzily
+      final boolean fuzzySpecies = mode != null && mode.fuzzy() && q.getRank() == Rank.SPECIES && !hasCandidates(q);
+      if (q.getNamesIndexId() == null && !fuzzySpecies) {
         continue; // not in the names index, try the next higher rank
       }
-      var match = matchName(q, false, verbose, mode);
+      var match = q.getNamesIndexId() == null ? UsageMatch.empty(datasetKey) : matchName(q, false, verbose, mode, exclude);
+      if (!match.isMatch() && fuzzySpecies) {
+        var fm = matchFuzzy(q, verbose, mode, exclude);
+        if (fm != null) {
+          match = fm;
+        }
+      }
       if (!match.isMatch() && q.getRank() == Rank.GENUS && q.getName().equals(cultivarUninomial)) {
-        match = matchSupragenericUninomial(q, verbose, mode);
+        match = matchSupragenericUninomial(q, verbose, mode, exclude);
       }
       // keep walking upwards if the higher rank itself is unmatched or an unresolved homonym, which has no usage.
       // An ambiguous match with a usage was told apart by the classification or picked among duplicates of one name
@@ -427,10 +677,10 @@ public class UsageMatcher implements AutoCloseable {
    * See https://github.com/gbif/checklistbank/issues/326
    */
   private UsageMatch matchSupragenericUninomial(SimpleNameClassified<SimpleNameCached> genus, boolean verbose,
-                                               @Nullable MatchingMode mode) throws NotFoundException {
+                                               @Nullable MatchingMode mode, Set<String> exclude) throws NotFoundException {
     var q = new SimpleNameClassified<SimpleNameCached>(genus, genus.getClassification());
     q.setRank(Rank.UNRANKED);
-    var m = matchName(q, false, verbose, mode);
+    var m = matchName(q, false, verbose, mode, exclude);
     if (m.isMatch() && m.usage.getRank() != null && m.usage.getRank().isSuprageneric()) {
       return m;
     }
@@ -445,8 +695,8 @@ public class UsageMatcher implements AutoCloseable {
    * @return the HIGHERRANK match of the anchor, null if there is none
    */
   @Nullable
-  private UsageMatch matchAnchor(SimpleNameClassified<SimpleNameCached> snc, boolean verbose, @Nullable MatchingMode mode)
-      throws NotFoundException {
+  private UsageMatch matchAnchor(SimpleNameClassified<SimpleNameCached> snc, boolean verbose, @Nullable MatchingMode mode,
+                                 Set<String> exclude) throws NotFoundException {
     if (snc.getName() == null || mode != null && !mode.higherRank()) {
       return null;
     }
@@ -465,7 +715,7 @@ public class UsageMatcher implements AutoCloseable {
     if (q.getNamesIndexId() == null) {
       return null;
     }
-    var m = matchName(q, false, verbose, mode);
+    var m = matchName(q, false, verbose, mode, exclude);
     // merges snap to it, they rather keep a name out than attach it to a pick among candidates
     if (m.isMatch() && (mode != null || m.type != MatchType.AMBIGUOUS) && isHigher(m.usage.getRank(), snc.getRank())) {
       LOG.debug("Matched {} {} to the {} {} it is anchored on", snc.getRank(), snc.getLabel(), m.usage.getRank(), m.usage.getLabel());
@@ -1373,11 +1623,18 @@ public class UsageMatcher implements AutoCloseable {
    * @return true if the ancestor is the taxon of the usage or lies below it
    */
   private static boolean within(SimpleNameClassified<SimpleNameCached> ancestor, SimpleNameClassified<SimpleNameCached> usage) {
-    // a synonym is placed where its accepted taxon is, the start of its classification
-    String taxonID = usage.getStatus() != null && usage.getStatus().isSynonym() && usage.getClassification() != null
-      && !usage.getClassification().isEmpty() ? usage.getClassification().getFirst().getId() : usage.getId();
+    String taxonID = taxonId(usage);
     return ancestor.getId().equals(taxonID)
       || ancestor.getClassification() != null && ancestor.getClassification().stream().anyMatch(p -> p.getId().equals(taxonID));
+  }
+
+  /**
+   * @return the id of the taxon of a usage: its own, or for a synonym that of its accepted taxon, the start of its
+   *         classification, where a synonym is placed
+   */
+  private static String taxonId(SimpleNameClassified<SimpleNameCached> usage) {
+    return usage.getStatus() != null && usage.getStatus().isSynonym() && usage.getClassification() != null
+      && !usage.getClassification().isEmpty() ? usage.getClassification().getFirst().getId() : usage.getId();
   }
 
   /**

@@ -378,7 +378,7 @@ public class AuthorComparator {
   static Equality compare(final Author a1, final Author a2, final int minCommonStart, final int jaroDistance) {
     // no shortcut on equal full names: authors built from their parts can share a full name and still differ in their suffix
     String common = StringUtils.getCommonPrefix(a1.surname, a2.surname);
-    if (surnamesMatch(a1.surname, a2.surname, minCommonStart, jaroDistance)) {
+    if (surnamesMatch(a1.surname, a2.surname, minCommonStart, jaroDistance) || particleSurnamesMatch(a1, a2)) {
       // do both names have a single initial which is different?
       // this is often the case when authors are relatives like brothers or son & father
       if (a1.initialsOrSuffixDiffer(a2)) {
@@ -420,6 +420,15 @@ public class AuthorComparator {
   private static boolean compoundSurnamesMatch(final Author a1, final Author a2, final int minCommonStart, final int jaroDistance) {
     return surnamesMatch(a1.surnamePrefix, a2.surname, minCommonStart, jaroDistance)
         || surnamesMatch(a1.surname, a2.surnamePrefix, minCommonStart, jaroDistance);
+  }
+
+  /**
+   * A surname with its particles written as one word, De Geer as DeGeer or Degeer, is the same surname.
+   * Only an exact match counts, the joined form is never compared fuzzily.
+   */
+  private static boolean particleSurnamesMatch(final Author a1, final Author a2) {
+    return a1.particleSurname != null && a1.particleSurname.equals(a2.surname)
+        || a2.particleSurname != null && a2.particleSurname.equals(a1.surname);
   }
 
   /**

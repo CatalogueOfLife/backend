@@ -13,6 +13,7 @@ import life.catalogue.concurrent.JobExecutor;
 import life.catalogue.dao.DatasetInfoCache;
 import life.catalogue.db.mapper.DatasetMapper;
 import life.catalogue.db.mapper.NameUsageMapper;
+import life.catalogue.db.mapper.NamesIndexMapper;
 import life.catalogue.api.jackson.ApiModule;
 import life.catalogue.matching.nidx.NameIndex;
 import life.catalogue.metadata.coldp.DatasetJsonWriter;
@@ -87,6 +88,9 @@ public class UsageMatcherFactoryTest {
     when(session.getMapper(DatasetMapper.class)).thenReturn(dm);
     when(num.count(key)).thenReturn(count);
     when(num.processDatasetSimpleNidx(key)).thenReturn(cursor);
+    NamesIndexMapper nim = mock(NamesIndexMapper.class);
+    when(session.getMapper(NamesIndexMapper.class)).thenReturn(nim);
+    when(nim.processDataset(key)).thenReturn(mock(Cursor.class));
   }
 
   private static Dataset dataset(int key, DatasetOrigin origin, boolean privat) {
@@ -118,6 +122,9 @@ public class UsageMatcherFactoryTest {
     when(session.getMapper(DatasetMapper.class)).thenReturn(dm);
     when(num.count(key)).thenReturn(count);
     when(num.processDatasetSimpleNidx(key)).thenReturn(cursor);
+    NamesIndexMapper nim = mock(NamesIndexMapper.class);
+    when(session.getMapper(NamesIndexMapper.class)).thenReturn(nim);
+    when(nim.processDataset(key)).thenReturn(mock(Cursor.class));
     when(dm.get(key)).thenReturn(loaded);
   }
 

@@ -35,13 +35,32 @@ public class MatcherStoreBuilder {
    */
   public static void build(int datasetKey, NamesIndexConfig nCfg, MatchingConfig mCfg,
                     SqlSessionFactory usageFactory, @Nullable SqlSessionFactory nidxFactory) throws Exception {
+    build(datasetKey, nCfg, mCfg, usageFactory, nidxFactory, null);
+  }
+
+  /**
+   * Work done with the new matcher while it and its names index are still open.
+   */
+  @FunctionalInterface
+  public interface WithMatcher {
+    void accept(UsageMatcher matcher) throws Exception;
+  }
+
+  /**
+   * @param then work to do with the new matcher before it is closed, e.g. joining other datasets to it
+   */
+  public static void build(int datasetKey, NamesIndexConfig nCfg, MatchingConfig mCfg,
+                    SqlSessionFactory usageFactory, @Nullable SqlSessionFactory nidxFactory, @Nullable WithMatcher then) throws Exception {
     final NameIndex ni = NameIndexFactory.build(nCfg, nidxFactory, AuthorshipNormalizer.INSTANCE);
     ni.start();
     try {
       // writes the metadata sidecar into the store dir once the store exists, so the directory can be
       // shipped as a single self contained artifact
-      UsageMatcher m = UsageMatcherFactory.buildPersistentMatcher(datasetKey, mCfg, ni, usageFactory);
-      m.close();
+      try (UsageMatcher m = UsageMatcherFactory.buildPersistentMatcher(datasetKey, mCfg, ni, usageFactory)) {
+        if (then != null) {
+          then.accept(m);
+        }
+      }
     } finally {
       ni.stop();
     }

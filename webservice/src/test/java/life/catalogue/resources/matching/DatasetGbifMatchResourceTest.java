@@ -2,16 +2,21 @@ package life.catalogue.resources.matching;
 
 import life.catalogue.api.exception.NotFoundException;
 import life.catalogue.api.model.*;
+import life.catalogue.api.vocab.Environment;
 import life.catalogue.api.vocab.TaxonomicStatus;
 import life.catalogue.db.mapper.DatasetMapper;
+import life.catalogue.db.mapper.NameUsageMapper;
 import life.catalogue.matching.UsageMatcher;
 import life.catalogue.matching.UsageMatcherFactory;
 import life.catalogue.matching.UsageMatcherMemStore;
 import life.catalogue.matching.nidx.NameIndex;
+import life.catalogue.resources.matching.gbif.GbifMatchRequest;
 import life.catalogue.resources.matching.gbif.GbifNameUsageMatch;
 
 import org.gbif.nameparser.api.Rank;
 
+import java.util.EnumSet;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
@@ -31,7 +36,8 @@ import static org.mockito.Mockito.when;
  */
 public class DatasetGbifMatchResourceTest {
   static final UUID GBIF_KEY = UUID.fromString("7ddf754f-d193-4cc9-b351-99906754a03b");
-  static final Map<String, Integer> NIDX = Map.of("Plantae", 1, "Pinaceae", 2, "Abies", 3, "Abies alba", 4);
+  static final Map<String, Integer> NIDX = Map.of("Plantae", 1, "Pinaceae", 2, "Abies", 3, "Abies alba", 4,
+    "Abies nordmanniana", 5);
   DatasetGbifMatchResource resource;
 
   static SimpleNameCached usage(String id, String parent, Rank rank, String name, String authorship) {
@@ -53,11 +59,12 @@ public class DatasetGbifMatchResourceTest {
     });
     when(nidx.match(any(SimpleName.class), anyBoolean(), anyBoolean())).thenCallRealMethod();
 
-    var store = new UsageMatcherMemStore(3);
+    var store = GbifSpeciesMatchResourceTest.lexiconStore(3, NIDX);
     store.add(usage("P", null, Rank.KINGDOM, "Plantae", null));
     store.add(usage("F", "P", Rank.FAMILY, "Pinaceae", null));
     store.add(usage("G", "F", Rank.GENUS, "Abies", "Mill."));
     store.add(usage("S", "G", Rank.SPECIES, "Abies alba", "Mill."));
+    store.add(usage("N", "G", Rank.SPECIES, "Abies nordmanniana", "(Steven) Spach"));
 
     // dataset 3 has a persistent matcher, dataset 4 none
     UsageMatcherFactory matchers = mock(UsageMatcherFactory.class);
@@ -72,6 +79,11 @@ public class DatasetGbifMatchResourceTest {
     when(dm.get(3)).thenReturn(d);
     SqlSession session = mock(SqlSession.class);
     when(session.getMapper(DatasetMapper.class)).thenReturn(dm);
+    var info = new Taxon();
+    info.setEnvironments(EnumSet.of(Environment.MARINE));
+    NameUsageMapper num = mock(NameUsageMapper.class);
+    when(num.getTaxonInfo(DSID.of(3, "S"))).thenReturn(info);
+    when(session.getMapper(NameUsageMapper.class)).thenReturn(num);
     SqlSessionFactory factory = mock(SqlSessionFactory.class);
     when(factory.openSession()).thenReturn(session);
 
@@ -79,7 +91,7 @@ public class DatasetGbifMatchResourceTest {
   }
 
   GbifNameUsageMatch match(int datasetKey, String name) {
-    return resource.match(datasetKey, null, null, name, null, null, null, null, null, null, null, null, null, false, false, new Classification());
+    return resource.match(datasetKey, GbifMatchRequest.builder().scientificName(name).build(), new Classification());
   }
 
   @Test
@@ -87,12 +99,26 @@ public class DatasetGbifMatchResourceTest {
     var m = match(3, "Abies alba Mill.");
     assertEquals("EXACT", m.diagnostics.matchType);
     assertEquals("S", m.usage.key);
+    // read live from the database
+    assertEquals(List.of("MARINE"), m.environments);
+    assertNull(match(3, "Abies").environments);
 
     var md = resource.metadata(3);
     assertEquals("3", md.mainIndex.clbDatasetKey);
     assertEquals(GBIF_KEY.toString(), md.mainIndex.datasetKey);
     assertEquals("Firs", md.mainIndex.datasetTitle);
-    assertEquals(4, (int) md.mainIndex.nameUsageCount);
+    assertEquals(5, (int) md.mainIndex.nameUsageCount);
+  }
+
+  /**
+   * Only the matching server matches fuzzily, a dataset of the main API may be too small to tell typos from real names.
+   */
+  @Test
+  public void noFuzzy() {
+    // the store has a lexicon, in which this is one letter off Abies nordmanniana
+    var m = match(3, "Abies nordmanina");
+    assertEquals("HIGHERRANK", m.diagnostics.matchType);
+    assertEquals("G", m.usage.key);
   }
 
   @Test
