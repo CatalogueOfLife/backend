@@ -82,6 +82,11 @@ of the first deploy and the commit of the last.
   classification given with the name still wins where it leads elsewhere.
 
 ### Fixed
+- Name matching (`/match/nameusage`, `/dataset/{key}/match/nameusage` and `/match/gbif`) and the stable identifiers of
+  releases: an author whose surname starts with a particle is the same written as one word. `De Geer`, `DeGeer` and
+  `Degeer` were three different authors, so a name with one of them matched no usage carrying another, and a release
+  could give a usage a new identifier when its source changed the spelling
+  ([#1475](https://github.com/CatalogueOfLife/backend/issues/1475)).
 - Name matching (`/match/nameusage`, `/dataset/{key}/match/nameusage` and `/match/gbif`): a name sent with a rank that
   contradicts it, like `Culicoides sp.` sent as a genus, is matched to the genus or species it names as a higher rank
   match, not to a higher taxon of its classification. The given rank was still ignored when the name was found
