@@ -326,3 +326,20 @@ The call times of `match` say nothing about either service alone. `bench` loads 
    throughput, errors and percentiles to `bench.tsv`, plus the RSS of `--pid`. The load comes from several processes
    (`--processes`, half the cores by default), so a single Python interpreter does not cap it. The client runs on the
    same machine as the service and takes some of its CPU.
+
+On 2026-12-23 both servers of COL26 (317069) ran as docker images on one Mac (OrbStack, `--cpus=4 --memory=12g`, the
+same 7 identifier sources plus IUCN), each alone, loaded with [vegeta](https://github.com/tsenart/vegeta) from another
+machine on the LAN, 30 seconds per level. The times include 1-3 ms of network: a static file took that long too. From
+16 clients on both used all 4 CPUs, so the throughput is the server's own limit.
+
+| Load | CLB matching server | matching-ws 1.0.16-SNAPSHOT |
+|---|---|---|
+| ready after start | 9 s | 4 s |
+| cold, first 30 s, 16 clients | 3,616/s, p50 2.6, p99 52 ms | 1,068/s, p50 5.4, p99 82 ms |
+| distinct inputs, 1 client | 415/s, p50 2.1, p99 7.0 ms | 309/s, p50 3.1, p99 7.0 ms |
+| distinct inputs, 16 clients | 4,417/s, p50 2.5, p99 20 ms | 1,385/s, p50 4.8, p99 68 ms |
+| distinct inputs, 64 clients | 4,435/s, p50 6.9, p99 68 ms | 1,237/s, p50 21, p99 197 ms |
+| occurrence weighted, 16 clients | 4,832/s, p50 2.5, p99 12 ms | 1,592/s, p50 4.9, p99 61 ms |
+| CLB's fuzzy inputs, 16 clients | 3,341/s, p50 3.2, p99 31 ms | 1,702/s, p50 4.8, p99 59 ms |
+| 500/s fixed rate | p50 2.0, p99 7.7 ms | p50 3.1, p99 7.9 ms |
+| 2,000/s fixed rate | p50 1.3, p99 9.7 ms | falls behind: 1,330/s, p50 616 ms |
