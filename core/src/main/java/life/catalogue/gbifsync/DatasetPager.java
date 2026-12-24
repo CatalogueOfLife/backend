@@ -47,6 +47,8 @@ public class DatasetPager {
 
   private final Page page = new Page(100);
   private boolean hasNext = true;
+  // true once records were left out, because a page kept failing or there were too many of them
+  private boolean skippedRecords = false;
   final WebTarget dataset;
   final WebTarget datasets;
   final Client client;
@@ -89,6 +91,15 @@ public class DatasetPager {
    */
   public boolean hasNext() {
     return hasNext;
+  }
+
+  /**
+   * @return true if all pages were retrieved, so a dataset that did not show up does not exist in GBIF.
+   *   False while there are more pages, once a page was given up after too many failures and when paging stopped at the
+   *   maximum offset. Nothing can be concluded from a missing dataset then.
+   */
+  public boolean isComplete() {
+    return !hasNext && !skippedRecords;
   }
   
   private WebTarget datasetPage() {
@@ -158,13 +169,19 @@ public class DatasetPager {
         tries++;
         LOG.warn("Paging error {}: {}", page, e.getMessage(), e);
         if (tries < MAX_PAGE_TRIES) {
-          TimeUnit.SECONDS.sleep(backoffSeconds(tries));
+          backoff(tries);
         }
       }
     }
     LOG.error("Reached maximum retries for page {}", page);
+    skippedRecords = true;
     nextPage();
     return Collections.emptyList();
+  }
+
+  @VisibleForTesting
+  void backoff(int tries) throws InterruptedException {
+    TimeUnit.SECONDS.sleep(backoffSeconds(tries));
   }
 
   /** Bounded exponential backoff in seconds with jitter (2,4,8,16,32, capped at 60), so a slow GBIF page can never stall the sync for minutes. */
@@ -192,8 +209,9 @@ public class DatasetPager {
 
   private void nextPage() {
     page.next();
-    if (page.getOffset() > MAX_OFFSET) {
+    if (hasNext && page.getOffset() > MAX_OFFSET) {
       hasNext = false;
+      skippedRecords = true;
       LOG.warn("Stop paging. We've hit the maximum page offset {}: {}", MAX_OFFSET, page);
     }
   }

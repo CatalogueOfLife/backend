@@ -21,6 +21,8 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.*;
 
+import javax.annotation.Nullable;
+
 import org.apache.ibatis.session.SqlSession;
 import org.apache.ibatis.session.SqlSessionFactory;
 import org.slf4j.Logger;
@@ -102,7 +104,7 @@ public class GbifSyncJob extends GlobalBlockingJob {
         since = LocalDate.now();
       }
     }
-    pager = new DatasetPager(client, cfg, since, registry);
+    pager = buildPager(since);
     // preload all existing GBIF-keyed datasets once so we avoid a DB lookup per dataset and can skip unchanged ones
     existingByGbif = loadExisting();
     // remove any existing datasets that are blocked - the pager skips them, so they won't be recreated below
@@ -113,6 +115,11 @@ public class GbifSyncJob extends GlobalBlockingJob {
       syncAll();
     }
     LOG.info("{} datasets added, {} updated, {} skipped unchanged, {} deleted", created, updated, skipped, deleted);
+  }
+
+  @VisibleForTesting
+  DatasetPager buildPager(@Nullable LocalDate since) {
+    return new DatasetPager(client, cfg, since, registry);
   }
 
   /**
@@ -179,8 +186,17 @@ public class GbifSyncJob extends GlobalBlockingJob {
       }
     }
 
-    // report datasets no longer in GBIF if we sync all, but not if we only look at todays changes
-    if (!incremental) {
+    // delete datasets no longer in GBIF if we sync all, but not if we only look at todays changes
+    if (incremental) {
+      LOG.debug("Incremental sync, do not look for datasets removed in GBIF");
+
+    } else if (!pager.isComplete()) {
+      // the datasets of a page we could not read look like they were removed. A deletion cannot be undone:
+      // the next sync would create them again, but with a new key, without their import history and settings
+      LOG.error("GBIF datasets could not be retrieved completely, {} seen out of {}. Skip the deletion of removed datasets",
+        seenGbifKeys.size(), count);
+
+    } else {
       try (SqlSession session = sessionFactory.openSession()) {
         var dm = session.getMapper(DatasetMapper.class);
         dm.listKeysSyncedFromGBIF().forEach(key -> {
