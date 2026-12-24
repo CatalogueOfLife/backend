@@ -25,6 +25,7 @@ import org.gbif.nameparser.api.Rank;
 
 import java.io.File;
 import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.io.Writer;
 import java.util.*;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -758,7 +759,9 @@ public class IdProvider {
       writeSession.commit();
 
     } catch (IOException e) {
-      LOG.error("Failed to write ID reports for project " + projectKey, e);
+      // the report is written while the ids are assigned, so the rest of the usages has no id yet. Going on would release
+      // them with their temporary ids, and a disk too full for this file has no room for the exports either
+      throw new UncheckedIOException("Failed to map all name usage ids of dataset " + mappedDatasetKey, e);
     }
     mapNameIds();
     reportTemporaryIds(tempOnly);

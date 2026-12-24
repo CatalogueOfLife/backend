@@ -40,6 +40,8 @@ import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Supplier;
 import java.util.stream.Collectors;
 
+import javax.annotation.Nullable;
+
 import org.apache.hc.client5.http.impl.classic.CloseableHttpClient;
 import org.apache.ibatis.session.ExecutorType;
 import org.apache.ibatis.session.SqlSession;
@@ -57,6 +59,7 @@ public class XRelease extends ProjectRelease {
   private final SectorImportDao siDao;
   // sectors as in the release with target pointing to the release usage identifiers
   private List<Sector> sectors;
+  private static final String CYCLE_PARENT_ID = "cycleParentPlaceholder";
   private DSID<Integer> sectorProjectKey;
   private final User fullUser = new User();
   private final SyncFactory syncFactory;
@@ -186,6 +189,18 @@ public class XRelease extends ProjectRelease {
     // create matcher against temp - this has no data yet, so we need to load the matcher once more after copying the base!
     this.matcher = matcherFactory.memory(tmpProjectKey);
     LOG.info("Created temporary project {} which will cleanup by itself in a few days", tmpProjectKey);
+  }
+
+  /**
+   * Also deletes the temporary project. During prepWork that is what newDatasetKey points at, so it used to be the only
+   * dataset deleted, and the empty release was left behind as the latest private release of the project.
+   */
+  @Override
+  protected void deleteFailedRemains() {
+    super.deleteFailedRemains();
+    if (tmpProjectKey != 0) {
+      deleteFailed(tmpProjectKey);
+    }
   }
 
   @Override
@@ -447,10 +462,8 @@ public class XRelease extends ProjectRelease {
         var key = DSID.<String>root(tmpProjectKey);
 
         for (var id : chains) {
-          key.id(id);
-          var syn = num.getSimpleVerbatim(key);
-          num.updateParentId(key, syn.getParentId(), user);
-          adder.addIssue(syn.getVerbatimSourceKey(), id, Issue.CHAINED_SYNONYM);
+          num.updateParentId(key.id(id), acceptedAncestorOrIncertae(num, id), user);
+          adder.addIssue(id, Issue.CHAINED_SYNONYM);
           session.commit();
         }
       }
@@ -461,10 +474,8 @@ public class XRelease extends ProjectRelease {
         var num = session.getMapper(NameUsageMapper.class);
         var key = DSID.<String>root(tmpProjectKey);
         for (var id : synParents) {
-          key.id(id);
-          var syn = num.getSimpleParent(key);
-          num.updateParentId(key, syn.getParentId(), user);
-          adder.addIssue(syn.getVerbatimSourceKey(), id, Issue.SYNONYM_PARENT);
+          num.updateParentId(key.id(id), acceptedAncestorOrIncertae(num, id), user);
+          adder.addIssue(id, Issue.SYNONYM_PARENT);
           session.commit();
         }
       }
@@ -477,7 +488,7 @@ public class XRelease extends ProjectRelease {
         var num = session.getMapper(NameUsageMapper.class);
 
         Name n = Name.newBuilder()
-          .id("cycleParentPlaceholder")
+          .id(CYCLE_PARENT_ID)
           .datasetKey(tmpProjectKey)
           .scientificName("Cycle parent holder")
           .rank(Rank.UNRANKED)
@@ -485,9 +496,15 @@ public class XRelease extends ProjectRelease {
           .origin(Origin.OTHER)
           .build();
         n.applyUser(user);
+        session.getMapper(NameMapper.class).create(n);
         Taxon cycleParent = new Taxon(n);
-        cycleParent.setId("cycleParentPlaceholder");
-        cycleParent.setParentId(mergeCfg.incertae.getId());
+        cycleParent.setDatasetKey(tmpProjectKey);
+        cycleParent.setId(CYCLE_PARENT_ID);
+        // a root taxon if no incertae sedis is configured
+        cycleParent.setParentId(incertaeId());
+        cycleParent.setStatus(TaxonomicStatus.PROVISIONALLY_ACCEPTED);
+        cycleParent.setOrigin(Origin.OTHER);
+        cycleParent.applyUser(user);
         tm.create(cycleParent);
 
         session.commit();
@@ -502,12 +519,34 @@ public class XRelease extends ProjectRelease {
       }
 
       // look for non existing parents
-      var missing = TreeRepair.fixMissingParents(session, tmpProjectKey, mergeCfg.hasIncertae() ? mergeCfg.incertae.getId() : null, user);
+      var missing = TreeRepair.fixMissingParents(session, tmpProjectKey, incertaeId(), user);
       if (!missing.isEmpty()) {
         LOG.warn("Resolved {} usages with a non existing parent in dataset {}", missing.size(), newDatasetKey);
       }
       session.commit();
     }
+  }
+
+  /**
+   * @return id of the configured incertae sedis taxon or null if there is none
+   */
+  @Nullable
+  private String incertaeId() {
+    return mergeCfg.hasIncertae() ? mergeCfg.incertae.getId() : null;
+  }
+
+  /**
+   * Follows the synonyms above a usage in the temporary project up to the first accepted name.
+   * @return id of that name, or incertae sedis, which can be null, if the synonyms end nowhere or form a loop
+   */
+  @Nullable
+  private String acceptedAncestorOrIncertae(NameUsageMapper num, String id) {
+    final Set<String> visited = new HashSet<>();
+    var parent = num.getSimpleParent(DSID.of(tmpProjectKey, id));
+    while (parent != null && parent.getStatus().isSynonym() && visited.add(parent.getId())) {
+      parent = num.getSimpleParent(DSID.of(tmpProjectKey, parent.getId()));
+    }
+    return parent == null || parent.getStatus().isSynonym() ? incertaeId() : parent.getId();
   }
 
   /**
@@ -650,6 +689,11 @@ public class XRelease extends ProjectRelease {
           var skey = DSID.of(projectKey, s.getId());
           ss = syncFactory.release(skey, tmpProjectKey, mergeCfg, matcher, nameIdGen, typeMaterialIdGen, usageIdGen, fullUser.getKey());
           ss.runEmbedded(syncFactory.getJobDao());
+          if (ss.getStatus() == JobStatus.CANCELED) {
+            // the merge runs on our thread, so the interrupt it reacted to was meant for this release. It took the flag with
+            // it, and going on would release what was merged so far or end as a failure without an error
+            throw new InterruptedException("Extended release " + getKey() + " was cancelled while merging " + s);
+          }
           if (ss.getStatus() != JobStatus.FINISHED){
             fail(s, ss.getStatus() + ": " + Objects.requireNonNullElse(ss.getState().getError(), "no error recorded"));
             if (mergeCfg.xCfg.failOnSyncErrors) {

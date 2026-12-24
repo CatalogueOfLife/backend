@@ -249,9 +249,9 @@ copied from the project. The XRelease overrides that as a no-op, since it valida
 
 #### 2h. `flagLoops()` — Structural Integrity
 Detects and fixes four categories of structural problems:
-1. **Chained synonyms** — synonym pointing to another synonym → repoint to ultimate accepted parent
+1. **Chained synonyms** — synonym pointing to another synonym → repoint to ultimate accepted parent, however long the chain is
 2. **Parent synonyms** — accepted taxon under a synonym parent → repoint to synonym's accepted parent
-3. **Classification cycles** — creates a "cycle parent placeholder" under incertae sedis, repoints cycle members
+3. **Classification cycles** — creates a "cycle parent placeholder" under incertae sedis, or as a root if there is none, repoints cycle members
 4. **Missing parents** — usages referencing non-existent parent IDs → repoint to incertae sedis (or null)
 
 #### 2i. Cleanup & ID Stabilization
@@ -293,6 +293,14 @@ A sector in the release may still have zero names and contribute only vernacular
 
 ### 6. `index()` — Elasticsearch
 Indexes all name usages for search.
+
+### Failure and cancellation
+- A release that fails or is cancelled deletes the datasets it created: the new release (failed ones only with
+  `deleteOnError`) and the temporary project, whichever of the two it was working on. A dataset that cannot be deleted is
+  logged and does not hide the original error.
+- Cancelling the release while it merges a sector cancels the release, it does not go on with the next sector.
+- An error writing the id reports while the stable ids are assigned fails the release, as the remaining usages would
+  otherwise be released with temporary ids.
 
 ## Stable IDs shared with base releases
 
