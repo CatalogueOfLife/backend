@@ -31,6 +31,7 @@ import io.jsonwebtoken.ExpiredJwtException;
 import io.jsonwebtoken.Jws;
 import io.jsonwebtoken.JwtException;
 import jakarta.annotation.Priority;
+import jakarta.ws.rs.ForbiddenException;
 import jakarta.ws.rs.Priorities;
 import jakarta.ws.rs.WebApplicationException;
 import jakarta.ws.rs.container.ContainerRequestContext;
@@ -218,6 +219,18 @@ public class AuthFilter implements ContainerRequestFilter {
       return user.isAdmin() || user.isEditor(masterKey) || user.isReviewer(masterKey) || isOrgEditor(user, info);
     } catch (NotFoundException e) {
       return false;
+    }
+  }
+
+  /**
+   * Requires read access to a dataset that is not the one of the request path, e.g. the second dataset of a comparison.
+   * The {@link PrivateFilter} only knows the dataset in the path.
+   *
+   * @throws ForbiddenException if the dataset is private and the user cannot read it
+   */
+  public static void assertReadAccess(User user, int datasetKey) throws ForbiddenException {
+    if (DatasetInfoCache.CACHE.isPrivate(datasetKey) && !hasReadAccess(user, datasetKey)) {
+      throw new ForbiddenException("Dataset " + datasetKey + " is private");
     }
   }
 

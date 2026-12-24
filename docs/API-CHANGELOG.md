@@ -31,7 +31,20 @@ of the first deploy and the commit of the last.
 
 ## Not yet in production
 
+### Breaking
+- *(editors)* `PUT /dataset/{key}` ignores `gbifKey`, `gbifPublisherKey`, `doi`, `versionDoi` and `deleted` unless the
+  user is an admin: the dataset keeps the values it has, whether they are sent changed or left out. They are managed by
+  the GBIF registry sync and registration, by imports and releases and by `DELETE /dataset/{key}`.
+- `GET /dataset/keys` only lists the private datasets the user can read, as `GET /dataset` does. It used to list the
+  keys of all of them.
+- `GET /dataset/{key}/name/{id}/group` leaves out names of private datasets the user cannot read.
+- Comparing, aligning or matching a dataset with a private one the user cannot read answers `403`: the second dataset of
+  `GET /dataset/{key}/diff/{key2}`, `POST /dataset/{key}/taxalign/{key2}` and `GET /dataset/{key}/sector/sync/compare`,
+  and the `sourceDatasetKey` of `POST /dataset/{key}/match/nameusage/job`.
+
 ### Changed
+- Responses about a private dataset are sent with `Cache-Control: no-store`. Those of private releases and external
+  datasets used to allow shared caches to keep them.
 - Name matching (`/match/nameusage`, `/dataset/{key}/match/nameusage` and `/match/gbif`): a species aggregate or
   complex is no longer matched to the species it is named after, a narrower concept, but to an aggregate of that name
   if the dataset has one, else as a higher rank match to the subgenus or genus of that species. That applies whether

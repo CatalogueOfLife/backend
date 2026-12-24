@@ -2,6 +2,7 @@ package life.catalogue.resources.dataset;
 
 import life.catalogue.WsServerConfig;
 import life.catalogue.api.model.User;
+import life.catalogue.dw.auth.AuthFilter;
 import life.catalogue.api.model.JobInfo;
 import life.catalogue.dao.JobDao;
 import life.catalogue.concurrent.JobExecutor;
@@ -40,6 +41,7 @@ public class DatasetTaxDiffResource {
                          @QueryParam("root") String root,
                          @QueryParam("root2") String root2,
                          @Auth User user) throws IOException {
+    AuthFilter.assertReadAccess(user, key2);
     var job = new TaxonomicAlignJob(user.getKey(), key, root, key2, root2, factory, docker, cfg.normalizer);
     exec.submit(job);
     return JobDao.buildInfo(job);

@@ -9,6 +9,7 @@ import life.catalogue.dw.auth.Roles;
 import life.catalogue.dw.jersey.filter.ProjectOnly;
 
 import java.util.List;
+import java.util.Optional;
 
 import org.apache.ibatis.session.SqlSession;
 import org.slf4j.Logger;
@@ -66,10 +67,13 @@ public class NameResource extends AbstractDatasetScopedResource<String, Name, Na
     return mapper.listDesignations(DSID.of(datasetKey, id));
   }
 
+  /**
+   * All names of any dataset sharing the given names index key, leaving out those of private datasets the user cannot read.
+   */
   @GET
   @Path("{id}/group")
-  public List<Name> getIndexGroup(@PathParam("id") int id, @Context SqlSession session) {
-    return session.getMapper(NameMapper.class).indexGroup(id);
+  public List<Name> getIndexGroup(@PathParam("id") int id, @Auth Optional<User> user, @Context SqlSession session) {
+    return session.getMapper(NameMapper.class).indexGroup(id, User.userkey(user));
   }
 
   @GET

@@ -369,10 +369,13 @@ public class DatasetDao extends DataEntityDao<Integer, Dataset, DatasetMapper> {
     }
   }
 
-  public List<Integer> searchKeys(DatasetSearchRequest req) {
+  /**
+   * @param userKey optional user key so that the private datasets that user can read are included in the results
+   */
+  public List<Integer> searchKeys(DatasetSearchRequest req, @Nullable Integer userKey) {
     try (SqlSession session = factory.openSession()){
       DatasetMapper dm = session.getMapper(DatasetMapper.class);
-      return dm.searchKeys(req, DatasetMapper.MAGIC_ADMIN_USER_KEY);
+      return dm.searchKeys(req, userKey);
     }
   }
 

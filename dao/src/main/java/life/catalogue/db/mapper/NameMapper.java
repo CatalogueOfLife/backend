@@ -82,8 +82,10 @@ public interface NameMapper extends CRUD<DSID<String>, Name>, DatasetProcessable
    * Lists all names with the same names index key across all datasets.
    *
    * @param nidx names index key!
+   * @param userKey optional user key so that names of private datasets that user can read are included,
+   *                {@link DatasetMapper#MAGIC_ADMIN_USER_KEY} for all
    */
-  List<Name> indexGroup(@Param("nidx") int nidx);
+  List<Name> indexGroup(@Param("nidx") int nidx, @Nullable @Param("userKey") Integer userKey);
 
   /**
    * @return true if at least one record for the given dataset exists

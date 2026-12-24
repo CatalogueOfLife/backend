@@ -9,6 +9,7 @@ import life.catalogue.api.vocab.Users;
 import life.catalogue.common.ws.MoreMediaTypes;
 import life.catalogue.config.NormalizerConfig;
 import life.catalogue.dao.DatasetDao;
+import life.catalogue.db.mapper.DatasetMapper;
 import life.catalogue.dw.auth.AuthFilter;
 import life.catalogue.dw.auth.Roles;
 import life.catalogue.importer.ImportManager;
@@ -77,7 +78,7 @@ public class ImporterResource {
                                       @Valid @BeanParam DatasetSearchRequest request) {
     // enforce to only schedule external datasets, never projects or releases
     request.setOrigin(List.of(DatasetOrigin.EXTERNAL));
-    final List<Integer> keys = ddao.searchKeys(request);
+    final List<Integer> keys = ddao.searchKeys(request, DatasetMapper.MAGIC_ADMIN_USER_KEY);
     LOG.info("Scheduling {} dataset imports", keys.size());
     int counter = 0;
     for (int key : keys) {

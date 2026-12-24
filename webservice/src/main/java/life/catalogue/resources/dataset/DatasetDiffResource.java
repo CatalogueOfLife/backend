@@ -2,6 +2,7 @@ package life.catalogue.resources.dataset;
 
 import life.catalogue.api.model.DSID;
 import life.catalogue.api.model.User;
+import life.catalogue.dw.auth.AuthFilter;
 import life.catalogue.printer.DatasetDiffService;
 import life.catalogue.printer.NamesDiff;
 
@@ -41,6 +42,7 @@ public class DatasetDiffResource extends AbstractDiffResource<Integer> {
                              @QueryParam("parentRank") Rank parentRank,
                              @QueryParam("rankFilter") Set<Rank> rankFilter,
                              @Auth User user) {
+    AuthFilter.assertReadAccess(user, key2);
     return service.datasetNamesDiff(user.getKey(), key, root, key2, root2, lowestRank, inclAuthorship, inclSynonyms, showParent, parentRank, rankFilter);
   }
 

@@ -234,7 +234,8 @@ public interface DatasetMapper extends CRUD<Integer, Dataset>, GlobalPageable<Da
 
   /**
    * List all dataset keys filtered by a search request.
-   * Contrary to the regular search this will include private datasets.
+   * @param userKey optional user key so that the private datasets that user can read are included in the results,
+   *                {@link #MAGIC_ADMIN_USER_KEY} for all
    */
   List<Integer> searchKeys(@Param("req") DatasetSearchRequest request, @Param("userKey") Integer userKey);
 

@@ -94,6 +94,28 @@ public class DatasetResource extends AbstractGlobalResource<Dataset> {
     }
   }
 
+  @Override
+  public void update(Integer key, Dataset obj, User user) {
+    keepManagedFields(key, obj, user);
+    super.update(key, obj, user);
+  }
+
+  /**
+   * The GBIF keys, the DOIs and the deletion of a dataset are managed by the GBIF registry sync and registration, the
+   * imports and releases and the delete endpoint.
+   * A dataset sent by anyone but an admin keeps the stored values, whatever it says or leaves out.
+   */
+  private void keepManagedFields(Integer key, Dataset obj, User user) {
+    if (obj == null || user.isAdmin()) return;
+    Dataset old = dao.get(key);
+    if (old == null) return; // the update answers with a 404
+    obj.setGbifKey(old.getGbifKey());
+    obj.setGbifPublisherKey(old.getGbifPublisherKey());
+    obj.setDoi(old.getDoi());
+    obj.setVersionDoi(old.getVersionDoi());
+    obj.setDeleted(old.getDeleted());
+  }
+
   @GET
   @VaryAccept
   public ResultPage<Dataset> search(@Valid @BeanParam Page page,
@@ -120,8 +142,8 @@ public class DatasetResource extends AbstractGlobalResource<Dataset> {
 
   @GET
   @Path("keys")
-  public List<Integer> listAllKeys(@BeanParam DatasetSearchRequest req) {
-    return dao.searchKeys(req);
+  public List<Integer> listAllKeys(@BeanParam DatasetSearchRequest req, @Auth Optional<User> user) {
+    return dao.searchKeys(req, userkey(user));
   }
 
   @GET
