@@ -8,6 +8,8 @@ import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.stream.Collectors;
+import java.util.zip.CRC32;
+import java.util.zip.CheckedInputStream;
 import java.util.zip.Deflater;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipException;
@@ -44,17 +46,23 @@ public class CompressionUtil {
   
   private static final Logger LOG = LoggerFactory.getLogger(CompressionUtil.class);
   private static final int BUFFER = 64 * 1024;
+  private static final byte[] ZIP_ENTRY = {'P', 'K', 3, 4};
+  private static final byte[] ZIP_END = {'P', 'K', 5, 6};
+  // the end record of 22 bytes with the longest possible comment
+  private static final int ZIP_END_MAX_LENGTH = 22 + 0xFFFF;
 
   /**
-   * Tries to decompress a file trying gzip or zip regardless of the filename or its suffix.
-   * If nothing works leave file as it is.
+   * Decompresses a file trying zip, then gzip, tar and the like, regardless of the filename or its suffix.
+   * A file that is neither compressed nor an archive is copied as it is.
+   * A damaged archive - truncated, with entries failing their checksum - is an error, never extracted in part or taken as
+   * an uncompressed file: an import would take whatever is missing as removed from the source.
    *
    * @param directory      directory where archive's contents will be decompressed to.
    *                       If already existing it will be wiped
    * @param compressedFile compressed file
-   * @return list of files that have been extracted or null an empty list if archive couldn't be decompressed
-   * @throws IOException if problem occurred reading compressed file, or directory couldn't be written
-   *                     to
+   * @return list of files that have been extracted
+   * @throws IOException if the archive is damaged, a problem occurred reading the compressed file or the directory couldn't
+   *                     be written to
    */
   public static List<File> decompressFile(File directory, File compressedFile) throws IOException {
     if (directory.exists()) {
@@ -62,31 +70,47 @@ public class CompressionUtil {
       FileUtils.deleteDirectory(directory);
     }
     directory.mkdirs();
-    
-    List<File> files = null;
-    // first try zip
+
+    // first try zip. Only a failure to open it says that it might be sth else, one while extracting says it is damaged
+    final ZipFile zf;
     try {
-      files = unzipFile(directory, compressedFile);
-
+      zf = new ZipFile(compressedFile);
     } catch (ZipException e) {
-      LOG.debug("No zip compression");
-      // Try gzip if needed
-      try {
-        files = unpackOther(directory, compressedFile);
-
-      } catch (Exception e2) {
-        LOG.debug("No gzip compression");
-        files = copyOriginalFile(directory, compressedFile);
-        LOG.info("Assuming source file is uncompressed");
+      if (startsWith(compressedFile, ZIP_ENTRY)) {
+        if (!endsWithZipDirectory(compressedFile)) {
+          throw new ZipException("Truncated zip archive " + compressedFile.getName() + ", its central directory is missing");
+        }
+        // java is stricter than others, e.g. about entry names which are not in UTF8. It can still be read as a stream
+        LOG.info("Zip archive {} cannot be opened, read it as a stream: {}", compressedFile, e.getMessage());
       }
+      return unpackOther(directory, compressedFile);
     }
-    return files;
+    try (zf) {
+      return unzip(directory, zf);
+    }
   }
-  
-  private static List<File> copyOriginalFile(File directory, File sourceFile) throws IOException {
-    File targetFile = new File(directory, sourceFile.getName());
-    FileUtils.copyFile(sourceFile, targetFile);
-    return Lists.newArrayList(targetFile);
+
+  private static boolean startsWith(File file, byte[] signature) throws IOException {
+    try (InputStream in = new FileInputStream(file)) {
+      return Arrays.equals(signature, in.readNBytes(signature.length));
+    }
+  }
+
+  /**
+   * @return true if the record that ends every zip archive is found where it has to be, only followed by an optional comment
+   */
+  private static boolean endsWithZipDirectory(File file) throws IOException {
+    try (RandomAccessFile raf = new RandomAccessFile(file, "r")) {
+      final byte[] tail = new byte[(int) Math.min(raf.length(), ZIP_END_MAX_LENGTH)];
+      raf.seek(raf.length() - tail.length);
+      raf.readFully(tail);
+      for (int i = tail.length - ZIP_END.length; i >= 0; i--) {
+        if (Arrays.equals(ZIP_END, 0, ZIP_END.length, tail, i, i + ZIP_END.length)) {
+          return true;
+        }
+      }
+      return false;
+    }
   }
 
   /**
@@ -105,8 +129,11 @@ public class CompressionUtil {
     return files;
   }
 
-  private static List<File> unarchive(File directory, InputStream in, String originalFilename) throws IOException {
-    try (ArchiveInputStream ain = new ArchiveStreamFactory().createArchiveInputStream(new BufferedInputStream(in))) {
+  private static List<File> unarchive(File directory, InputStream stream, String originalFilename) throws IOException {
+    // detecting the archive format reads ahead and resets this stream, but not the one it buffers.
+    // So it is the only one with the complete content of a single file
+    final InputStream in = new BufferedInputStream(stream);
+    try (ArchiveInputStream ain = new ArchiveStreamFactory().createArchiveInputStream(in)) {
       ArchiveEntry entry;
       while ((entry = ain.getNextEntry()) != null) {
         // ignore hidden directories
@@ -302,29 +329,33 @@ public class CompressionUtil {
    * @return a list of all created files and directories extracted to target directory
    */
   public static List<File> unzipFile(File directory, File zipFile) throws IOException {
-    LOG.debug("Unzipping archive {} into directory: {}", zipFile.getName(), directory.getAbsolutePath());
     try (ZipFile zf = new ZipFile(zipFile)) {
-      Enumeration<? extends ZipEntry> entries = zf.entries();
-      while (entries.hasMoreElements()) {
-        ZipEntry entry = entries.nextElement();
-        // ignore hidden directories
-        if (entry.isDirectory()) {
-          if (isHiddenFile(new File(entry.getName()))) {
-            LOG.debug("Ignoring hidden directory: {}", entry.getName());
-          } else {
-            new File(directory, entry.getName()).mkdir();
-          }
+      return unzip(directory, zf);
+    }
+  }
+
+  private static List<File> unzip(File directory, ZipFile zf) throws IOException {
+    LOG.debug("Unzipping archive {} into directory: {}", zf.getName(), directory.getAbsolutePath());
+    Enumeration<? extends ZipEntry> entries = zf.entries();
+    while (entries.hasMoreElements()) {
+      ZipEntry entry = entries.nextElement();
+      // ignore hidden directories
+      if (entry.isDirectory()) {
+        if (isHiddenFile(new File(entry.getName()))) {
+          LOG.debug("Ignoring hidden directory: {}", entry.getName());
+        } else {
+          new File(directory, entry.getName()).mkdir();
         }
-        // ignore hidden files
-        else {
-          if (isHiddenFile(new File(entry.getName()))) {
-            LOG.debug("Ignoring hidden file: {}", entry.getName());
-          } else {
-            File targetFile = new File(directory, entry.getName());
-            // ensure parent folder always exists, and extract file
-            targetFile.getParentFile().mkdirs();
-            extractFile(zf, entry, targetFile);
-          }
+      }
+      // ignore hidden files
+      else {
+        if (isHiddenFile(new File(entry.getName()))) {
+          LOG.debug("Ignoring hidden file: {}", entry.getName());
+        } else {
+          File targetFile = new File(directory, entry.getName());
+          // ensure parent folder always exists, and extract file
+          targetFile.getParentFile().mkdirs();
+          extractFile(zf, entry, targetFile);
         }
       }
     }
@@ -376,16 +407,24 @@ public class CompressionUtil {
    * @param zf         .zip file being unzipped (ZipFile)
    * @param entry      entry in .zip file currently being examined (ZipEntry)
    * @param targetFile destination file to extract to
+   * @throws IOException if the entry cannot be read or written completely or does not match its size and checksum,
+   *                     which ZipFile does not verify
    */
-  private static void extractFile(ZipFile zf, ZipEntry entry, File targetFile) {
-    try (InputStream in = zf.getInputStream(entry);
-        OutputStream out = new BufferedOutputStream(new FileOutputStream(targetFile))
-    ){
-      LOG.debug("Extracting file: {} to: {}", entry.getName(), targetFile.getAbsolutePath());
-      IOUtils.copy(in, out);
-    } catch (IOException e) {
-      LOG.error("File could not be extraced: {}", e.getMessage(), e);
+  private static void extractFile(ZipFile zf, ZipEntry entry, File targetFile) throws IOException {
+    LOG.debug("Extracting file: {} to: {}", entry.getName(), targetFile.getAbsolutePath());
+    final CRC32 crc = new CRC32();
+    final long size;
+    try (InputStream in = new CheckedInputStream(zf.getInputStream(entry), crc);
+         OutputStream out = new FileOutputStream(targetFile)
+    ) {
+      size = IOUtils.copyLarge(in, out, new byte[BUFFER]);
+    }
+    if (entry.getSize() >= 0 && entry.getSize() != size) {
+      throw new ZipException("Damaged zip archive " + zf.getName() + ": " + entry.getName() + " has " + size + " bytes instead of " + entry.getSize());
+    }
+    if (entry.getCrc() >= 0 && entry.getCrc() != crc.getValue()) {
+      throw new ZipException("Damaged zip archive " + zf.getName() + ": " + entry.getName() + " does not match its checksum");
     }
   }
-  
+
 }
