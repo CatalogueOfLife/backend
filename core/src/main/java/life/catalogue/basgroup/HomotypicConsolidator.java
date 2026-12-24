@@ -8,6 +8,8 @@ import life.catalogue.api.vocab.TaxonomicStatus;
 import life.catalogue.api.vocab.Users;
 import life.catalogue.common.collection.CollectionUtils;
 import life.catalogue.common.collection.CountMap;
+import life.catalogue.common.lang.Exceptions;
+import life.catalogue.common.lang.InterruptedRuntimeException;
 import life.catalogue.common.tax.AuthorshipNormalizer;
 import life.catalogue.common.tax.SciNameNormalizer;
 import life.catalogue.common.util.LoggingUtils;
@@ -164,6 +166,8 @@ public class HomotypicConsolidator {
       exec.submit(task);
     }
     ExecutorUtils.shutdown(exec);
+    // a cancel interrupts the thread waiting for the workers, which are stopped then. Do not go on with what they got done
+    Exceptions.runtimeInterruptIfCancelled("Homotypic consolidation of dataset " + datasetKey + " was cancelled");
     // an IssueAdder must not be used in parallel, it generates verbatim source ids
     LOG.info("Add issues to {} usages in dataset {}", issues.size(), datasetKey);
     try (SqlSession session = factory.openSession(true)) {
@@ -229,6 +233,8 @@ public class HomotypicConsolidator {
         if (consolidateMisspellings) {
           misspellingConsolidation();
         }
+      } catch (InterruptedRuntimeException e) {
+        LOG.warn("Homotypic consolidation of {} was cancelled", tax);
       } catch (RuntimeException e) {
         // the executor would swallow it silently and leave the rest of the group unconsolidated
         LOG.error("Homotypic consolidation of {} failed", tax, e);
@@ -299,6 +305,7 @@ public class HomotypicConsolidator {
       final List<ResolvedGroup> resolved = new ArrayList<>();
       // now compare authorships for each epithet group
       for (var epithetGroup : epithets.entrySet()) {
+        Exceptions.runtimeInterruptIfCancelled();
         var groups = basSorter.groupBasionyms(tax.getCode(), epithetGroup.getKey(), epithetGroup.getValue(), a -> a, this::linked, evidence);
         if (!autonyms.isEmpty()) {
           trackGenera(epithetGroup.getKey(), groups);
@@ -585,6 +592,7 @@ public class HomotypicConsolidator {
       final OneEditIndex index = new OneEditIndex();
       NameUsageMapper num = session.getMapper(NameUsageMapper.class);
       PgUtils.consume(() -> num.processTreeConsolidationName(DSID.of(datasetKey, tax.getId())), sn -> {
+        Exceptions.runtimeInterruptIfCancelled();
         // ICTV names parse as scientific names without authorship, and valid ones are often a single edit apart,
         // e.g. Batravirus ranidallo1 and ranidallo2. Keep them out of the index too, so no other name can absorb them.
         if (sn.getCode() == NomCode.VIRUS) {
@@ -903,7 +911,9 @@ public class HomotypicConsolidator {
         }
         Set<String> parents = Set.copyOf(tm.classificationIds(dsid.id(primaryAcc.getId())));
         for (LinneanNameUsage u : group.getAll()) {
-          if (u.equals(primary)) continue;
+          // if the most trusted usage is a synonym, its accepted name can be a member of the group too, e.g. as the basionym
+          // comes from a more trusted sector. It is the name all others are moved to, whatever its own priority
+          if (u.getId().equals(primary.getId()) || u.getId().equals(primaryAcc.getId())) continue;
           if (parents.contains(u.getId())) { // this should catch autonym cases with an accepted species above
             LOG.debug("Exclude parent {} from homotypic consolidation of {}", u.getLabel(), primary.getLabel());
 
@@ -927,8 +937,14 @@ public class HomotypicConsolidator {
     /**
      * Deletes a usage that was just turned into a synonym of the given accepted usage if it duplicates the accepted name
      * or another synonym of it. Its children were moved already, so no related records are left.
+     * A usage that is no synonym of the accepted name is never deleted: convertToSynonym refuses some conversions and then
+     * leaves the usage, its children and its synonyms as they were.
      */
     private void deleteIfDuplicate(LinneanNameUsage u, LinneanNameUsage accepted, NameUsageMapper num) {
+      if (!u.getStatus().isSynonym() || !accepted.getId().equals(u.getParentId())) {
+        LOG.debug("Keep {}, it was not converted into a synonym of {}", u, accepted);
+        return;
+      }
       if (u.getLabel().equalsIgnoreCase(accepted.getLabel())) {
         delete(u, session);
       } else {
