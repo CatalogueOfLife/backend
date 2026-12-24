@@ -56,7 +56,32 @@ public class NameMapperTest extends CRUDDatasetScopedStringTestBase<Name, NameMa
 
   @Test
   public void indexGroup() throws Exception {
-    mapper().indexGroup(1);
+    final int nidx = 987654;
+    final int key = testDataRule.testData.key;
+    final int editor = 77;
+    try (var st = connection().createStatement()) {
+      st.execute("INSERT INTO names_index (id, scientific_name, normalized) VALUES (" + nidx + ", 'Abies alba', 'index group test')");
+      st.execute("UPDATE dataset SET private=true, acl_editor=ARRAY[" + editor + "] WHERE key=" + key);
+    }
+    Name n = createTestEntity(key);
+    mapper().create(n);
+    mapper(NameMatchMapper.class).create(n, null, nidx);
+    commit();
+
+    // private
+    assertEquals(0, mapper().indexGroup(nidx, null).size());
+    assertEquals(0, mapper().indexGroup(nidx, 78).size());
+    assertEquals(1, mapper().indexGroup(nidx, editor).size());
+    var all = mapper().indexGroup(nidx, DatasetMapper.MAGIC_ADMIN_USER_KEY);
+    assertEquals(1, all.size());
+    assertEquals(n.getId(), all.get(0).getId());
+
+    // public
+    try (var st = connection().createStatement()) {
+      st.execute("UPDATE dataset SET private=false WHERE key=" + key);
+    }
+    commit();
+    assertEquals(1, mapper().indexGroup(nidx, null).size());
   }
 
   @Test

@@ -303,7 +303,13 @@
     SELECT <include refid="SELECT_NIDX"/>
     FROM name_match nm
       JOIN name n ON n.id=nm.name_id AND n.dataset_key=nm.dataset_key
+      JOIN dataset d ON d.key=nm.dataset_key
+      <include refid="life.catalogue.db.mapper.DatasetMapper.FROM_PROJ"/>
     WHERE nm.index_id = #{nidx}
+      <include refid="life.catalogue.db.mapper.DatasetMapper.PRIVATE">
+        <property name="alias" value="d"/>
+        <property name="projAlias" value="proj"/>
+      </include>
   </select>
 
   <insert id="create" parameterType="Name" useGeneratedKeys="false" keyProperty="id">

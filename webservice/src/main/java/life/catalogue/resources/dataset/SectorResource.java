@@ -9,6 +9,7 @@ import life.catalogue.dao.*;
 import life.catalogue.db.mapper.DatasetMapper;
 import life.catalogue.db.mapper.SectorImportMapper;
 import life.catalogue.db.mapper.SectorMapper;
+import life.catalogue.dw.auth.AuthFilter;
 import life.catalogue.dw.auth.Roles;
 import life.catalogue.dw.jersey.filter.ProjectOnly;
 import life.catalogue.matching.decision.RematcherBase;
@@ -171,6 +172,7 @@ public class SectorResource extends AbstractDatasetScopedResource<Integer, Secto
   public List<SectorMetricsDiff> compareSyncMetrics(@PathParam("key") int datasetKey,
                                                     @QueryParam("to") Integer otherKey,
                                                     @QueryParam("minChange") @DefaultValue("0.1") double minChange,
+                                                    @Auth User user,
                                                     @Context SqlSession session) {
     if (otherKey == null) {
       otherKey = session.getMapper(DatasetMapper.class).previousRelease(datasetKey);
@@ -178,6 +180,7 @@ public class SectorResource extends AbstractDatasetScopedResource<Integer, Secto
         throw new IllegalArgumentException("Dataset " + datasetKey + " has no previous public release to compare with. Use the to parameter.");
       }
     }
+    AuthFilter.assertReadAccess(user, otherKey);
     if (otherKey == datasetKey) {
       throw new IllegalArgumentException("Cannot compare dataset " + datasetKey + " with itself");
     }

@@ -18,6 +18,7 @@ import jakarta.ws.rs.core.HttpHeaders;
 /**
  * Filter that updates Cache-Control http headers to allow caching of responses belonging to static released datasets.
  * Requests to external datasets are also cached for a shorter period.
+ * Private datasets are never cached.
  *
  * Any resource can override this default behavior and declare a request to be uncacheable by setting the "dont-cache"
  * request context property to any non null value.
@@ -44,6 +45,11 @@ public class CacheControlResponseFilter implements ContainerResponseFilter {
       if (datasetKey != null) {
         try {
           var info = DatasetInfoCache.CACHE.info(datasetKey, true);
+          if (DatasetInfoCache.CACHE.isPrivate(datasetKey)) {
+            // a shared cache would hand the response out to users who have no access to the dataset
+            preventCaching(resp);
+            return;
+          }
           if (info.origin.isRelease()) {
             // its a (x)release, we can cache it for longer!
             allowCaching(resp, AGE_RELEASE, true);

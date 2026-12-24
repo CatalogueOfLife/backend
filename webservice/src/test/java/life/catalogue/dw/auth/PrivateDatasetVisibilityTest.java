@@ -11,6 +11,8 @@ import org.junit.Before;
 import org.junit.Rule;
 import org.junit.Test;
 
+import jakarta.ws.rs.ForbiddenException;
+
 import static org.junit.Assert.*;
 
 /**
@@ -55,6 +57,19 @@ public class PrivateDatasetVisibilityTest {
     // a role on the project covers its private releases
     assertEquals(Set.of(PRIVATE), AuthFilter.unreadablePrivateDatasets(Optional.of(projectReviewer)));
     assertEquals(Set.of(), AuthFilter.unreadablePrivateDatasets(Optional.of(admin)));
+  }
+
+  /**
+   * For the second dataset of a comparison, which the filter on the path does not see.
+   */
+  @Test
+  public void assertReadAccess() {
+    AuthFilter.assertReadAccess(editor, PUBLIC);
+    AuthFilter.assertReadAccess(editor, PRIVATE);
+    AuthFilter.assertReadAccess(projectReviewer, PRIVATE_RELEASE);
+    AuthFilter.assertReadAccess(admin, PRIVATE);
+    assertThrows(ForbiddenException.class, () -> AuthFilter.assertReadAccess(editor, PRIVATE_RELEASE));
+    assertThrows(ForbiddenException.class, () -> AuthFilter.assertReadAccess(projectReviewer, PRIVATE));
   }
 
   @Test

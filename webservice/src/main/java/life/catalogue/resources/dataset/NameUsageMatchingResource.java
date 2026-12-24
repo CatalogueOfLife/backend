@@ -1,6 +1,7 @@
 package life.catalogue.resources.dataset;
 
 import life.catalogue.api.model.User;
+import life.catalogue.dw.auth.AuthFilter;
 import life.catalogue.common.ws.MoreMediaTypes;
 import life.catalogue.concurrent.JobExecutor;
 import life.catalogue.config.MatchingConfig;
@@ -72,6 +73,7 @@ public class NameUsageMatchingResource extends AbstractNameUsageMatchingResource
     if (req.getSourceDatasetKey() == null) {
       throw new IllegalArgumentException("sourceDatasetKey parameter or CSV/TSV data upload required");
     }
+    AuthFilter.assertReadAccess(user, req.getSourceDatasetKey());
     return submit(req, user);
   }
 
