@@ -1,0 +1,7 @@
+Animalia [kingdom] {CODE=zoological}
+  Arthropoda [phylum]
+    Insecta [class]
+      Coleoptera [order]
+        Carabidae Latreille, 1802 [family]
+          Carabus Linnaeus, 1758 [genus]
+            Carabus auratus Linnaeus, 1761 [species]
