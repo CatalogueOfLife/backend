@@ -168,6 +168,8 @@ write back to or delete one. It does not link one to a dataset by its `CLB_DATAS
 hosted there and names a release. This also protects the datasets registered by hand under the installation before.
 The full sync's deletion of datasets that disappeared from GBIF skips registered datasets as well. A blocked dataset
 in `gbif.blockedDatasets` is still deleted, and if it was registered from ChecklistBank that deletion reaches GBIF.
+If GBIF could not be read completely, because a page kept failing or there are more datasets than the pager reads, the full
+sync deletes no dataset at all: one it did not see may still exist. The next complete sync catches up.
 
 ## Configuration
 
