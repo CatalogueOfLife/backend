@@ -1,0 +1,9 @@
+Animalia [kingdom] {CODE=zoological}
+  Arthropoda [phylum]
+    Insecta [class]
+      Coleoptera [order]
+        Carabus [genus]
+          Carabus auratus Linnaeus, 1761 [species]
+        Lucanidae Latreille, 1804 [family]
+          Lucanus Scopoli, 1763 [genus]
+            Lucanus cervus (Linnaeus, 1758) [species]

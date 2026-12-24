@@ -998,6 +998,9 @@ public class TreeMergeHandler extends TreeBaseHandler {
     batchSession.commit();
     numRO.updateParentId(existingUsageKey, parent.getId(), user);
     matcher.store().updateParentId(existingUsageKey.getId(), parent.getId());
+    // the match is a copy of what the store holds. A name update later puts it back into the store, see updateName,
+    // which must not bring the previous parent back for all sectors still to be merged
+    existing.usage.setParent(parent.getId());
     upd.add(InfoGroup.PARENT);
   }
 
@@ -1296,7 +1299,8 @@ public class TreeMergeHandler extends TreeBaseHandler {
         }
         // keep matcher storage in sync
         if (existingUsage != null) {
-          matcher.store().add(existingUsage.usage);
+          // a plain copy, as the match also carries its classification, which gets outdated by any change to a parent
+          matcher.store().add(new SimpleNameCached(existingUsage.usage));
         }
       }
       if (n.getPublishedInId() == null && src.getPublishedInId() != null) {
