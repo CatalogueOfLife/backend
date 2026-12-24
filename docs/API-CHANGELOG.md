@@ -61,6 +61,9 @@ of the first deploy and the commit of the last.
   match, not to a higher taxon of its classification. The given rank was still ignored when the name was found
   exactly, but a higher rank match without it was only used if the name found nothing at all with it
   ([#1649](https://github.com/CatalogueOfLife/backend/issues/1649)).
+- Imports and the archive validator (`POST /validator`) fail on a truncated or damaged zip archive. The files that could
+  not be unpacked used to be skipped silently, so the dataset was replaced with an incomplete version. A single data
+  file sent without an archive, or gzipped, is read completely. Its first 8 kB could be missing before.
 
 ## 2026-12-17 · 9f9a946
 Live since 2026-12-17 09:21 UTC. Diff:
