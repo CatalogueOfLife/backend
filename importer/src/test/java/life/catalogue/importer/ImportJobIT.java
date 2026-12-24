@@ -8,6 +8,7 @@ import life.catalogue.api.vocab.*;
 import life.catalogue.common.io.DownloadUtil;
 import life.catalogue.dao.*;
 import life.catalogue.db.mapper.DatasetMapper;
+import life.catalogue.db.mapper.NameUsageMapper;
 import life.catalogue.es.indexing.NameUsageIndexService;
 import life.catalogue.img.ImageServiceFS;
 import life.catalogue.img.ThumborConfig;
@@ -35,9 +36,9 @@ import org.slf4j.LoggerFactory;
 import jakarta.validation.Validator;
 
 import static org.junit.Assert.*;
+import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.*;
 
 /**
  * Integration test for imports with an embedded nginx serving external dataset archives.
@@ -252,6 +253,54 @@ public class ImportJobIT {
 
     run(true); // forced, so a real attempt #2
     assertEquals((Integer) 2, job.attempt());
+  }
+
+  /**
+   * An import deletes the previous data before it inserts the new one. If it then fails or gets cancelled the dataset has
+   * only some of its records left. The next import repairs that, even though the source has not changed since the last
+   * successful one.
+   */
+  @Test
+  public void unchangedAfterFailedImport() {
+    setupAndRun(DataFormat.DWCA, nginxRule.getArchive(DataFormat.DWCA));
+    final int usages = countUsages();
+    assertTrue(usages > 0);
+
+    // a failed download does not touch the data, so there is nothing to repair
+    var url = d.getDataAccess();
+    d.setDataAccess(URI.create(nginxRule.getBaseUrl() + "/missing.zip"));
+    run(false, null);
+    assertEquals(JobStatus.FAILED, job.getStatus());
+    d.setDataAccess(url);
+    run(false);
+    assertEquals("unchanged", job.getStep());
+    assertEquals(usages, countUsages());
+
+    // elasticsearch cannot be reached, which the import only notices once it has deleted the previous data
+    indexService = mock(NameUsageIndexService.class);
+    when(indexService.buildDatasetIndexingHandler(anyInt())).thenThrow(new IllegalStateException("Connection refused"));
+    run(true, null);
+    assertEquals(JobStatus.FAILED, job.getStatus());
+    assertEquals(0, countUsages());
+
+    indexService = NameUsageIndexService.passThru();
+    run(false);
+    assertNotEquals("unchanged", job.getStep());
+    assertEquals(usages, countUsages());
+    int attempt = job.attempt();
+    assertEquals(attempt, (int) datasetDao.get(d.getKey()).getAttempt());
+
+    // all good again
+    d.getDataset().setAttempt(attempt);
+    run(false);
+    assertEquals("unchanged", job.getStep());
+    assertEquals(usages, countUsages());
+  }
+
+  private int countUsages() {
+    try (SqlSession session = SqlSessionFactoryRule.getSqlSessionFactory().openSession()) {
+      return session.getMapper(NameUsageMapper.class).count(d.getKey());
+    }
   }
 
   @Test

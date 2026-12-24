@@ -433,13 +433,14 @@ public class ImportJob extends DatasetBlockingJob {
 
   /**
    * Checks if the MD5 checksum of the given archive file has changed compared to the previous import attempt.
-   * If the checksum remains unchanged and a forced import was request,
-   * the current archive will be replaced with a symbolic link to the last archive to save space.
+   * An unchanged archive is still imported if that was forced or if an import since the last successful one did not finish:
+   * it might have replaced the data in part.
+   * In both cases the current archive will be replaced with a symbolic link to the last archive to save space.
    *
    * @param archive the current archive file to check the MD5 checksum for
    * @param lastArchive the last archive file from the previous import, used for comparison
    * @param archivePath the path to the archive file, which may be replaced with a symbolic link
-   * @return true if the archive file exists and its MD5 checksum has changed or if a forced import was requested. False otherwise
+   * @return true if the archive file exists and its MD5 checksum has changed or if it has to be imported anyways. False otherwise
    * @throws IOException if an I/O error occurs during the checksum calculation or file operations
    */
   private boolean hasMD5Changed(File archive, File lastArchive, Path archivePath) throws IOException {
@@ -450,13 +451,17 @@ public class ImportJob extends DatasetBlockingJob {
       di.setDownload(DownloadUtil.lastModified(archive));
       if (dws.getImportAttempt() != null) {
         try (SqlSession session = factory.openSession()) {
-          final String lastMD5 = session.getMapper(DatasetImportMapper.class).getMD5(datasetKey, dws.getImportAttempt());
+          final var dim = session.getMapper(DatasetImportMapper.class);
+          final String lastMD5 = dim.getMD5(datasetKey, dws.getImportAttempt());
           if (Objects.equals(lastMD5, md5)) {
-            LOG.info("MD5 unchanged: {}{}", md5, req.force ? " (force import)" : "");
-            // for forced imports, replace the new archive with a symlink to the last one to save space,
+            final boolean unfinished = dim.hasStartedBetween(datasetKey, dws.getImportAttempt(), di.getAttempt());
+            final boolean doImport = req.force || unfinished;
+            LOG.info("MD5 unchanged: {}{}{}", md5, req.force ? " (force import)" : "",
+              unfinished ? " (import again as an import after attempt " + dws.getImportAttempt() + " did not finish)" : "");
+            // if we import anyways, replace the new archive with a symlink to the last one to save space,
             // but only if the last archive really exists on disk - otherwise keep the fresh download
             // so the subsequent extraction step still has a file to read.
-            if (req.force && lastArchive != null && lastArchive.exists()) {
+            if (doImport && lastArchive != null && lastArchive.exists()) {
               try {
                 Path lastReal = lastArchive.toPath().toRealPath();
                 Files.delete(archivePath);
@@ -464,15 +469,15 @@ public class ImportJob extends DatasetBlockingJob {
               } catch (IOException e) {
                 LOG.error("Failed to replace unchanged archive {} with symlink. Keep it. {}", archivePath, e.getMessage(), e);
               }
-            } else if (!req.force) {
-              // not a forced import - we won't extract, so drop the redundant file
+            } else if (!doImport) {
+              // we won't extract, so drop the redundant file
               try {
                 Files.delete(archivePath);
               } catch (NoSuchFileException e) {
                 // ignore, we want it gone anyways
               }
             }
-            return req.force;
+            return doImport;
           } else {
             LOG.info("MD5 changed from attempt {}: {} to {}", dws.getImportAttempt(), lastMD5, md5);
           }
