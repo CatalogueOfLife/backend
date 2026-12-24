@@ -258,6 +258,13 @@
     WHERE di.dataset_key=#{key} AND di.attempt=#{attempt}
   </select>
 
+  <select id="hasStartedBetween" resultType="boolean">
+    SELECT EXISTS (
+      SELECT 1 FROM dataset_import
+      WHERE dataset_key=#{key} AND attempt > #{after} AND attempt &lt; #{before} AND md5 IS NOT NULL
+    )
+  </select>
+
   <select id="finished" resultType="java.time.LocalDateTime">
     SELECT finished
     FROM dataset_import

@@ -48,6 +48,13 @@ public interface DatasetImportMapper extends DatasetProcessable<DatasetImport> {
   String getMD5(@Param("key") int datasetKey, @Param("attempt") int attempt);
 
   /**
+   * Whether any import between two attempts, both excluded, got as far as reading its source archive.
+   * Between the last successful attempt and the current one these are the imports that failed or were cancelled,
+   * as an unchanged import deletes its record again. They might have replaced some of the data already.
+   */
+  boolean hasStartedBetween(@Param("key") int datasetKey, @Param("after") int after, @Param("before") int before);
+
+  /**
    * Returns just the time the given import attempt finished, null while it runs or for an unknown attempt.
    * It is the Last-Modified date of the source archive of that attempt.
    */

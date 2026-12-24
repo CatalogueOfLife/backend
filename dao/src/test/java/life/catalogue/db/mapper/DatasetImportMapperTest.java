@@ -273,6 +273,22 @@ public class DatasetImportMapperTest extends MapperTestBase<DatasetImportMapper>
     return di;
   }
 
+  @Test
+  public void hasStartedBetween() throws Exception {
+    var a = createWithoutFormat("aaa");
+    var b = createWithoutFormat(null); // never got its archive
+    var c = createWithoutFormat("ccc");
+    var d = createWithoutFormat(null);
+    commit();
+
+    final int key = DATASET11.getKey();
+    assertFalse(mapper().hasStartedBetween(key, a.getAttempt(), b.getAttempt()));
+    assertFalse(mapper().hasStartedBetween(key, a.getAttempt(), c.getAttempt()));
+    assertTrue(mapper().hasStartedBetween(key, a.getAttempt(), d.getAttempt()));
+    assertFalse(mapper().hasStartedBetween(key, c.getAttempt(), d.getAttempt() + 1));
+    assertFalse(mapper().hasStartedBetween(key + 1, a.getAttempt(), d.getAttempt()));
+  }
+
   /**
    * Imports of datasets with a configured data format used to record none, the backfill finds and fills them.
    */
