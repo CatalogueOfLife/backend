@@ -20,6 +20,8 @@ import life.catalogue.matching.UsageMatcherStore;
 import org.gbif.nameparser.api.Rank;
 
 import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.io.Writer;
 import java.util.*;
 
 import org.apache.commons.lang3.ArrayUtils;
@@ -32,6 +34,7 @@ import static life.catalogue.api.vocab.TaxonomicStatus.*;
 import static org.gbif.nameparser.api.Rank.*;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertNull;
+import static org.junit.Assert.assertThrows;
 import static org.junit.Assert.assertTrue;
 
 public class IdProviderTest {
@@ -159,6 +162,24 @@ public class IdProviderTest {
     assertTrue(report.created.isEmpty());
     assertTrue(report.deleted.isEmpty());
     assertTrue(report.resurrected.isEmpty());
+  }
+
+  /**
+   * The report of usages without a match is written while the ids are assigned. If that fails the ids are incomplete,
+   * so the release has to fail instead of being published with temporary ids.
+   */
+  @Test
+  public void failedReport() throws Exception {
+    testNames = new ArrayList<>(List.of(
+      sn(1, SPECIES, "Abies alba", "Mill.", ACCEPTED)
+    ));
+    IdProvider provider = new IdTestProvider() {
+      @Override
+      protected Writer buildNomatchWriter() throws IOException {
+        throw new IOException("No space left on device");
+      }
+    };
+    assertThrows(UncheckedIOException.class, provider::mapAllIds);
   }
 
   @Test

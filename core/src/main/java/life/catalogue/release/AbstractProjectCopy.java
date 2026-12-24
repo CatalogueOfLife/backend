@@ -219,7 +219,7 @@ public abstract class AbstractProjectCopy extends DatasetBlockingJob {
     if (newDataset.getOrigin() != DatasetOrigin.PROJECT) {
       LOG.info("Removing db sequences for {} {}", newDataset.getOrigin(), newDatasetKey);
       try (SqlSession session = factory.openSession(true)) {
-        session.getMapper(DatasetPartitionMapper.class).createSequences(newDatasetKey);
+        session.getMapper(DatasetPartitionMapper.class).deleteSequences(newDatasetKey);
       }
     }
 
@@ -277,28 +277,52 @@ public abstract class AbstractProjectCopy extends DatasetBlockingJob {
 
   @Override
   protected void onError(Throwable e) {
-    String attempt = null;
     LOG.error("Error {} project {} into dataset {}", actionName, projectKey, newDatasetKey, e);
-    if (metrics != null) {
-      attempt = metrics.attempt();
-    }
     // cleanup failed remains?
     if (deleteOnError) {
-      LOG.info("Remove failed {} dataset {} aka {}-{}", actionName, newDatasetKey, projectKey, attempt);
-      dDao.delete(newDatasetKey, user);
+      deleteFailedRemains();
     }
   }
 
   @Override
   protected void onCancel() {
     LOG.warn("Cancelled {} project {} into dataset {}", actionName, projectKey, newDatasetKey);
+    // checkIfCancelled leaves the interrupt flag set, which would interrupt the cleanup itself wherever it has to wait
+    Thread.interrupted();
     // cleanup failed remains
-    LOG.info("Remove failed {} dataset {} aka {}-{}", actionName, newDatasetKey, projectKey, metrics.attempt());
-    dDao.delete(newDatasetKey, user);
+    deleteFailedRemains();
+  }
+
+  /**
+   * Deletes every dataset a failed or cancelled copy has created so far, which can be none at all.
+   * It goes by the new dataset and not by newDatasetKey: that is only a pointer to the dataset currently being worked on,
+   * which an extended release turns to its temporary project while it merges.
+   */
+  protected void deleteFailedRemains() {
+    if (newDataset != null) {
+      deleteFailed(newDataset.getKey());
+    }
+  }
+
+  /**
+   * Never throws, so that a dataset that cannot be deleted neither hides the reason why the copy failed
+   * nor keeps the other remains.
+   */
+  protected final void deleteFailed(int datasetKey) {
+    LOG.info("Remove failed {} dataset {} aka {}-{}", actionName, datasetKey, projectKey, attempt);
+    try {
+      dDao.delete(datasetKey, user);
+    } catch (RuntimeException e) {
+      LOG.error("Failed to remove the failed {} dataset {}. It has to be deleted manually", actionName, datasetKey, e);
+    }
   }
 
   @Override
   protected void onFinishLocked() throws Exception {
+    if (metrics == null) {
+      // cancelled or failed before initJob created anything
+      return;
+    }
     metrics.setFinished(LocalDateTime.now());
     LOG.info("{} took {}", getClass().getSimpleName(), DurationFormatUtils.formatDuration(metrics.getDuration(), "HH:mm:ss"));
     diDao.update(metrics);
