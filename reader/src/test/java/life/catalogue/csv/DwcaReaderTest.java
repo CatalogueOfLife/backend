@@ -9,9 +9,11 @@ import org.apache.hc.client5.http.impl.classic.HttpClientBuilder;
 import org.gbif.dwc.terms.*;
 
 import java.io.File;
+import java.io.IOException;
 import java.net.URI;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.List;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import org.junit.Ignore;
@@ -51,6 +53,50 @@ public class DwcaReaderTest {
       Files.deleteIfExists(secret);
       PathUtils.deleteRecursively(dir);
     }
+  }
+
+  /**
+   * The files listed in meta.xml have to be part of the archive.
+   */
+  @Test
+  public void onlyFilesOfTheArchive() throws Exception {
+    Path parent = Files.createTempDirectory("dwca-files");
+    try {
+      Path dir = Files.createDirectories(parent.resolve("archive"));
+      Files.createDirectories(dir.resolve("data"));
+      final String data = "id\tscientificName\n1\tAbies alba\n";
+      Path outside = Files.writeString(parent.resolve("outside.txt"), data);
+      Path outsideMeta = Files.writeString(parent.resolve("outside.xml"), "<eml/>");
+      Files.createSymbolicLink(dir.resolve("link.txt"), outside);
+      Files.writeString(dir.resolve("data/taxa.txt"), data);
+      Files.writeString(dir.resolve("data/meta-eml.xml"), "<eml/>");
+
+      for (String file : List.of(outside.toString(), "../outside.txt", "data/../../outside.txt", "link.txt", "data", "missing.txt")) {
+        writeMeta(dir, "data/meta-eml.xml", file);
+        assertThrows(file, IllegalArgumentException.class, () -> DwcaReader.from(dir));
+      }
+
+      for (String metadata : List.of(outsideMeta.toString(), "../outside.xml", "missing.xml")) {
+        writeMeta(dir, metadata, "data/taxa.txt");
+        assertTrue(metadata, DwcaReader.from(dir).getMetadataFile().isEmpty());
+      }
+
+      writeMeta(dir, "data/meta-eml.xml", "data/taxa.txt");
+      try (DwcaReader reader = DwcaReader.from(dir)) {
+        assertEquals(dir.resolve("data/meta-eml.xml"), reader.getMetadataFile().get());
+        assertEquals("Abies alba", reader.readFirstRow(DwcTerm.Taxon).get().get(DwcTerm.scientificName));
+      }
+    } finally {
+      PathUtils.deleteRecursively(parent);
+    }
+  }
+
+  private static void writeMeta(Path dir, String metadata, String location) throws IOException {
+    Files.writeString(dir.resolve(DwcaReader.META_FN), "<archive xmlns=\"http://rs.tdwg.org/dwc/text/\" metadata=\"" + metadata + "\">\n" +
+      "<core encoding=\"UTF-8\" fieldsTerminatedBy=\"\\t\" ignoreHeaderLines=\"1\" rowType=\"http://rs.tdwg.org/dwc/terms/Taxon\">\n" +
+      "<files><location>" + location + "</location></files><id index=\"0\"/>\n" +
+      "<field index=\"1\" term=\"http://rs.tdwg.org/dwc/terms/scientificName\"/>\n" +
+      "</core></archive>");
   }
 
   @Test
