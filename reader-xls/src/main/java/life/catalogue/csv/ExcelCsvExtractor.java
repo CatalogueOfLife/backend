@@ -7,6 +7,7 @@ import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.util.*;
+import java.util.regex.Pattern;
 
 import org.apache.poi.ss.formula.FormulaParseException;
 import org.apache.poi.ss.usermodel.*;
@@ -23,6 +24,7 @@ import com.google.common.base.Preconditions;
 public class ExcelCsvExtractor {
   private static final Logger LOG = LoggerFactory.getLogger(CsvReader.class);
   private static final String MetadataSheet = "metadata";
+  private static final Pattern UNSAFE_CHARS = Pattern.compile("[/\\\\:\\p{Cntrl}]");
 
   public static List<File> extract(InputStream spreadsheet, File exportFolder) throws IOException {
     // Open the workbook, closing it releases its in memory package or temp files
@@ -65,6 +67,14 @@ public class ExcelCsvExtractor {
     return exports;
   }
 
+  /**
+   * @return the file in the export folder to write the current sheet to. Excel does not allow a slash in the name of a sheet,
+   * but nothing keeps a workbook from having one.
+   */
+  private File sheetFile(String suffix) {
+    return new File(folder, UNSAFE_CHARS.matcher(sheet.getSheetName()).replaceAll("_") + suffix);
+  }
+
   private void toTSV() {
     // require at least a header row and one record
     if(sheet.getPhysicalNumberOfRows() < 2) {
@@ -77,7 +87,7 @@ public class ExcelCsvExtractor {
       LOG.info("No header columns given in sheet {}", sheet.getSheetName());
       return;
     }
-    File f = new File(folder, sheet.getSheetName() + ".tsv");
+    File f = sheetFile(".tsv");
     try (TabWriter writer = TabWriter.fromFile(f)){
       writer.write(header.toArray(new String[0]));
       final String[] data = new String[header.size()];
@@ -152,7 +162,7 @@ public class ExcelCsvExtractor {
       return;
     }
 
-    File f = new File(folder, sheet.getSheetName() + ".yaml");
+    File f = sheetFile(".yaml");
     try (FileOutputStream fos = new FileOutputStream(f);
          SequenceWriter sw = yamlMapper.writerWithDefaultPrettyPrinter().writeValues(fos)
     ){

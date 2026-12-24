@@ -2,6 +2,8 @@ package life.catalogue.csv;
 
 import life.catalogue.api.model.VerbatimRecord;
 import life.catalogue.api.vocab.Issue;
+import life.catalogue.coldp.ColdpTerm;
+import life.catalogue.common.io.PathUtils;
 import life.catalogue.common.io.Resources;
 
 import org.gbif.dwc.terms.AcefTerm;
@@ -10,6 +12,7 @@ import org.gbif.dwc.terms.DcTerm;
 import java.io.BufferedReader;
 import java.io.IOException;
 import java.io.InputStreamReader;
+import java.io.UncheckedIOException;
 import java.lang.management.ManagementFactory;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -243,6 +246,72 @@ public class CsvReaderTest {
     reader.close();
     long leaked = os.getOpenFileDescriptorCount() - before;
     assertTrue("leaked " + leaked + " file descriptors after close of " + runs + " partial reads", leaked < 10);
+  }
+
+  /**
+   * A column without a header is not read, but it must not move the columns after it.
+   */
+  @Test
+  public void blankHeader() throws Exception {
+    Path dir = Files.createTempDirectory("csvreader-blank");
+    try {
+      Files.writeString(dir.resolve("NameUsage.tsv"), "\tID\trank\t \tscientificName\n"
+        + "0\ta1\tspecies\tx\tAbies alba\n"
+        + "1\ta2\tspecies\ty\tAbies nigra\n");
+      try (CsvReader reader = ColdpReader.from(dir)) {
+        var rows = reader.stream(ColdpTerm.NameUsage).collect(Collectors.toList());
+        assertEquals(2, rows.size());
+        assertEquals("a1", rows.get(0).get(ColdpTerm.ID));
+        assertEquals("species", rows.get(0).get(ColdpTerm.rank));
+        assertEquals("Abies alba", rows.get(0).get(ColdpTerm.scientificName));
+        assertEquals("a2", rows.get(1).get(ColdpTerm.ID));
+        assertEquals("Abies nigra", rows.get(1).get(ColdpTerm.scientificName));
+      }
+    } finally {
+      PathUtils.deleteRecursively(dir);
+    }
+  }
+
+  /**
+   * An import reading no records from a broken file would delete all those it had before.
+   */
+  @Test
+  public void unreadableFile() throws Exception {
+    Path dir = Files.createTempDirectory("csvreader-unreadable");
+    try {
+      Path file = dir.resolve("NameUsage.tsv");
+      Files.writeString(file, "ID\trank\tscientificName\na1\tspecies\tAbies alba\n");
+      try (CsvReader reader = ColdpReader.from(dir)) {
+        assertEquals(1, reader.stream(ColdpTerm.NameUsage).count());
+        Files.delete(file);
+        assertThrows(UncheckedIOException.class, () -> reader.stream(ColdpTerm.NameUsage));
+      }
+    } finally {
+      PathUtils.deleteRecursively(dir);
+    }
+  }
+
+  /**
+   * Every open data file used to allocate 128 MB for the longest value the parser accepts.
+   */
+  @Test
+  public void openFilesUseLittleMemory() throws Exception {
+    Path dir = Files.createTempDirectory("csvreader-memory");
+    try {
+      // a value longer than the 4096 characters univocity accepts by default must still be read
+      String remarks = "Abies ".repeat(20_000).trim();
+      Files.writeString(dir.resolve("NameUsage.tsv"), "ID\tscientificName\tremarks\na1\tAbies alba\t" + remarks + "\n");
+      try (CsvReader reader = ColdpReader.from(dir)) {
+        var threads = (com.sun.management.ThreadMXBean) ManagementFactory.getThreadMXBean();
+        long before = threads.getCurrentThreadAllocatedBytes();
+        var row = reader.readFirstRow(ColdpTerm.NameUsage).get();
+        long allocated = threads.getCurrentThreadAllocatedBytes() - before;
+        assertEquals(remarks, row.get(ColdpTerm.remarks));
+        assertTrue("allocated " + allocated + " bytes", allocated < 32 * 1024 * 1024);
+      }
+    } finally {
+      PathUtils.deleteRecursively(dir);
+    }
   }
 
   /**

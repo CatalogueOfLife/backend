@@ -17,8 +17,10 @@ import java.io.FileNotFoundException;
 import java.io.IOException;
 import java.io.Reader;
 import java.io.StringReader;
+import java.io.UncheckedIOException;
 import java.nio.charset.Charset;
 import java.nio.file.Files;
+import java.nio.file.InvalidPathException;
 import java.nio.file.Path;
 import java.text.Normalizer;
 import java.util.*;
@@ -194,12 +196,29 @@ public class CsvReader implements AutoCloseable {
   }
   
   /**
-   * Returns a path within the folder for a given relative file or path.
+   * Finds a file of the source by its path relative to the folder.
+   * That path is often taken from the source itself, so it is only followed within the folder.
    *
-   * @param filename to resolve
+   * @param filename relative path
+   * @return the path of the existing file or empty if there is no such file within the folder
    */
-  public Path resolve(String filename) {
-    return folder.resolve(filename);
+  protected Optional<Path> findFile(String filename) throws IOException {
+    final Path file;
+    try {
+      file = folder.resolve(filename);
+    } catch (InvalidPathException e) {
+      LOG.warn("Invalid file path {}", filename);
+      return Optional.empty();
+    }
+    if (!Files.isRegularFile(file)) {
+      return Optional.empty();
+    }
+    // resolves symbolic links too
+    if (!file.toRealPath().startsWith(folder.toRealPath())) {
+      LOG.warn("Ignore file {} outside of the source folder", filename);
+      return Optional.empty();
+    }
+    return Optional.of(file);
   }
   
   /**
@@ -379,6 +398,18 @@ public class CsvReader implements AutoCloseable {
     }
   }
 
+  /**
+   * Builds a parser for an entire data file. Univocity allocates the full maxCharsPerColumn upfront, see
+   * {@link #newSampleParser(CommonParserSettings, String)}, and imports keep several files open at the same time.
+   * No column can have more characters than its file has bytes, so the limit is lowered to that.
+   */
+  private static AbstractParser<?> newFileParser(CommonParserSettings<?> cfg, Path file) throws IOException {
+    // the settings of a schema are shared by all its iterators
+    final CommonParserSettings<?> set = cfg instanceof TsvParserSettings tsv ? tsv.clone() : ((CsvParserSettings) cfg).clone();
+    set.setMaxCharsPerColumn((int) Math.min(cfg.getMaxCharsPerColumn(), Files.size(file) + 1));
+    return newParser(set);
+  }
+
   private static int nullsafeLength(String x) {
     return x == null ? 0 : x.length();
   }
@@ -426,7 +457,11 @@ public class CsvReader implements AutoCloseable {
             List<Schema.Field> columns = Lists.newArrayList();
             int unknownCounter = 0;
             for (String col : header) {
-              if (StringUtils.isBlank(col)) continue;
+              if (StringUtils.isBlank(col)) {
+                // a column without a name, e.g. the row names written by R or pandas, still is a column of the data
+                idx++;
+                continue;
+              }
               Optional<Term> termOpt = VocabularyUtils.findTerm(termPrefix, col, false);
               if (termOpt.isPresent()) {
                 Term term = termOpt.get();
@@ -677,9 +712,9 @@ public class CsvReader implements AutoCloseable {
         closeCurrentFile();
         var p = fileIter.next();
         filename = PathUtils.getFilename(p);
-        parser = newParser(s.settings);
 
         try {
+          parser = newFileParser(s.settings, p);
           dataReader = CharsetDetectingStream.createReader(Files.newInputStream(p), s.encoding);
           IterableResult<String[], ParsingContext> it = parser.iterate(dataReader);
           this.iter = it.iterator();
@@ -688,7 +723,7 @@ public class CsvReader implements AutoCloseable {
           return true;
 
         } catch (IOException e) {
-          throw new RuntimeException(e);
+          throw new UncheckedIOException("Failed to read " + filename, e);
         }
       }
       return false;
@@ -860,9 +895,9 @@ public class CsvReader implements AutoCloseable {
       return StreamSupport.stream(Spliterators.spliteratorUnknownSize(it, STREAM_CHARACTERISTICS), false)
                           .onClose(it::close);
 
-    } catch (IOException | RuntimeException e) {
-      LOG.error("Failed to read {}", s.getFilesLabel(), e);
-      return Stream.empty();
+    } catch (IOException e) {
+      // not an empty stream: an import would take it as a file without records and remove those it had before
+      throw new UncheckedIOException("Failed to read " + s.getFilesLabel(), e);
     }
   }
 

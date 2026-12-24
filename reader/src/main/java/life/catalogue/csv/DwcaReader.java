@@ -120,14 +120,11 @@ public class DwcaReader extends CsvReader {
    */
   @Override
   protected void discoverSchemas(String termPrefix) throws IOException {
-    Path eml = resolve(EML_FN);
-    if (Files.exists(eml)) {
-      metadataFile = eml;
-    }
+    metadataFile = findFile(EML_FN).orElse(null);
 
-    Path meta = resolve(META_FN);
-    if (Files.exists(meta)) {
-      readFromMeta(meta);
+    Optional<Path> meta = findFile(META_FN);
+    if (meta.isPresent()) {
+      readFromMeta(meta.get());
       
     } else {
       super.discoverSchemas(termPrefix);
@@ -289,15 +286,13 @@ public class DwcaReader extends CsvReader {
         case XMLStreamConstants.END_ELEMENT:
           switch (parser.getLocalName()) {
             case "location":
-              var p = resolve(text.toString());
-              if (Files.exists(p)) {
-                if (files.contains(p)) {
-                  LOG.warn("File location {} is listed multiple times. Ignore redundant copies", p);
-                } else {
-                  files.add(p);
+              var p = findFile(text.toString());
+              if (p.isPresent()) {
+                if (!files.add(p.get())) {
+                  LOG.warn("File location {} is listed multiple times. Ignore redundant copies", p.get());
                 }
               } else {
-                LOG.warn("DwC-A file location {} does not exist!", p);
+                LOG.warn("DwC-A file location {} does not exist in the archive!", text);
               }
               break;
             case "core":
@@ -378,7 +373,7 @@ public class DwcaReader extends CsvReader {
               case "archive":
                 String fn = attr(parser, "metadata");
                 if (fn != null) {
-                  metadataFile = resolve(fn);
+                  metadataFile = findFile(fn).orElse(metadataFile);
                 }
                 break;
               case "core":

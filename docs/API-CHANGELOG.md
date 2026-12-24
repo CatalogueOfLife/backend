@@ -54,6 +54,10 @@ of the first deploy and the commit of the last.
   them are placed in, as a higher rank match. `Eurycercus lamellatus` without a classification, two species of
   different authors in one genus whose name is ambiguous itself, used to match nothing and now matches the genus. A
   classification given with the name still wins where it leads elsewhere.
+- Imports and the archive validator (`POST /validator`) only read files that are part of the archive. A file location in
+  the `meta.xml` of a Darwin Core archive that points elsewhere is treated like a missing file.
+- Imports and the archive validator: a column without a header no longer shifts the terms of all columns behind it by
+  one, and a data file that cannot be read fails the import instead of being taken for an empty one.
 
 ### Fixed
 - Name matching (`/match/nameusage`, `/dataset/{key}/match/nameusage` and `/match/gbif`): a name sent with a rank that
