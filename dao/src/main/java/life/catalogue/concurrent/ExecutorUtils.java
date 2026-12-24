@@ -62,6 +62,8 @@ public class ExecutorUtils {
   /**
    * Shutdown executor and wait until all jobs are done no matter how long it takes.
    * (actually waits for one month at most).
+   * If the waiting thread is interrupted, the executor is stopped and the interrupt flag of the thread stays set,
+   * so check it before relying on all jobs being done.
    */
   public static void shutdown(ExecutorService exec) {
     shutdown(exec, 31, TimeUnit.DAYS);
@@ -79,7 +81,10 @@ public class ExecutorUtils {
       
     } catch (InterruptedException e) {
       LOG.info("executor shutdown interrupted, force immediate shutdown");
-      forceShutdown(exec);
+      // give the running tasks the time to notice, the caller mostly cleans up what they work on
+      shutdownNow(exec, MILLIS_TO_DIE, TimeUnit.MILLISECONDS);
+      // whoever interrupted us wants the calling thread to stop, not only its executor
+      Thread.currentThread().interrupt();
     }
   }
   

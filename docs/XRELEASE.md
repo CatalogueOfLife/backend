@@ -199,7 +199,8 @@ the genus. Species placed in a higher taxon without any genus are never grouped.
    name that has a basionym already, from the data or an earlier grouping, gets no second `BASIONYM` (#1401).
 6. Turns every usage of a less trusted source, accepted or synonym, into a synonym of the primary's accepted name,
    moving its descendants along and flagging `HOMOTYPIC_CONSOLIDATION`. A converted name identical to that accepted
-   name or to one of its synonyms is deleted. Usages from a source as trusted as the primary's are kept as they are.
+   name or to one of its synonyms is deleted. Usages from a source as trusted as the primary's are kept as they are, and
+   so is the accepted name itself when the primary is one of its synonyms, whatever source it comes from.
 
 Issues are written once all groups are done.
 
