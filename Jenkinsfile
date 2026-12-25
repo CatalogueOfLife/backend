@@ -41,7 +41,22 @@ pipeline {
           mavenSettingsConfig: 'b043019e-79d8-48fd-8ecf-b20e3fb0a3cc',
           traceability: true
         ) {
-          sh '''mvn clean -U -T 4 deploy'''
+          // master publishes its snapshots, any other branch or PR only if it bumps the version, see DEVELOPER-GUIDE.md
+          sh '''
+            goal=verify
+            if [ "$BRANCH_NAME" = master ]; then
+              goal=deploy
+            elif [ -z "$CHANGE_FORK" ]; then
+              version() { git show "$1:bom/pom.xml" | grep -m1 "<version>"; }
+              git fetch -q --no-tags https://github.com/CatalogueOfLife/backend.git master
+              base=$(git merge-base HEAD FETCH_HEAD)
+              own=$(version HEAD)
+              if [ "$own" != "$(version $base)" ] && [ "$own" != "$(version FETCH_HEAD)" ]; then
+                goal=deploy
+              fi
+            fi
+            mvn clean -U -T 4 $goal
+          '''
         }
       }
     }

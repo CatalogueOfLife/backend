@@ -73,6 +73,21 @@ TODO
  - resolving dependency conflicts: https://maven.apache.org/plugins/maven-dependency-plugin/examples/resolving-conflicts-using-the-dependency-tree.html
  - listing new dependency updates: http://www.mojohaus.org/versions-maven-plugin/examples/display-dependency-updates.html
 
+### Snapshots of a branch
+Jenkins builds and tests every branch and PR, but publishes snapshots (`mvn deploy`) only for
+
+ - `master`, and
+ - a branch or PR which changes the version to one `master` does not have. Those from a fork are never published.
+
+So to deploy a branch, give it a version of its own in all poms, commit, push and wait for the build:
+
+```bash
+perl -pi -e 's/1\.7\.4-SNAPSHOT/1.8.0-SNAPSHOT/' $(git ls-files '*pom.xml')
+```
+
+Then deploy that version. The snapshots of `master` stay as they are. `mvn versions:set` is no replacement, it leaves out
+`bom/pom.xml`. The rule itself is in the [Jenkinsfile](Jenkinsfile), which Jenkins takes from the branch it builds.
+
 ### Dropwizard
 [Dropwizard](https://www.dropwizard.io/en/release-2.0.x/) is used both for 
 [terminal commands](http://www.dropwizard.io/1.1.4/docs/manual/core.html#commands) 
